@@ -9,61 +9,75 @@ import {
   Menu,
   MenuItem,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import { LogOut, Menu as MenuIcon, Moon, Sun } from "lucide-react";
+import { ChevronDown, LogOut, Menu as MenuIcon, Moon, PanelLeft, Sun } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { limpiarActividad } from "../modules/auth/utiles/inactividad";
 import { useBarraLateral } from "../contextos/BarraLateralContexto";
 import { useTema } from "../contextos/TemaContexto";
+import { Marca } from "./Marca";
 
 export function Encabezado() {
-  const { abiertaMovil, alternar, alternarMovil } = useBarraLateral();
+  const { abiertaMovil, expandida, alternar, alternarMovil } = useBarraLateral();
   const { tema, alternar: alternarTema } = useTema();
+  const etiquetaTema = tema === "claro" ? "Cambiar a modo oscuro" : "Cambiar a modo claro";
 
   return (
     <Stack
       component="header"
       direction="row"
-      sx={{
+      sx={(t) => ({
         alignItems: "center",
-        gap: 1.5,
+        gap: 1,
         position: "sticky",
         top: 0,
         zIndex: 40,
-        height: 64,
+        height: 60,
         width: "100%",
         borderBottom: 1,
         borderColor: "divider",
-        bgcolor: "background.paper",
-        px: { xs: 2, sm: 3 },
-      }}
+        // Ligeramente traslúcido: al desplazar, las filas se intuyen debajo
+        // sin competir con el encabezado.
+        bgcolor: t.palette.mode === "light" ? "rgba(255, 255, 255, 0.92)" : "rgba(21, 32, 36, 0.92)",
+        backdropFilter: "saturate(1.4) blur(8px)",
+        px: { xs: 1.5, sm: 3 },
+      })}
     >
       <IconButton
         onClick={alternarMovil}
         aria-label={abiertaMovil ? "Cerrar menú" : "Abrir menú"}
-        sx={{ display: { lg: "none" } }}
+        aria-expanded={abiertaMovil}
+        sx={{ display: { lg: "none" }, width: 44, height: 44 }}
       >
         <MenuIcon size={20} />
       </IconButton>
 
-      <IconButton
-        onClick={alternar}
-        aria-label="Alternar menú"
-        sx={{ display: { xs: "none", lg: "flex" }, border: 1, borderColor: "divider", borderRadius: 2 }}
-      >
-        <MenuIcon size={20} />
-      </IconButton>
+      <Box sx={{ display: { xs: "flex", lg: "none" } }}>
+        <Marca soloIsotipo />
+      </Box>
 
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1, ml: "auto" }}>
+      <Tooltip title={expandida ? "Contraer menú" : "Expandir menú"}>
         <IconButton
-          onClick={alternarTema}
-          aria-label={tema === "claro" ? "Activar modo oscuro" : "Activar modo claro"}
-          sx={{ border: 1, borderColor: "divider", borderRadius: 2 }}
+          onClick={alternar}
+          aria-label={expandida ? "Contraer menú" : "Expandir menú"}
+          aria-expanded={expandida}
+          sx={{ display: { xs: "none", lg: "flex" }, width: 36, height: 36 }}
         >
-          {tema === "claro" ? <Moon size={20} /> : <Sun size={20} />}
+          <PanelLeft size={18} />
         </IconButton>
+      </Tooltip>
+
+      <Stack direction="row" sx={{ alignItems: "center", gap: 0.5, ml: "auto" }}>
+        <Tooltip title={etiquetaTema}>
+          <IconButton onClick={alternarTema} aria-label={etiquetaTema} sx={{ width: 40, height: 40 }}>
+            {tema === "claro" ? <Moon size={18} /> : <Sun size={18} />}
+          </IconButton>
+        </Tooltip>
+
+        <Divider orientation="vertical" flexItem sx={{ my: 1.5, mx: 0.5 }} />
 
         <MenuUsuario />
       </Stack>
@@ -89,29 +103,46 @@ function MenuUsuario() {
         onClick={(evento: React.MouseEvent<HTMLButtonElement>) => setAnclaje(evento.currentTarget)}
         aria-haspopup="menu"
         aria-expanded={Boolean(anclaje)}
+        aria-label={`Cuenta de ${nombre}`}
         sx={{
           alignItems: "center",
-          gap: 1.25,
+          gap: 1,
+          minHeight: 44,
           border: 0,
           bgcolor: "transparent",
-          borderRadius: 2,
+          color: "text.primary",
+          borderRadius: 1,
           py: 0.5,
           pl: 0.5,
-          pr: 1,
-          cursor: "pointer",
+          pr: { xs: 0.5, sm: 1 },
+          font: "inherit",
           "&:hover": { bgcolor: "action.hover" },
         }}
       >
-        <Avatar sx={{ width: 36, height: 36, fontSize: 14, fontWeight: 600, bgcolor: "primary.main" }}>
+        <Avatar
+          sx={(t) => ({
+            width: 32,
+            height: 32,
+            fontSize: 13,
+            fontWeight: 600,
+            bgcolor: t.palette.mode === "light" ? t.palette.primary[50] : "rgba(111, 171, 185, 0.16)",
+            color: t.palette.mode === "light" ? t.palette.primary[800] : t.palette.primary.main,
+          })}
+        >
           {iniciales(nombre)}
         </Avatar>
         <Box sx={{ display: { xs: "none", sm: "block" }, textAlign: "left" }}>
-          <Typography noWrap sx={{ maxWidth: 160, fontSize: 14, fontWeight: 500, color: "text.primary" }}>
+          <Typography noWrap sx={{ maxWidth: 180, fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>
             {nombre}
           </Typography>
           {rol && (
-            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{rol}</Typography>
+            <Typography noWrap sx={{ maxWidth: 180, fontSize: 12, color: "text.secondary", lineHeight: 1.3 }}>
+              {rol}
+            </Typography>
           )}
+        </Box>
+        <Box component="span" sx={{ display: { xs: "none", sm: "flex" }, color: "text.secondary" }}>
+          <ChevronDown size={16} aria-hidden />
         </Box>
       </Stack>
 
@@ -121,17 +152,22 @@ function MenuUsuario() {
         onClose={() => setAnclaje(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { width: 240 } } }}
+        slotProps={{ paper: { sx: { width: 248 } } }}
       >
-        <Box sx={{ px: 2, py: 1.5 }}>
-          <Typography noWrap sx={{ fontSize: 14, fontWeight: 500 }}>
+        <Box sx={{ px: 1.5, py: 1.25 }}>
+          <Typography noWrap sx={{ fontSize: 14, fontWeight: 600 }}>
             {nombre}
           </Typography>
-          <Typography noWrap sx={{ fontSize: 12, color: "text.secondary" }}>
+          <Typography noWrap sx={{ fontSize: 13, color: "text.secondary" }}>
             {sesion?.auth.correo}
           </Typography>
+          {rol && (
+            <Typography noWrap sx={{ mt: 0.5, fontSize: 12, color: "text.secondary" }}>
+              Rol: {rol}
+            </Typography>
+          )}
         </Box>
-        <Divider />
+        <Divider sx={{ my: 0.5 }} />
         <MenuItem
           disabled={cerrarSesion.isPending}
           onClick={() => {
@@ -153,24 +189,20 @@ function MenuUsuario() {
   );
 }
 
-/** Capa oscura tras la barra lateral en móvil. */
+/** Capa oscura tras la barra lateral en el teléfono. */
 export function Cortina() {
   const { abiertaMovil, cerrarMovil } = useBarraLateral();
   if (!abiertaMovil) return null;
 
   return (
     <Box
-      component="button"
-      type="button"
-      aria-label="Cerrar menú"
+      aria-hidden
       onClick={cerrarMovil}
       sx={{
         position: "fixed",
         inset: 0,
-        zIndex: 40,
-        border: 0,
-        bgcolor: "rgba(16, 24, 40, 0.4)",
-        backdropFilter: "blur(2px)",
+        zIndex: 45,
+        bgcolor: "rgba(12, 18, 21, 0.45)",
         display: { lg: "none" },
       }}
     />

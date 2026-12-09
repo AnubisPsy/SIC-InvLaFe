@@ -185,11 +185,13 @@ export function Rutas() {
 function NoEncontrado() {
   return (
     <Stack sx={{ alignItems: "center", justifyContent: "center", py: 10, textAlign: "center" }}>
-      <Typography sx={{ fontSize: 48, fontWeight: 700, color: "primary.500" }}>404</Typography>
-      <Typography variant="h1" sx={{ mt: 1, fontSize: 20, fontWeight: 600, color: "text.primary" }}>
+      <Typography className="cifras" sx={{ fontSize: 15, fontWeight: 600, color: "primary.main" }}>
+        Error 404
+      </Typography>
+      <Typography variant="h1" sx={{ mt: 1 }}>
         Página no encontrada
       </Typography>
-      <Typography sx={{ mt: 1, maxWidth: 384, fontSize: 14, color: "text.secondary" }}>
+      <Typography sx={{ mt: 1, maxWidth: 400, fontSize: 14, lineHeight: 1.55, color: "text.secondary" }}>
         La dirección que abriste no existe o el módulo cambió de ruta.
       </Typography>
       <Box component={Link} to="/" sx={{ mt: 3 }}>

@@ -1,5 +1,5 @@
-import { alpha, Box, CircularProgress, ListItemIcon, Menu, MenuItem } from "@mui/material";
-import { ChevronDown, FileSpreadsheet, FileText } from "lucide-react";
+import { CircularProgress, ListItemIcon, Menu, MenuItem } from "@mui/material";
+import { ChevronDown, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { useState } from "react";
 import { Boton } from "../ui";
 
@@ -38,19 +38,16 @@ export function MenuExportar({
         aria-haspopup="menu"
         aria-expanded={Boolean(anclaje)}
         onClick={(evento) => setAnclaje(evento.currentTarget)}
-        iconoInicio={
-          procesando ? (
-            <CircularProgress size={16} />
-          ) : (
-            <ChevronDown
-              size={16}
-              style={{ transition: "transform 0.2s", transform: anclaje ? "rotate(180deg)" : undefined }}
-              aria-hidden
-            />
-          )
+        iconoInicio={procesando ? <CircularProgress size={16} aria-hidden /> : <Download size={16} aria-hidden />}
+        iconoFin={
+          <ChevronDown
+            size={16}
+            style={{ transition: "transform 150ms", transform: anclaje ? "rotate(180deg)" : undefined }}
+            aria-hidden
+          />
         }
       >
-        Exportar
+        {procesando ? "Exportando…" : "Exportar"}
       </Boton>
 
       <Menu
@@ -59,43 +56,17 @@ export function MenuExportar({
         onClose={() => setAnclaje(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { width: 176 } } }}
+        slotProps={{ paper: { sx: { width: 168 } } }}
       >
         <MenuItem onClick={() => elegir(alElegirPdf)}>
           <ListItemIcon>
-            <Box
-              sx={{
-                display: "flex",
-                width: 32,
-                height: 32,
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: 2,
-                bgcolor: (tema) => alpha(tema.palette.error.main, 0.12),
-                color: "error.main",
-              }}
-            >
-              <FileText size={16} aria-hidden />
-            </Box>
+            <FileText size={16} aria-hidden />
           </ListItemIcon>
           PDF
         </MenuItem>
-        <MenuItem onClick={() => elegir(alElegirExcel)} divider sx={{ borderTop: 1, borderColor: "divider" }}>
+        <MenuItem onClick={() => elegir(alElegirExcel)}>
           <ListItemIcon>
-            <Box
-              sx={{
-                display: "flex",
-                width: 32,
-                height: 32,
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: 2,
-                bgcolor: (tema) => alpha(tema.palette.success.main, 0.12),
-                color: "success.main",
-              }}
-            >
-              <FileSpreadsheet size={16} aria-hidden />
-            </Box>
+            <FileSpreadsheet size={16} aria-hidden />
           </ListItemIcon>
           Excel
         </MenuItem>

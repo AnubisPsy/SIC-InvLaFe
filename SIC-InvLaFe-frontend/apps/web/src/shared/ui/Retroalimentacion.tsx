@@ -39,7 +39,7 @@ export function Alerta({
     <MuiAlert
       severity={TIPO_A_MUI[tipo]}
       className={className}
-      sx={[{ borderRadius: 3 }, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[{ border: 1, borderColor: (tema) => alpha(tema.palette[TIPO_A_MUI[tipo]].main, 0.25) }, ...(Array.isArray(sx) ? sx : [sx])]}
     >
       {titulo && <AlertTitle sx={{ fontWeight: 600 }}>{titulo}</AlertTitle>}
       {children}
@@ -60,7 +60,7 @@ export function Cargador({
       className={className}
       sx={{ alignItems: "center", justifyContent: "center", gap: 1.5, py: 6, color: "text.secondary" }}
     >
-      <CircularProgress size={24} />
+      <CircularProgress size={22} thickness={4.5} />
       <Typography sx={{ fontSize: 14 }}>{etiqueta}</Typography>
     </Stack>
   );
@@ -78,24 +78,26 @@ export function EstadoVacio({
   accion?: ReactNode;
 }) {
   return (
-    <Stack sx={{ alignItems: "center", justifyContent: "center", textAlign: "center", px: 3, py: 7 }}>
+    <Stack sx={{ alignItems: "center", justifyContent: "center", textAlign: "center", px: 3, py: { xs: 5, sm: 7 } }}>
       <Box
         sx={{
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          width: 48,
-          height: 48,
-          borderRadius: "50%",
-          bgcolor: (tema) => (tema.palette.mode === "light" ? "grey.100" : alpha("#fff", 0.06)),
+          width: 44,
+          height: 44,
+          borderRadius: "10px",
+          border: 1,
+          borderColor: "divider",
+          bgcolor: (tema) => (tema.palette.mode === "light" ? "grey.50" : alpha("#fff", 0.04)),
           color: "text.secondary",
         }}
       >
         {icono ?? <Inbox size={22} aria-hidden />}
       </Box>
-      <Typography sx={{ mt: 2, fontSize: 14, fontWeight: 500 }}>{titulo}</Typography>
+      <Typography sx={{ mt: 2, fontSize: 15, fontWeight: 600 }}>{titulo}</Typography>
       {descripcion && (
-        <Typography sx={{ mt: 0.5, maxWidth: 380, fontSize: 14, color: "text.secondary" }}>
+        <Typography sx={{ mt: 0.75, maxWidth: 400, fontSize: 14, lineHeight: 1.55, color: "text.secondary", textWrap: "pretty" }}>
           {descripcion}
         </Typography>
       )}

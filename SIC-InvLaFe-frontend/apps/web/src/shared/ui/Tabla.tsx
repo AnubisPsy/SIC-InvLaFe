@@ -39,35 +39,110 @@ export function Tabla({
   children,
   className,
   anchoMinimo = "auto",
+  apilarEnMovil = false,
+  etiqueta,
 }: {
   children: ReactNode;
   className?: string;
   /** Suelo por debajo del cual se desplaza. `md` y `lg` son para tablas anchas. */
   anchoMinimo?: AnchoMinimoTabla;
+  /**
+   * En el teléfono, cada fila se muestra como una tarjeta con pares
+   * «columna: valor» en lugar de una tabla que obliga a desplazar de lado.
+   * Requiere que cada `<Celda>` lleve su `etiqueta`; la celda sin etiqueta
+   * hace de título de la tarjeta.
+   */
+  apilarEnMovil?: boolean;
+  /** Nombre de la tabla para lectores de pantalla. */
+  etiqueta?: string;
 }) {
   return (
     <TableContainer
-      className={className}
-      sx={{
-        borderRadius: 3,
-        border: 1,
-        borderColor: "divider",
-        bgcolor: "background.paper",
-      }}
+      className={["custom-scrollbar", className].filter(Boolean).join(" ")}
+      sx={[
+        {
+          borderRadius: "8px",
+          border: 1,
+          borderColor: "divider",
+          bgcolor: "background.paper",
+        },
+        apilarEnMovil && ((tema: Theme) => ({ [tema.breakpoints.down("sm")]: estiloApilado(tema) })),
+      ]}
     >
-      <MuiTable className="custom-scrollbar" sx={{ minWidth: ANCHOS_MINIMOS[anchoMinimo] }}>
+      <MuiTable aria-label={etiqueta} sx={{ minWidth: { xs: apilarEnMovil ? 0 : ANCHOS_MINIMOS[anchoMinimo], sm: ANCHOS_MINIMOS[anchoMinimo] } }}>
         {children}
       </MuiTable>
     </TableContainer>
   );
 }
 
+/** Reglas de la vista en tarjetas: solo CSS, la tabla sigue siendo una tabla. */
+function estiloApilado(tema: Theme) {
+  return {
+    border: 0,
+    borderRadius: 0,
+    bgcolor: "transparent",
+    overflow: "visible",
+    "& table, & tbody": { display: "block" },
+    // La cabecera se oculta a la vista pero no al lector de pantalla.
+    "& thead": {
+      position: "absolute",
+      width: 1,
+      height: 1,
+      overflow: "hidden",
+      clip: "rect(0 0 0 0)",
+      whiteSpace: "nowrap",
+    },
+    "& tbody > tr": {
+      display: "block",
+      mb: 1.25,
+      px: 1.75,
+      py: 1,
+      border: 1,
+      borderColor: "divider",
+      borderRadius: "8px",
+      bgcolor: "background.paper",
+    },
+    "& tbody > tr > td": {
+      display: "flex",
+      alignItems: "baseline",
+      justifyContent: "space-between",
+      gap: 2,
+      px: 0,
+      py: 0.75,
+      border: 0,
+      textAlign: "right",
+      minHeight: 32,
+    },
+    "& tbody > tr > td + td": { borderTop: 1, borderColor: tema.superficie.bordeSuave },
+    "& tbody > tr > td[data-etiqueta]::before": {
+      content: "attr(data-etiqueta)",
+      flexShrink: 0,
+      textAlign: "left",
+      fontSize: 13,
+      fontWeight: 500,
+      color: tema.palette.text.secondary,
+    },
+    // La celda sin etiqueta es el título de la tarjeta.
+    "& tbody > tr > td:not([data-etiqueta])": {
+      display: "block",
+      textAlign: "left",
+      fontWeight: 600,
+      pb: 1,
+    },
+    // Las filas de estado (cargando, vacío) no son tarjetas.
+    "& tbody > tr:has(> td[colspan])": { border: 0, bgcolor: "transparent", p: 0 },
+    "& tbody > tr > td[colspan]": { display: "block", fontWeight: 400, p: 0 },
+  } as const;
+}
+
 export function Cabecera({ children }: { children: ReactNode }) {
   return (
     <TableHead
-      sx={{
-        bgcolor: (tema) => (tema.palette.mode === "light" ? "grey.50" : "rgba(255,255,255,0.02)"),
-      }}
+      sx={(tema) => ({
+        bgcolor: tema.superficie.lateral,
+        "& th": { whiteSpace: "nowrap" },
+      })}
     >
       {children}
     </TableHead>
@@ -91,10 +166,17 @@ export function Fila({
 }) {
   return (
     <TableRow
-      hover={Boolean(onClick)}
       onClick={onClick}
       className={className}
-      sx={[onClick ? { cursor: "pointer" } : {}, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[
+        {
+          transition: "background-color 120ms",
+          "&:last-of-type > td": { borderBottom: 0 },
+          "@media (hover: hover)": { "&:hover": { bgcolor: "action.hover" } },
+        },
+        onClick ? { cursor: "pointer" } : {},
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
     >
       {children}
     </TableRow>
@@ -108,9 +190,12 @@ export function Celda({
   className,
   sx,
   colSpan,
+  etiqueta,
 }: {
   children?: ReactNode;
   cabecera?: boolean;
+  /** Nombre de la columna, mostrado junto al valor en la vista de tarjetas. */
+  etiqueta?: string;
   alineacion?: "izquierda" | "derecha" | "centro";
   className?: string;
   sx?: SxProps<Theme>;
@@ -127,15 +212,17 @@ export function Celda({
       component={cabecera ? "th" : "td"}
       scope={cabecera ? "col" : undefined}
       colSpan={colSpan}
+      data-etiqueta={cabecera ? undefined : etiqueta}
       align={alineaciones[alineacion]}
       className={className}
       sx={[
         {
-          py: 1.25,
+          py: cabecera ? 1 : 1.125,
           px: 1.5,
           wordBreak: "break-word",
+          lineHeight: 1.45,
           ...(cabecera
-            ? { fontSize: 12, fontWeight: 500, textTransform: "uppercase", letterSpacing: 0.4, color: "text.secondary" }
+            ? { fontSize: 12.5, fontWeight: 600, color: "text.secondary" }
             : { fontSize: 14, color: "text.primary" }),
         },
         ...(Array.isArray(sx) ? sx : [sx]),
@@ -155,17 +242,20 @@ export function CeldaNumero({
   className,
   sx,
   destacado = false,
+  etiqueta,
 }: {
   children: ReactNode;
   className?: string;
   sx?: SxProps<Theme>;
   destacado?: boolean;
+  etiqueta?: string;
 }) {
   return (
     <Celda
       alineacion="derecha"
       className={className}
       sx={sx}
+      etiqueta={etiqueta}
       // La celda base ya define tipografía; esta sobreescribe con tabular-nums.
     >
       <Typography
@@ -194,7 +284,7 @@ export function Subtexto({ children }: { children: ReactNode }) {
   return (
     <Typography
       component="span"
-      sx={{ mt: 0.25, display: "block", fontSize: 12, color: "text.secondary" }}
+      sx={{ mt: 0.25, display: "block", fontSize: 12.5, fontWeight: 400, lineHeight: 1.4, color: "text.secondary" }}
     >
       {children}
     </Typography>

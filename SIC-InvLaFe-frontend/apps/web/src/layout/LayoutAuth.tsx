@@ -1,15 +1,15 @@
-import { Box, IconButton, Stack, Typography } from "@mui/material";
+import { Box, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import { Moon, Sun } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { petroleo } from "../config/tema";
 import { useTema } from "../contextos/TemaContexto";
 import { Marca } from "./Marca";
 
 /**
- * Marco de las pantallas sin sesión (login y recuperación).
+ * Marco de las pantallas sin sesión (login y cambio de contraseña).
  *
- * Dos columnas en escritorio: el formulario a la izquierda y un panel de marca
- * a la derecha que desaparece por debajo de `lg`, donde el formulario ocupa
- * todo el ancho.
+ * En escritorio, el formulario a la izquierda y una franja de marca a la
+ * derecha; por debajo de `lg` la franja desaparece y el formulario ocupa todo.
  */
 export function LayoutAuth({
   titulo,
@@ -21,80 +21,77 @@ export function LayoutAuth({
   children: ReactNode;
 }) {
   const { tema, alternar } = useTema();
+  const etiquetaTema = tema === "claro" ? "Cambiar a modo oscuro" : "Cambiar a modo claro";
+
+  useEffect(() => {
+    const anterior = document.title;
+    document.title = `${titulo} · Inversiones La Fe`;
+    return () => {
+      document.title = anterior;
+    };
+  }, [titulo]);
 
   return (
     <Stack
       direction={{ xs: "column", lg: "row" }}
-      sx={{ position: "relative", minHeight: "100vh", bgcolor: "background.paper" }}
+      sx={{ minHeight: "100dvh", bgcolor: "background.paper" }}
     >
-      <Stack sx={{ flex: 1, justifyContent: "center", px: { xs: 3, sm: 5 }, py: 6 }}>
-        <Box sx={{ mx: "auto", width: "100%", maxWidth: 420 }}>
-          <Box sx={{ mb: 4, display: { lg: "none" } }}>
-            <Marca />
+      <Stack sx={{ flex: 1, px: { xs: 2.5, sm: 5 }, py: { xs: 2.5, sm: 4 } }}>
+        <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
+          <Marca />
+          <Tooltip title={etiquetaTema}>
+            <IconButton onClick={alternar} aria-label={etiquetaTema} sx={{ width: 44, height: 44 }}>
+              {tema === "claro" ? <Moon size={18} /> : <Sun size={18} />}
+            </IconButton>
+          </Tooltip>
+        </Stack>
+
+        <Stack
+          component="main"
+          sx={{ flex: 1, justifyContent: { xs: "flex-start", sm: "center" }, pt: { xs: 6, sm: 8 }, pb: { xs: 4, sm: 8 } }}
+        >
+          <Box sx={{ mx: "auto", width: "100%", maxWidth: 400 }}>
+            <Typography variant="h1" sx={{ fontSize: { xs: 24, sm: 26 } }}>
+              {titulo}
+            </Typography>
+            <Typography sx={{ mt: 1, fontSize: 15, lineHeight: 1.55, color: "text.secondary" }}>
+              {descripcion}
+            </Typography>
+
+            <Box sx={{ mt: 4 }}>{children}</Box>
           </Box>
-
-          <Typography variant="h1" sx={{ fontSize: 30, fontWeight: 600 }}>
-            {titulo}
-          </Typography>
-          <Typography sx={{ mt: 1, fontSize: 14, color: "text.secondary" }}>
-            {descripcion}
-          </Typography>
-
-          <Box sx={{ mt: 4 }}>{children}</Box>
-        </Box>
+        </Stack>
       </Stack>
 
       <Stack
+        aria-hidden
         sx={{
-          alignItems: "center",
-          justifyContent: "center",
           display: { xs: "none", lg: "flex" },
-          width: "50%",
-          bgcolor: "#161950",
+          width: "44%",
+          maxWidth: 640,
+          justifyContent: "flex-end",
           p: 6,
+          bgcolor: petroleo[900],
+          color: "#fff",
+          position: "relative",
+          overflow: "hidden",
+          // Trama de líneas finas, como el papel cuadriculado de un cuaderno
+          // de despacho. Solo textura: no compite con el texto.
+          backgroundImage: `linear-gradient(${petroleo[800]} 1px, transparent 1px), linear-gradient(90deg, ${petroleo[800]} 1px, transparent 1px)`,
+          backgroundSize: "32px 32px",
+          backgroundPosition: "-1px -1px",
         }}
       >
-        <Box sx={{ maxWidth: 340, textAlign: "center" }}>
-          <Box
-            sx={{
-              mx: "auto",
-              display: "flex",
-              width: 64,
-              height: 64,
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 4,
-              bgcolor: "rgba(255,255,255,0.1)",
-            }}
-          >
-            <Marca soloIsotipo />
-          </Box>
-          <Typography sx={{ mt: 3, fontSize: 30, fontWeight: 600, color: "#fff" }}>
-            Inversiones La Fe
+        <Box sx={{ position: "relative", maxWidth: 420 }}>
+          <Typography sx={{ fontSize: 28, fontWeight: 600, lineHeight: 1.2, letterSpacing: "-0.01em" }}>
+            Compras, despachos, cobros y cuadre de galones.
           </Typography>
-          <Typography sx={{ mt: 1.5, fontSize: 14, lineHeight: 1.7, color: "rgba(255,255,255,0.6)" }}>
-            Control de compras, despachos, cobros y cuadre de inventario de
-            combustible en un solo lugar.
+          <Typography sx={{ mt: 2, fontSize: 15, lineHeight: 1.6, color: petroleo[100] }}>
+            Cada lote de combustible, desde la factura del proveedor hasta el
+            último abono del cliente.
           </Typography>
         </Box>
       </Stack>
-
-      <IconButton
-        onClick={alternar}
-        aria-label={tema === "claro" ? "Activar modo oscuro" : "Activar modo claro"}
-        sx={{
-          position: "fixed",
-          bottom: 24,
-          right: 24,
-          zIndex: 50,
-          bgcolor: "grey.800",
-          color: "#fff",
-          boxShadow: 6,
-          "&:hover": { bgcolor: "grey.700" },
-        }}
-      >
-        {tema === "claro" ? <Moon size={20} /> : <Sun size={20} />}
-      </IconButton>
     </Stack>
   );
 }

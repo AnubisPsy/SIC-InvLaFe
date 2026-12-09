@@ -27,31 +27,57 @@ export function EncabezadoPagina({
 
   return (
     <Stack
-      direction="row"
-      sx={{ flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 2, mb: 3 }}
+      direction={{ xs: "column", md: "row" }}
+      sx={{
+        alignItems: { xs: "stretch", md: "flex-end" },
+        justifyContent: "space-between",
+        gap: { xs: 2, md: 3 },
+        mb: { xs: 2.5, md: 3 },
+      }}
     >
-      <Box>
+      <Box sx={{ minWidth: 0 }}>
         <Breadcrumbs
-          separator={<ChevronRight size={16} aria-hidden />}
+          separator={<ChevronRight size={14} aria-hidden />}
           aria-label="Ruta de navegación"
-          sx={{ mb: 0.5, fontSize: 14, color: "text.secondary" }}
+          sx={{
+            mb: 0.75,
+            fontSize: 13,
+            color: "text.secondary",
+            // En el teléfono sobra (el menú ya dice dónde estás) y en Inicio
+            // repetiría «Inicio › Inicio».
+            display: { xs: "none", sm: titulo === "Inicio" ? "none" : "block" },
+            "& .MuiBreadcrumbs-separator": { mx: 0.5 },
+          }}
         >
-          <MuiLink component={Link} to="/" underline="hover" color="inherit">
+          <MuiLink component={Link} to="/" underline="hover" color="inherit" sx={{ fontSize: 13 }}>
             Inicio
           </MuiLink>
-          <Typography sx={{ fontSize: 14, color: "text.primary" }}>{titulo}</Typography>
+          <Typography aria-current="page" sx={{ fontSize: 13, color: "text.secondary" }}>
+            {titulo}
+          </Typography>
         </Breadcrumbs>
-        <Typography variant="h1" sx={{ fontSize: 20, fontWeight: 600 }}>
+        <Typography variant="h1" sx={{ textWrap: "balance" }}>
           {titulo}
         </Typography>
         {descripcion && (
-          <Typography sx={{ mt: 0.5, maxWidth: 640, fontSize: 14, color: "text.secondary" }}>
+          <Typography sx={{ mt: 0.75, maxWidth: "68ch", fontSize: 14, lineHeight: 1.55, color: "text.secondary" }}>
             {descripcion}
           </Typography>
         )}
       </Box>
       {acciones && (
-        <Stack direction="row" sx={{ flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+        <Stack
+          direction="row"
+          sx={{
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 1,
+            flexShrink: 0,
+            // En el teléfono las acciones se reparten el ancho: son las que
+            // más se tocan y no deben quedar como botones diminutos a un lado.
+            "& > *": { flex: { xs: "1 1 auto", md: "0 0 auto" } },
+          }}
+        >
           {acciones}
         </Stack>
       )}

@@ -22,21 +22,31 @@ export function Marca({
           flexShrink: 0,
           alignItems: "center",
           justifyContent: "center",
-          width: 36,
-          height: 36,
+          width: 34,
+          height: 34,
           overflow: "hidden",
-          borderRadius: 3,
+          borderRadius: "8px",
           bgcolor: "#fff",
           border: 1,
           borderColor: "divider",
         }}
       >
-        <Box component="img" src={logo} alt="Inversiones La Fe" sx={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <Box
+          component="img"
+          src={logo}
+          // Con el nombre al lado, el logo es decorativo y no se lee dos veces.
+          alt={soloIsotipo ? "Inversiones La Fe" : ""}
+          sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
       </Box>
       {!soloIsotipo && (
         <Stack sx={{ lineHeight: 1.2 }}>
-          <Typography sx={{ fontSize: 14, fontWeight: 600 }}>Inversiones La Fe</Typography>
-          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Control de inventario</Typography>
+          <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.25, color: "text.primary" }}>
+            Inversiones La Fe
+          </Typography>
+          <Typography sx={{ fontSize: 12, lineHeight: 1.3, color: "text.secondary" }}>
+            Control de inventario
+          </Typography>
         </Stack>
       )}
     </Stack>

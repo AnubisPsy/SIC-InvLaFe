@@ -53,39 +53,56 @@ export function BarraFiltros({
   children?: ReactNode;
 }) {
   return (
-    <Box sx={{ mb: 2.5, borderRadius: 4, border: 1, borderColor: "divider", bgcolor: "background.paper", p: 2 }}>
+    <Box
+      role="search"
+      aria-label="Filtros"
+      sx={{
+        mb: 2,
+        borderRadius: "8px",
+        border: 1,
+        borderColor: "divider",
+        bgcolor: "background.paper",
+        p: { xs: 1.5, sm: 2 },
+      }}
+    >
       <Box
         sx={{
           display: "grid",
-          gap: 1.5,
+          gap: { xs: 1.25, sm: 1.5 },
+          alignItems: "end",
+          // En el teléfono, búsqueda arriba y las dos fechas lado a lado.
           gridTemplateColumns: {
-            xs: "1fr",
-            sm: "repeat(2, 1fr)",
-            lg: "repeat(4, 1fr)",
-            xl: "repeat(5, 1fr)",
+            xs: "repeat(2, minmax(0, 1fr))",
+            lg: "repeat(4, minmax(0, 1fr))",
+            xl: "repeat(5, minmax(0, 1fr))",
           },
         }}
       >
-        <Box sx={{ gridColumn: { sm: "span 2" } }}>
-          <Etiqueta>Buscar</Etiqueta>
+        <Box sx={{ gridColumn: "span 2" }}>
+          <Etiqueta htmlFor="filtro-busqueda">Buscar</Etiqueta>
           <Box sx={{ position: "relative" }}>
-            <Search
-              size={16}
-              style={{
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
                 position: "absolute",
-                left: 14,
+                left: 12,
                 top: "50%",
                 transform: "translateY(-50%)",
+                display: "flex",
                 pointerEvents: "none",
-                opacity: 0.5,
+                zIndex: 1,
+                color: "text.secondary",
               }}
-              aria-hidden
-            />
+            >
+              <Search size={16} />
+            </Box>
             <Entrada
+              id="filtro-busqueda"
               type="search"
               value={filtros.busqueda}
               placeholder={marcadorBusqueda}
-              sx={{ pl: 5 }}
+              sx={{ pl: 4.25 }}
               onChange={(evento) => alCambiar("busqueda", evento.target.value)}
             />
           </Box>
@@ -113,7 +130,7 @@ export function BarraFiltros({
 
         {children}
 
-        <Box sx={{ display: "flex", alignItems: "flex-end" }}>
+        <Box sx={{ display: "flex", alignItems: "flex-end", gridColumn: { xs: "span 2", sm: "auto" } }}>
           <Boton
             variante="contorno"
             anchoCompleto
