@@ -22,19 +22,6 @@ export interface RepositorioVentas {
    */
   crear(datos: NuevaVenta, valorTotal: number): Promise<Venta>;
   eliminar(id: ID): Promise<void>;
-
-  /**
-   * Baja el saldo pendiente de forma condicional, igual que el descuento de
-   * existencia. Devuelve `null` si el saldo cambió desde la lectura.
-   */
-  descontarSaldo(
-    id: ID,
-    monto: number,
-    saldoEsperado: number,
-  ): Promise<Venta | null>;
-
-  /** Restituye saldo. Compensa un abono que no llegó a persistirse. */
-  restituirSaldo(id: ID, monto: number): Promise<void>;
 }
 
 export interface RepositorioPagosCliente {
