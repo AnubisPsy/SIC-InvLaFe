@@ -44,7 +44,8 @@ export interface Registro {
 }
 
 interface Fila {
-  id: string;
+  /** Llega como `number` (INT IDENTITY); `aRegistro` lo convierte a texto. */
+  id: string | number;
   nombre: string;
   telefono?: string | null;
   creado_en?: string;
@@ -54,10 +55,19 @@ function columnas(def: DefinicionCatalogo): string {
   return def.conTelefono ? "id, nombre, telefono, creado_en" : "id, nombre";
 }
 
+/** Las mismas columnas, con el prefijo que exige `OUTPUT` en un INSERT/UPDATE. */
+function columnasInsertadas(def: DefinicionCatalogo): string {
+  return columnas(def)
+    .split(", ")
+    .map((columna) => `inserted.${columna}`)
+    .join(", ");
+}
+
 function aRegistro(def: DefinicionCatalogo, fila: Fila): Registro {
+  const id = String(fila.id);
   return def.conTelefono
-    ? { id: fila.id, nombre: fila.nombre, telefono: fila.telefono ?? null, creadoEn: fila.creado_en ?? "" }
-    : { id: fila.id, nombre: fila.nombre };
+    ? { id, nombre: fila.nombre, telefono: fila.telefono ?? null, creadoEn: fila.creado_en ?? "" }
+    : { id, nombre: fila.nombre };
 }
 
 /** Datos que se pueden escribir, ya validados. */
@@ -114,12 +124,12 @@ export async function obtener(def: DefinicionCatalogo, id: string): Promise<Regi
 export async function crear(def: DefinicionCatalogo, datos: DatosCatalogo): Promise<Registro> {
   const fila = def.conTelefono
     ? await consultarUno<Fila>(
-        `insert into ${def.tabla} (nombre, telefono) values ($1, $2) returning ${columnas(def)}`,
+        `insert into ${def.tabla} (nombre, telefono) output ${columnasInsertadas(def)} values ($1, $2)`,
         [datos.nombre, datos.telefono],
         `crear el ${def.etiqueta}`,
       )
     : await consultarUno<Fila>(
-        `insert into ${def.tabla} (nombre) values ($1) returning ${columnas(def)}`,
+        `insert into ${def.tabla} (nombre) output ${columnasInsertadas(def)} values ($1)`,
         [datos.nombre],
         `crear el ${def.etiqueta}`,
       );
@@ -133,12 +143,13 @@ export async function actualizar(
 ): Promise<Registro> {
   const fila = def.conTelefono
     ? await consultarUno<Fila>(
-        `update ${def.tabla} set nombre = $1, telefono = $2 where id = $3 returning ${columnas(def)}`,
+        `update ${def.tabla} set nombre = $1, telefono = $2
+         output ${columnasInsertadas(def)} where id = $3`,
         [datos.nombre, datos.telefono, id],
         `actualizar el ${def.etiqueta}`,
       )
     : await consultarUno<Fila>(
-        `update ${def.tabla} set nombre = $1 where id = $2 returning ${columnas(def)}`,
+        `update ${def.tabla} set nombre = $1 output ${columnasInsertadas(def)} where id = $2`,
         [datos.nombre, id],
         `actualizar el ${def.etiqueta}`,
       );
@@ -149,7 +160,7 @@ export async function actualizar(
 /** Si el registro está en uso (ventas, compras...), la base lo impide con un 409. */
 export async function eliminar(def: DefinicionCatalogo, id: string): Promise<void> {
   const borradas = await consultar(
-    `delete from ${def.tabla} where id = $1 returning id`,
+    `delete from ${def.tabla} output deleted.id where id = $1`,
     [id],
     `eliminar el ${def.etiqueta}`,
   );
