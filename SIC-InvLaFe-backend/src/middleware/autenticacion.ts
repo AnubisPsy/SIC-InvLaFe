@@ -32,14 +32,15 @@ export async function exigirAutenticacion(
   }
   const { usuario, hashContrasena } = encontrado;
 
+  // Primero lo desactivado: es lo que la persona necesita saber.
+  if (!usuario.activo) {
+    throw new ErrorAutenticacion("Tu usuario está desactivado. Contacta al administrador.");
+  }
+
   if (!huellasIguales(huella, huellaContrasena(hashContrasena))) {
     throw new ErrorAutenticacion(
       "Tu contraseña cambió, así que esta sesión se cerró. Vuelve a iniciar sesión.",
     );
-  }
-
-  if (!usuario.activo) {
-    throw new ErrorAutenticacion("Tu usuario está desactivado. Contacta al administrador.");
   }
 
   req.solicitante = {

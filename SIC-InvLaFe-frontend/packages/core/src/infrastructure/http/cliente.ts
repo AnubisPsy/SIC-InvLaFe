@@ -193,8 +193,14 @@ export function crearClienteApi(
       }
 
       if (!respuesta.ok) {
-        // Un 401 con token significa que la sesión ya no vale.
-        if (respuesta.status === 401 && token !== null) await sesion.borrar();
+        // Un 401 con token significa que la sesión ya no vale. Pero solo se
+        // borra si sigue guardado ese mismo token: al cambiar la contraseña se
+        // guarda uno nuevo, y una petición que salió antes con el viejo no
+        // debe llevarse por delante la sesión renovada.
+        if (respuesta.status === 401 && token !== null) {
+          const actual = await sesion.leer();
+          if (actual?.token === token) await sesion.borrar();
+        }
         throw aErrorApp(respuesta.status, (datos ?? {}) as CuerpoError, contexto);
       }
 

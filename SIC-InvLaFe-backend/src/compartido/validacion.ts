@@ -95,3 +95,13 @@ export function normalizar(valor: string | null | undefined): string {
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
 }
+
+/** bcrypt solo usa los primeros 72 bytes: lo que pase de ahí se ignoraría sin avisar. */
+const BYTES_MAXIMOS_CONTRASENA = 72;
+
+export const MENSAJE_CONTRASENA_LARGA =
+  "La contraseña es demasiado larga: usa como máximo 72 caracteres (menos si lleva tildes o ñ).";
+
+export function contrasenaDemasiadoLarga(contrasena: string): boolean {
+  return Buffer.byteLength(contrasena, "utf8") > BYTES_MAXIMOS_CONTRASENA;
+}

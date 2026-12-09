@@ -43,9 +43,19 @@ rutasAcceso.post(
   postRecuperarContrasena,
 );
 
-const limiteEnlace = limitarIntentos({ maximo: 20, ventanaMs: 15 * 60 * 1000 });
-rutasAcceso.post("/comprobar-enlace", limiteEnlace, postComprobarEnlace);
-rutasAcceso.post("/restablecer-contrasena", limiteEnlace, postRestablecerContrasena);
+// Cada una con su propio contador: recargar la pantalla del enlace no debe
+// gastar los intentos de guardar la contraseña. El token tiene 256 bits, así
+// que el límite no protege contra adivinarlo, sino contra el abuso.
+rutasAcceso.post(
+  "/comprobar-enlace",
+  limitarIntentos({ maximo: 30, ventanaMs: 15 * 60 * 1000 }),
+  postComprobarEnlace,
+);
+rutasAcceso.post(
+  "/restablecer-contrasena",
+  limitarIntentos({ maximo: 20, ventanaMs: 15 * 60 * 1000 }),
+  postRestablecerContrasena,
+);
 
 rutasAcceso.post("/cambiar-contrasena", exigirAutenticacion, postCambiarContrasena);
 

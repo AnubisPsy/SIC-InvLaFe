@@ -20,7 +20,7 @@ import {
  *   En la base (`restablecimientos_contrasena`) se guarda su hash SHA-256:
  *   con una copia de la base no se puede armar un enlace válido.
  * - **Vence** a los `MINUTOS_VALIDEZ` minutos y **sirve una sola vez**: al
- *   usarlo se marca `usado_en`, igual que los anteriores al pedir uno nuevo.
+ *   usarlo se marca `usado_en`, igual que los anteriores cuando sale uno nuevo.
  * - **No revela qué cuentas existen**: la respuesta es la misma y el correo se
  *   envía después de responder.
  * - **Límites**: por IP en la ruta (`rutas.ts`) y por cuenta aquí, contando en
@@ -97,51 +97,55 @@ function armarCorreo(usuario: UsuarioSistema, enlace: string) {
 }
 
 /**
- * Crea el token, guarda su hash y devuelve el enlace. Los enlaces anteriores
- * de la cuenta que siguieran sin usar quedan anulados: solo vale el último.
+ * Si la cuenta no llegó a su límite, crea el token, guarda su hash y devuelve
+ * el token con el id de su fila; si llegó, `null`.
+ *
+ * El conteo y la inserción van en la misma transacción, con `UPDLOCK,
+ * HOLDLOCK` sobre las filas de la cuenta: dos pedidos simultáneos se ordenan y
+ * el segundo ya cuenta el del primero, así que el límite no se salta enviando
+ * muchos a la vez.
  */
-async function emitirEnlace(usuario: UsuarioSistema): Promise<string> {
-  const token = randomBytes(32).toString("base64url");
-
-  await transaccion(async (tx) => {
-    await consultar(
-      `update restablecimientos_contrasena set usado_en = sysdatetimeoffset()
-        where usuario_id = $1 and usado_en is null`,
-      [usuario.id],
-      "anular los enlaces anteriores",
+async function reservarEnlace(usuarioId: string): Promise<{ token: string; id: number } | null> {
+  return transaccion(async (tx) => {
+    const [uso] = await consultar<{ en_la_hora: number; ultimo_hace_s: number | null }>(
+      `select count(*) as en_la_hora,
+              datediff(second, max(creado_en), sysdatetimeoffset()) as ultimo_hace_s
+         from restablecimientos_contrasena with (updlock, holdlock)
+        where usuario_id = $1 and creado_en > dateadd(hour, -1, sysdatetimeoffset())`,
+      [usuarioId],
+      "revisar los envíos recientes",
       tx,
     );
-    await consultar(
+    if (
+      uso &&
+      (uso.en_la_hora >= MAXIMO_POR_HORA ||
+        (uso.ultimo_hace_s !== null && uso.ultimo_hace_s < ESPERA_ENTRE_CORREOS_S))
+    ) {
+      return null;
+    }
+
+    const token = randomBytes(32).toString("base64url");
+    const [fila] = await consultar<{ id: number }>(
       `insert into restablecimientos_contrasena (usuario_id, token_hash, expira_en)
+       output inserted.id
        values ($1, $2, dateadd(minute, ${MINUTOS_VALIDEZ}, sysdatetimeoffset()))`,
-      [usuario.id, hashDeToken(token)],
+      [usuarioId, hashDeToken(token)],
       "guardar el enlace de recuperación",
       tx,
     );
+    if (!fila) throw new Error("No se pudo guardar el enlace de recuperación.");
+    return { token, id: fila.id };
   }, "preparar el enlace de recuperación");
-
-  // En la consulta (?) y no en el fragmento (#): Cloudflare Access, si pide
-  // identificarse antes, devuelve a la dirección sin el fragmento, que nunca
-  // llega al servidor. La pantalla lo quita de la barra al abrirse, y la app
-  // no carga nada de terceros, así que no viaja en la cabecera Referer.
-  return `${urlBase()}/restablecer-contrasena?token=${token}`;
 }
 
-/** `true` si la cuenta ya recibió demasiados correos de recuperación recientes. */
-async function excedeLimiteDeCuenta(usuarioId: string): Promise<boolean> {
-  const [uso] = await consultar<{ en_la_hora: number; ultimo_hace_s: number | null }>(
-    `select count(*) as en_la_hora,
-            datediff(second, max(creado_en), sysdatetimeoffset()) as ultimo_hace_s
-       from restablecimientos_contrasena
-      where usuario_id = $1 and creado_en > dateadd(hour, -1, sysdatetimeoffset())`,
-    [usuarioId],
-    "revisar los envíos recientes",
-  );
-  if (!uso) return false;
-  return (
-    uso.en_la_hora >= MAXIMO_POR_HORA ||
-    (uso.ultimo_hace_s !== null && uso.ultimo_hace_s < ESPERA_ENTRE_CORREOS_S)
-  );
+/**
+ * En la consulta (?) y no en el fragmento (#): Cloudflare Access, si pide
+ * identificarse antes, devuelve a la dirección sin el fragmento, que nunca
+ * llega al servidor. La pantalla lo quita de la barra al abrirse, y la app no
+ * carga nada de terceros, así que no viaja en la cabecera Referer.
+ */
+function enlaceDe(token: string): string {
+  return `${urlBase()}/restablecer-contrasena?token=${token}`;
 }
 
 /**
@@ -171,15 +175,38 @@ export async function solicitarRecuperacion(identificador: string): Promise<void
       // el administrador, no un enlace pedido por correo.
       if (!(await obtenerHashContrasena(usuario.id))) return;
 
-      if (await excedeLimiteDeCuenta(usuario.id)) {
+      const reserva = await reservarEnlace(usuario.id);
+      if (!reserva) {
         console.info(`[recuperación] Límite por cuenta alcanzado (usuario ${usuario.id}).`);
         return;
       }
 
-      const enlace = await emitirEnlace(usuario);
-      const id = await enviarCorreo({ para: usuario.correo, ...armarCorreo(usuario, enlace) });
+      let idResend: string | null;
+      try {
+        idResend = await enviarCorreo({
+          para: usuario.correo,
+          ...armarCorreo(usuario, enlaceDe(reserva.token)),
+        });
+      } catch (error) {
+        // El correo no salió: se borra el enlace nuevo, así no cuenta para el
+        // límite y el anterior, si lo había, sigue sirviendo.
+        await consultar(
+          "delete from restablecimientos_contrasena where id = $1",
+          [reserva.id],
+          "descartar el enlace no enviado",
+        ).catch(() => undefined);
+        throw error;
+      }
+
+      // Solo ahora, con el correo nuevo enviado, dejan de valer los anteriores.
+      await consultar(
+        `update restablecimientos_contrasena set usado_en = sysdatetimeoffset()
+          where usuario_id = $1 and usado_en is null and id <> $2`,
+        [usuario.id, reserva.id],
+        "anular los enlaces anteriores",
+      );
       console.info(
-        `[recuperación] Correo enviado (usuario ${usuario.id}${id ? `, Resend ${id}` : ""}).`,
+        `[recuperación] Correo enviado (usuario ${usuario.id}${idResend ? `, Resend ${idResend}` : ""}).`,
       );
 
       // Limpieza de paso: lo de más de una semana ya no sirve ni para los límites.

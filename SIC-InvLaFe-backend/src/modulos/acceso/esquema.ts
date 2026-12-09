@@ -1,5 +1,10 @@
 import { ErrorValidacion } from "../../compartido/errores.js";
-import { Validador, esObjetoPlano } from "../../compartido/validacion.js";
+import {
+  MENSAJE_CONTRASENA_LARGA,
+  Validador,
+  contrasenaDemasiadoLarga,
+  esObjetoPlano,
+} from "../../compartido/validacion.js";
 
 /**
  * Credenciales del login.
@@ -18,9 +23,6 @@ export interface Credenciales {
 /** Longitud mínima de una contraseña. */
 export const LARGO_MINIMO_CONTRASENA = 8;
 
-/** bcrypt solo usa los primeros 72 bytes: lo que pase de ahí se ignoraría sin avisar. */
-const BYTES_MAXIMOS_CONTRASENA = 72;
-
 export function validarNuevaContrasena(cuerpo: unknown): string {
   if (!esObjetoPlano(cuerpo)) {
     throw new ErrorValidacion("El cuerpo de la petición debe ser un objeto JSON.");
@@ -34,9 +36,9 @@ export function validarNuevaContrasena(cuerpo: unknown): string {
       contrasena: `La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`,
     });
   }
-  if (Buffer.byteLength(contrasena, "utf8") > BYTES_MAXIMOS_CONTRASENA) {
+  if (contrasenaDemasiadoLarga(contrasena)) {
     throw new ErrorValidacion("Revisa la contraseña.", {
-      contrasena: "La contraseña es demasiado larga: usa como máximo 72 caracteres.",
+      contrasena: MENSAJE_CONTRASENA_LARGA,
     });
   }
 
