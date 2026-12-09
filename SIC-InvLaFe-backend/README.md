@@ -1,7 +1,7 @@
 # SIC-InvLaFe · Backend
 
 API de Inversiones La Fe. Es la única pieza que habla con la base de datos
-PostgreSQL: el frontend le pide todo a ella.
+SQL Server: el frontend le pide todo a ella.
 
 - **Inicio de sesión propio.** Correo o nombre de usuario, contraseña cifrada con
   bcrypt en `usuarios.contrasena_hash` y un token JWT firmado por el backend.
@@ -44,7 +44,12 @@ Requiere Node 20.6 o superior.
 
 | Variable | Obligatoria | Descripción |
 |---|---|---|
-| `DATABASE_URL` | sí | `postgres://usuario:contraseña@servidor:5432/base`. Los símbolos de la contraseña van codificados (`@` es `%40`) |
+| `DB_SERVIDOR` | sí | Host de SQL Server, p. ej. `srv-forerunner` |
+| `DB_PUERTO` | no | Puerto de SQL Server, `1433` por defecto |
+| `DB_BASE` | sí | Nombre de la base, `sic_invlafe` |
+| `DB_USUARIO` | sí | Usuario de aplicación (`sic_app`). Nunca `sa` |
+| `DB_CLAVE` | sí | Su contraseña. En variable separada, no en una URL, porque puede traer símbolos |
+| `DB_CONFIAR_CERTIFICADO` | no | `true` para confiar en el certificado del servidor sin validarlo contra una autoridad (red interna) |
 | `JWT_SECRETO` | sí | Al menos 32 caracteres aleatorios. Cambiarla cierra todas las sesiones |
 | `JWT_DURACION` | no | Duración del token, `8h` por defecto |
 | `CORS_ORIGENES` | no | Orígenes extra separados por comas. En desarrollo, el de Vite: `http://localhost:5173`. Las peticiones del mismo origen se aceptan siempre |
@@ -64,24 +69,24 @@ La carpeta `db/` tiene lo necesario para crear una base nueva:
 | `db/esquema.sql` | Las 14 tablas, sin datos |
 | `db/datos-iniciales.sql` | Los 10 módulos y el rol Administrador con todos los permisos. Se puede repetir sin duplicar nada |
 
-Con PostgreSQL en Docker (`~/postgres` en el servidor), desde esta carpeta:
+Con `sqlcmd` apuntando al servidor, desde esta carpeta:
 
 ```bash
-docker exec -i postgres-db-1 psql -U sic -d sic_invlafe < db/esquema.sql
-docker exec -i postgres-db-1 psql -U sic -d sic_invlafe < db/datos-iniciales.sql
+sqlcmd -S "$DB_SERVIDOR,$DB_PUERTO" -U "$DB_USUARIO" -P "$DB_CLAVE" -i db/esquema.sql
+sqlcmd -S "$DB_SERVIDOR,$DB_PUERTO" -U "$DB_USUARIO" -P "$DB_CLAVE" -d sic_invlafe -i db/datos-iniciales.sql
 ```
 
-(`docker ps` muestra el nombre real del contenedor de PostgreSQL.)
+`db/esquema.sql` crea la base `sic_invlafe` desde cero (la borra si ya existe),
+así que normalmente solo se corre una vez, al preparar un servidor nuevo.
 
 ### El primer administrador, o recuperar su acceso
 
 No hay recuperación por correo. Para crear el primer usuario, o para darle una
-contraseña nueva al administrador si la olvida:
+contraseña nueva al administrador si la olvida, en el servidor (ya no hace
+falta Docker, el backend corre directo con Node):
 
 ```bash
-# Con Docker, desde la raíz del repositorio:
-docker compose exec backend node dist/herramientas/crear-admin.js \
-  --correo admin@ejemplo.com --nombre "Nombre Apellido" --usuario admin
+node dist/herramientas/crear-admin.js --correo admin@ejemplo.com --nombre "Nombre Apellido" --usuario admin
 
 # En desarrollo:
 npx tsx src/herramientas/crear-admin.ts --correo admin@ejemplo.com
@@ -190,12 +195,18 @@ Todas las respuestas de error tienen la misma forma:
 
 ---
 
-## Docker
+## Servidor
 
-`Dockerfile` construye una imagen en dos etapas: compila con todas las
-dependencias y deja en la imagen final solo lo compilado y las dependencias de
-producción. Corre sin privilegios (`USER node`) y Docker comprueba su salud con
-`/api/salud`.
+Ya no corre en Docker: en el servidor se compila y se ejecuta directo con
+Node.
 
-No se levanta solo: lo hace el `compose.yaml` de la raíz del repositorio, junto
-con el frontend. Las instrucciones están en el README de la raíz.
+```bash
+npm install
+npm run build        # compila a dist/
+npm start            # node dist/index.js
+```
+
+Requiere el `.env` con las variables de arriba (`DB_SERVIDOR`, `DB_CLAVE`,
+`JWT_SECRETO`...) y que `NODE_ENV=production`. Cómo mantenerlo corriendo entre
+reinicios (un gestor de procesos, un servicio de systemd, etc.) queda a
+criterio de quien administre el servidor.

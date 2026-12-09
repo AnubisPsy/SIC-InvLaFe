@@ -1,553 +1,197 @@
--- Esquema de SIC-InvLaFe para PostgreSQL propio (sin Supabase).
--- Generado a partir del esquema exportado de Supabase.
--- Cambios: se quitaron las políticas RLS, las funciones que dependían de
--- auth.uid() y la relación con auth.users; se agregó usuarios.contrasena_hash.
+/* =============================================================================
+   SIC-InvLaFe: esquema para SQL Server 2025
+   Traducido del esquema de PostgreSQL (db/esquema.sql). Sin datos.
 
---
--- PostgreSQL database dump
---
+   Equivalencias usadas:
+     uuid, bigint identity           -> INT IDENTITY(1,1) (IDs 1, 2, 3...)
+     text                            -> NVARCHAR(n) (o NVARCHAR(MAX) para textos libres)
+     boolean                         -> BIT
+     numeric / numeric(14,2)         -> DECIMAL(18,4) / DECIMAL(14,2)
+     timestamp with time zone, now() -> DATETIMEOFFSET(3) DEFAULT SYSDATETIMEOFFSET()
+     índice único lower(usuario)     -> índice único filtrado (la intercalación ya
+                                        ignora mayúsculas y minúsculas)
 
+   Recrea la base sic_invlafe desde cero (borra la anterior si existe).
+   ============================================================================= */
 
--- Dumped from database version 17.6
--- Dumped by pg_dump version 17.11
+USE master;
+GO
+IF DB_ID(N'sic_invlafe') IS NOT NULL
+BEGIN
+    ALTER DATABASE sic_invlafe SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE sic_invlafe;
+END
+GO
+CREATE DATABASE sic_invlafe;
+GO
+USE sic_invlafe;
+GO
 
-SET statement_timeout = 0;
-SET lock_timeout = 0;
-SET idle_in_transaction_session_timeout = 0;
-SET client_encoding = 'UTF8';
-SET standard_conforming_strings = on;
-SELECT pg_catalog.set_config('search_path', '', false);
-SET check_function_bodies = false;
-SET xmloption = content;
-SET client_min_messages = warning;
-SET row_security = off;
+/* ---------- Catálogos y acceso ---------- */
 
---
--- Name: permisos_rol; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.permisos_rol (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    rol_id uuid NOT NULL,
-    modulo_id uuid NOT NULL,
-    puede_ver boolean DEFAULT false NOT NULL,
-    puede_crear boolean DEFAULT false NOT NULL,
-    puede_editar boolean DEFAULT false NOT NULL,
-    puede_eliminar boolean DEFAULT false NOT NULL
+CREATE TABLE dbo.roles (
+    id        INT IDENTITY(1,1) NOT NULL CONSTRAINT roles_pkey PRIMARY KEY,
+    nombre    NVARCHAR(100)    NOT NULL CONSTRAINT roles_nombre_key UNIQUE,
+    creado_en DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET()
 );
 
-
---
--- Name: clientes; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.clientes (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    nombre text NOT NULL,
-    telefono text,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL
+CREATE TABLE dbo.modulos (
+    id     INT IDENTITY(1,1) NOT NULL CONSTRAINT modulos_pkey PRIMARY KEY,
+    nombre NVARCHAR(100)    NOT NULL CONSTRAINT modulos_nombre_key UNIQUE
 );
 
-
---
--- Name: compras; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.compras (
-    id bigint NOT NULL,
-    proveedor_id uuid NOT NULL,
-    fecha date NOT NULL,
-    numero_factura text,
-    valor_factura numeric(14,2) NOT NULL,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT compras_valor_factura_check CHECK ((valor_factura >= (0)::numeric))
+CREATE TABLE dbo.permisos_rol (
+    id             INT IDENTITY(1,1) NOT NULL CONSTRAINT permisos_rol_pkey PRIMARY KEY,
+    rol_id         INT NOT NULL,
+    modulo_id      INT NOT NULL,
+    puede_ver      BIT NOT NULL DEFAULT 0,
+    puede_crear    BIT NOT NULL DEFAULT 0,
+    puede_editar   BIT NOT NULL DEFAULT 0,
+    puede_eliminar BIT NOT NULL DEFAULT 0,
+    CONSTRAINT permisos_rol_rol_id_modulo_id_key UNIQUE (rol_id, modulo_id),
+    CONSTRAINT permisos_rol_rol_id_fkey    FOREIGN KEY (rol_id)    REFERENCES dbo.roles(id)   ON DELETE CASCADE,
+    CONSTRAINT permisos_rol_modulo_id_fkey FOREIGN KEY (modulo_id) REFERENCES dbo.modulos(id) ON DELETE CASCADE
 );
 
-
---
--- Name: compras_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.compras ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.compras_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
+CREATE TABLE dbo.usuarios (
+    id                      INT IDENTITY(1,1) NOT NULL CONSTRAINT usuarios_pkey PRIMARY KEY,
+    nombre                  NVARCHAR(200) NOT NULL,
+    correo                  NVARCHAR(254) NOT NULL,
+    telefono                NVARCHAR(50)  NULL,
+    rol_id                  INT NULL,
+    activo                  BIT NOT NULL DEFAULT 1,
+    creado_en               DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    usuario                 NVARCHAR(30)  NULL,
+    debe_cambiar_contrasena BIT NOT NULL DEFAULT 0,
+    contrasena_hash         NVARCHAR(100) NULL,
+    -- Equivale a la expresión regular ^[A-Za-z0-9][A-Za-z0-9._-]{2,29}$
+    CONSTRAINT usuarios_usuario_formato CHECK (
+        usuario IS NULL OR (
+            LEN(usuario) BETWEEN 3 AND 30
+            AND usuario LIKE '[A-Za-z0-9]%'
+            AND usuario NOT LIKE '%[^A-Za-z0-9._-]%'
+        )
+    ),
+    CONSTRAINT usuarios_rol_id_fkey FOREIGN KEY (rol_id) REFERENCES dbo.roles(id)
 );
 
+CREATE UNIQUE INDEX usuarios_usuario_unico ON dbo.usuarios (usuario) WHERE usuario IS NOT NULL;
 
---
--- Name: cotizacion_items; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.cotizacion_items (
-    id bigint NOT NULL,
-    cotizacion_id uuid NOT NULL,
-    producto_id uuid NOT NULL,
-    cantidad numeric(14,2) NOT NULL,
-    precio_unitario numeric(14,2) NOT NULL,
-    venta_id uuid,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT cotizacion_items_cantidad_check CHECK ((cantidad > (0)::numeric)),
-    CONSTRAINT cotizacion_items_precio_unitario_check CHECK ((precio_unitario >= (0)::numeric))
+CREATE TABLE dbo.clientes (
+    id        INT IDENTITY(1,1) NOT NULL CONSTRAINT clientes_pkey PRIMARY KEY,
+    nombre    NVARCHAR(200) NOT NULL,
+    telefono  NVARCHAR(50)  NULL,
+    creado_en DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET()
 );
 
-
---
--- Name: cotizacion_items_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.cotizacion_items ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.cotizacion_items_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
+CREATE TABLE dbo.proveedores (
+    id        INT IDENTITY(1,1) NOT NULL CONSTRAINT proveedores_pkey PRIMARY KEY,
+    nombre    NVARCHAR(200) NOT NULL,
+    telefono  NVARCHAR(50)  NULL,
+    creado_en DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET()
 );
 
-
---
--- Name: cotizaciones; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.cotizaciones (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    cliente_id uuid NOT NULL,
-    fecha date NOT NULL,
-    detalle text,
-    estado text DEFAULT 'pendiente'::text NOT NULL,
-    venta_id uuid,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT cotizaciones_estado_check CHECK ((estado = ANY (ARRAY['pendiente'::text, 'aceptada'::text, 'rechazada'::text])))
+CREATE TABLE dbo.productos (
+    id     INT IDENTITY(1,1) NOT NULL CONSTRAINT productos_pkey PRIMARY KEY,
+    nombre NVARCHAR(200) NOT NULL CONSTRAINT productos_nombre_key UNIQUE
 );
 
+/* ---------- Compras ---------- */
 
---
--- Name: lotes_compra; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.lotes_compra (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    producto_id uuid NOT NULL,
-    cantidad_comprada numeric NOT NULL,
-    precio_unitario numeric NOT NULL,
-    cantidad_disponible numeric NOT NULL,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL,
-    compra_id bigint NOT NULL
+CREATE TABLE dbo.compras (
+    id             INT IDENTITY(1,1) NOT NULL CONSTRAINT compras_pkey PRIMARY KEY,
+    proveedor_id   INT NOT NULL,
+    fecha          DATE NOT NULL,
+    numero_factura NVARCHAR(100) NULL,
+    valor_factura  DECIMAL(14,2) NOT NULL,
+    creado_en      DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    CONSTRAINT compras_valor_factura_check CHECK (valor_factura >= 0),
+    CONSTRAINT compras_proveedor_id_fkey FOREIGN KEY (proveedor_id) REFERENCES dbo.proveedores(id)
 );
 
+CREATE INDEX compras_fecha_idx     ON dbo.compras (fecha DESC);
+CREATE INDEX compras_proveedor_idx ON dbo.compras (proveedor_id);
 
---
--- Name: modulos; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.modulos (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    nombre text NOT NULL
+CREATE TABLE dbo.lotes_compra (
+    id                  INT IDENTITY(1,1) NOT NULL CONSTRAINT lotes_compra_pkey PRIMARY KEY,
+    producto_id         INT NOT NULL,
+    cantidad_comprada   DECIMAL(18,4) NOT NULL,
+    precio_unitario     DECIMAL(18,4) NOT NULL,
+    cantidad_disponible DECIMAL(18,4) NOT NULL,
+    creado_en           DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    compra_id           INT NOT NULL,
+    CONSTRAINT lotes_compra_compra_id_fkey   FOREIGN KEY (compra_id)   REFERENCES dbo.compras(id) ON DELETE CASCADE,
+    CONSTRAINT lotes_compra_producto_id_fkey FOREIGN KEY (producto_id) REFERENCES dbo.productos(id)
 );
 
+CREATE INDEX lotes_compra_compra_idx ON dbo.lotes_compra (compra_id);
 
---
--- Name: pagos_cliente; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.pagos_cliente (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    venta_id uuid NOT NULL,
-    fecha date NOT NULL,
-    monto numeric NOT NULL,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL
+CREATE TABLE dbo.pagos_proveedor (
+    id        INT IDENTITY(1,1) NOT NULL CONSTRAINT pagos_proveedor_pkey PRIMARY KEY,
+    fecha     DATE NOT NULL,
+    monto     DECIMAL(18,4) NOT NULL,
+    creado_en DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    compra_id INT NOT NULL,
+    CONSTRAINT pagos_proveedor_compra_id_fkey FOREIGN KEY (compra_id) REFERENCES dbo.compras(id) ON DELETE CASCADE
 );
 
+CREATE INDEX pagos_proveedor_compra_idx ON dbo.pagos_proveedor (compra_id);
 
---
--- Name: pagos_proveedor; Type: TABLE; Schema: public; Owner: -
---
+/* ---------- Ventas ---------- */
 
-CREATE TABLE public.pagos_proveedor (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    fecha date NOT NULL,
-    monto numeric NOT NULL,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL,
-    compra_id bigint NOT NULL
+CREATE TABLE dbo.ventas (
+    id              INT IDENTITY(1,1) NOT NULL CONSTRAINT ventas_pkey PRIMARY KEY,
+    lote_compra_id  INT NOT NULL,
+    cliente_id      INT NOT NULL,
+    fecha           DATE NOT NULL,
+    numero_factura  NVARCHAR(100) NULL,
+    cantidad        DECIMAL(18,4) NOT NULL,
+    precio_unitario DECIMAL(18,4) NOT NULL,
+    valor_total     DECIMAL(18,4) NOT NULL,
+    saldo_pendiente DECIMAL(18,4) NOT NULL,
+    creado_en       DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    detalle         NVARCHAR(MAX) NULL,
+    CONSTRAINT ventas_cliente_id_fkey     FOREIGN KEY (cliente_id)     REFERENCES dbo.clientes(id),
+    CONSTRAINT ventas_lote_compra_id_fkey FOREIGN KEY (lote_compra_id) REFERENCES dbo.lotes_compra(id)
 );
 
-
---
--- Name: productos; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.productos (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    nombre text NOT NULL
+CREATE TABLE dbo.pagos_cliente (
+    id        INT IDENTITY(1,1) NOT NULL CONSTRAINT pagos_cliente_pkey PRIMARY KEY,
+    venta_id  INT NOT NULL,
+    fecha     DATE NOT NULL,
+    monto     DECIMAL(18,4) NOT NULL,
+    creado_en DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    CONSTRAINT pagos_cliente_venta_id_fkey FOREIGN KEY (venta_id) REFERENCES dbo.ventas(id)
 );
 
+/* ---------- Cotizaciones ---------- */
 
---
--- Name: proveedores; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.proveedores (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    nombre text NOT NULL,
-    telefono text,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL
+CREATE TABLE dbo.cotizaciones (
+    id         INT IDENTITY(1,1) NOT NULL CONSTRAINT cotizaciones_pkey PRIMARY KEY,
+    cliente_id INT NOT NULL,
+    fecha      DATE NOT NULL,
+    detalle    NVARCHAR(MAX) NULL,
+    estado     NVARCHAR(20) NOT NULL DEFAULT N'pendiente',
+    venta_id   INT NULL,
+    creado_en  DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    CONSTRAINT cotizaciones_estado_check CHECK (estado IN (N'pendiente', N'aceptada', N'rechazada')),
+    CONSTRAINT cotizaciones_cliente_id_fkey FOREIGN KEY (cliente_id) REFERENCES dbo.clientes(id),
+    CONSTRAINT cotizaciones_venta_id_fkey   FOREIGN KEY (venta_id)   REFERENCES dbo.ventas(id)
 );
 
-
---
--- Name: roles; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.roles (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    nombre text NOT NULL,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL
+CREATE TABLE dbo.cotizacion_items (
+    id              INT IDENTITY(1,1) NOT NULL CONSTRAINT cotizacion_items_pkey PRIMARY KEY,
+    cotizacion_id   INT NOT NULL,
+    producto_id     INT NOT NULL,
+    cantidad        DECIMAL(14,2) NOT NULL,
+    precio_unitario DECIMAL(14,2) NOT NULL,
+    venta_id        INT NULL,
+    creado_en       DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    CONSTRAINT cotizacion_items_cantidad_check        CHECK (cantidad > 0),
+    CONSTRAINT cotizacion_items_precio_unitario_check CHECK (precio_unitario >= 0),
+    CONSTRAINT cotizacion_items_cotizacion_id_fkey FOREIGN KEY (cotizacion_id) REFERENCES dbo.cotizaciones(id) ON DELETE CASCADE,
+    CONSTRAINT cotizacion_items_producto_id_fkey   FOREIGN KEY (producto_id)   REFERENCES dbo.productos(id),
+    CONSTRAINT cotizacion_items_venta_id_fkey      FOREIGN KEY (venta_id)      REFERENCES dbo.ventas(id) ON DELETE SET NULL
 );
 
-
---
--- Name: usuarios; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.usuarios (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    nombre text NOT NULL,
-    correo text NOT NULL,
-    telefono text,
-    rol_id uuid,
-    activo boolean DEFAULT true NOT NULL,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL,
-    usuario text,
-    debe_cambiar_contrasena boolean DEFAULT false NOT NULL,
-    contrasena_hash text,
-    CONSTRAINT usuarios_usuario_formato CHECK (((usuario IS NULL) OR (usuario ~ '^[A-Za-z0-9][A-Za-z0-9._-]{2,29}$'::text)))
-);
-
-
---
--- Name: ventas; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ventas (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    lote_compra_id uuid NOT NULL,
-    cliente_id uuid NOT NULL,
-    fecha date NOT NULL,
-    numero_factura text,
-    cantidad numeric NOT NULL,
-    precio_unitario numeric NOT NULL,
-    valor_total numeric NOT NULL,
-    saldo_pendiente numeric NOT NULL,
-    creado_en timestamp with time zone DEFAULT now() NOT NULL,
-    detalle text
-);
-
-
---
--- Name: clientes clientes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.clientes
-    ADD CONSTRAINT clientes_pkey PRIMARY KEY (id);
-
-
---
--- Name: compras compras_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.compras
-    ADD CONSTRAINT compras_pkey PRIMARY KEY (id);
-
-
---
--- Name: cotizacion_items cotizacion_items_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cotizacion_items
-    ADD CONSTRAINT cotizacion_items_pkey PRIMARY KEY (id);
-
-
---
--- Name: cotizaciones cotizaciones_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cotizaciones
-    ADD CONSTRAINT cotizaciones_pkey PRIMARY KEY (id);
-
-
---
--- Name: lotes_compra lotes_compra_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.lotes_compra
-    ADD CONSTRAINT lotes_compra_pkey PRIMARY KEY (id);
-
-
---
--- Name: modulos modulos_nombre_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.modulos
-    ADD CONSTRAINT modulos_nombre_key UNIQUE (nombre);
-
-
---
--- Name: modulos modulos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.modulos
-    ADD CONSTRAINT modulos_pkey PRIMARY KEY (id);
-
-
---
--- Name: pagos_cliente pagos_cliente_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pagos_cliente
-    ADD CONSTRAINT pagos_cliente_pkey PRIMARY KEY (id);
-
-
---
--- Name: pagos_proveedor pagos_proveedor_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pagos_proveedor
-    ADD CONSTRAINT pagos_proveedor_pkey PRIMARY KEY (id);
-
-
---
--- Name: permisos_rol permisos_rol_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.permisos_rol
-    ADD CONSTRAINT permisos_rol_pkey PRIMARY KEY (id);
-
-
---
--- Name: permisos_rol permisos_rol_rol_id_modulo_id_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.permisos_rol
-    ADD CONSTRAINT permisos_rol_rol_id_modulo_id_key UNIQUE (rol_id, modulo_id);
-
-
---
--- Name: productos productos_nombre_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.productos
-    ADD CONSTRAINT productos_nombre_key UNIQUE (nombre);
-
-
---
--- Name: productos productos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.productos
-    ADD CONSTRAINT productos_pkey PRIMARY KEY (id);
-
-
---
--- Name: proveedores proveedores_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.proveedores
-    ADD CONSTRAINT proveedores_pkey PRIMARY KEY (id);
-
-
---
--- Name: roles roles_nombre_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.roles
-    ADD CONSTRAINT roles_nombre_key UNIQUE (nombre);
-
-
---
--- Name: roles roles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.roles
-    ADD CONSTRAINT roles_pkey PRIMARY KEY (id);
-
-
---
--- Name: usuarios usuarios_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.usuarios
-    ADD CONSTRAINT usuarios_pkey PRIMARY KEY (id);
-
-
---
--- Name: ventas ventas_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ventas
-    ADD CONSTRAINT ventas_pkey PRIMARY KEY (id);
-
-
---
--- Name: compras_fecha_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX compras_fecha_idx ON public.compras USING btree (fecha DESC);
-
-
---
--- Name: compras_proveedor_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX compras_proveedor_idx ON public.compras USING btree (proveedor_id);
-
-
---
--- Name: cotizacion_items_cotizacion_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX cotizacion_items_cotizacion_idx ON public.cotizacion_items USING btree (cotizacion_id);
-
-
---
--- Name: lotes_compra_compra_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX lotes_compra_compra_idx ON public.lotes_compra USING btree (compra_id);
-
-
---
--- Name: pagos_proveedor_compra_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX pagos_proveedor_compra_idx ON public.pagos_proveedor USING btree (compra_id);
-
-
---
--- Name: usuarios_usuario_unico; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX usuarios_usuario_unico ON public.usuarios USING btree (lower(usuario)) WHERE (usuario IS NOT NULL);
-
-
---
--- Name: compras compras_proveedor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.compras
-    ADD CONSTRAINT compras_proveedor_id_fkey FOREIGN KEY (proveedor_id) REFERENCES public.proveedores(id);
-
-
---
--- Name: cotizacion_items cotizacion_items_cotizacion_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cotizacion_items
-    ADD CONSTRAINT cotizacion_items_cotizacion_id_fkey FOREIGN KEY (cotizacion_id) REFERENCES public.cotizaciones(id) ON DELETE CASCADE;
-
-
---
--- Name: cotizacion_items cotizacion_items_producto_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cotizacion_items
-    ADD CONSTRAINT cotizacion_items_producto_id_fkey FOREIGN KEY (producto_id) REFERENCES public.productos(id);
-
-
---
--- Name: cotizacion_items cotizacion_items_venta_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cotizacion_items
-    ADD CONSTRAINT cotizacion_items_venta_id_fkey FOREIGN KEY (venta_id) REFERENCES public.ventas(id) ON DELETE SET NULL;
-
-
---
--- Name: cotizaciones cotizaciones_cliente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cotizaciones
-    ADD CONSTRAINT cotizaciones_cliente_id_fkey FOREIGN KEY (cliente_id) REFERENCES public.clientes(id);
-
-
---
--- Name: cotizaciones cotizaciones_venta_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.cotizaciones
-    ADD CONSTRAINT cotizaciones_venta_id_fkey FOREIGN KEY (venta_id) REFERENCES public.ventas(id);
-
-
---
--- Name: lotes_compra lotes_compra_compra_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.lotes_compra
-    ADD CONSTRAINT lotes_compra_compra_id_fkey FOREIGN KEY (compra_id) REFERENCES public.compras(id) ON DELETE CASCADE;
-
-
---
--- Name: lotes_compra lotes_compra_producto_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.lotes_compra
-    ADD CONSTRAINT lotes_compra_producto_id_fkey FOREIGN KEY (producto_id) REFERENCES public.productos(id);
-
-
---
--- Name: pagos_cliente pagos_cliente_venta_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pagos_cliente
-    ADD CONSTRAINT pagos_cliente_venta_id_fkey FOREIGN KEY (venta_id) REFERENCES public.ventas(id);
-
-
---
--- Name: pagos_proveedor pagos_proveedor_compra_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pagos_proveedor
-    ADD CONSTRAINT pagos_proveedor_compra_id_fkey FOREIGN KEY (compra_id) REFERENCES public.compras(id) ON DELETE CASCADE;
-
-
---
--- Name: permisos_rol permisos_rol_modulo_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.permisos_rol
-    ADD CONSTRAINT permisos_rol_modulo_id_fkey FOREIGN KEY (modulo_id) REFERENCES public.modulos(id) ON DELETE CASCADE;
-
-
---
--- Name: permisos_rol permisos_rol_rol_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.permisos_rol
-    ADD CONSTRAINT permisos_rol_rol_id_fkey FOREIGN KEY (rol_id) REFERENCES public.roles(id) ON DELETE CASCADE;
-
-
---
--- Name: usuarios usuarios_rol_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.usuarios
-    ADD CONSTRAINT usuarios_rol_id_fkey FOREIGN KEY (rol_id) REFERENCES public.roles(id);
-
-
---
--- Name: ventas ventas_cliente_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ventas
-    ADD CONSTRAINT ventas_cliente_id_fkey FOREIGN KEY (cliente_id) REFERENCES public.clientes(id);
-
-
---
--- Name: ventas ventas_lote_compra_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.ventas
-    ADD CONSTRAINT ventas_lote_compra_id_fkey FOREIGN KEY (lote_compra_id) REFERENCES public.lotes_compra(id);
+CREATE INDEX cotizacion_items_cotizacion_idx ON dbo.cotizacion_items (cotizacion_id);
