@@ -86,7 +86,7 @@ export function validarNombreRol(cuerpo: unknown): string {
 
 export async function crearRol(nombre: string): Promise<Rol> {
   const fila = await consultarUno<FilaRol>(
-    "insert into roles (nombre) values ($1) returning id, nombre, creado_en",
+    "insert into roles (nombre) output inserted.id, inserted.nombre, inserted.creado_en values ($1)",
     [nombre],
     "crear el rol",
   );
@@ -95,7 +95,7 @@ export async function crearRol(nombre: string): Promise<Rol> {
 
 export async function actualizarRol(id: string, nombre: string): Promise<Rol> {
   const fila = await consultarUno<FilaRol>(
-    "update roles set nombre = $1 where id = $2 returning id, nombre, creado_en",
+    "update roles set nombre = $1 output inserted.id, inserted.nombre, inserted.creado_en where id = $2",
     [nombre, id],
     "actualizar el rol",
   );
@@ -106,7 +106,7 @@ export async function actualizarRol(id: string, nombre: string): Promise<Rol> {
 /** Si el rol tiene usuarios, la base lo impide y responde con un 409. */
 export async function eliminarRol(id: string): Promise<void> {
   const borradas = await consultar(
-    "delete from roles where id = $1 returning id",
+    "delete from roles output deleted.id where id = $1",
     [id],
     "eliminar el rol",
   );
@@ -114,8 +114,10 @@ export async function eliminarRol(id: string): Promise<void> {
 }
 
 export async function contarUsuariosDelRol(rolId: string): Promise<number> {
+  // COUNT(*) ya devuelve INT en SQL Server; en Postgres hacía falta el
+  // ::int porque ahí devuelve bigint.
   const fila = await consultarUno<{ cantidad: number }>(
-    "select count(*)::int as cantidad from usuarios where rol_id = $1",
+    "select count(*) as cantidad from usuarios where rol_id = $1",
     [rolId],
     "contar los usuarios del rol",
   );
@@ -191,8 +193,8 @@ export async function guardarPermisosDelRol(
       const fila = await consultarUno<FilaPermisoRol>(
         `insert into permisos_rol
            (rol_id, modulo_id, puede_ver, puede_crear, puede_editar, puede_eliminar)
-         values ($1, $2, $3, $4, $5, $6)
-         returning *`,
+         output inserted.*
+         values ($1, $2, $3, $4, $5, $6)`,
         [rolId, permiso.moduloId, permiso.ver, permiso.crear, permiso.editar, permiso.eliminar],
         "guardar los permisos del rol",
         cliente,
