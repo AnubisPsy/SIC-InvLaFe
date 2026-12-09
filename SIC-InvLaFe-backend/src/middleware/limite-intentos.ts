@@ -43,8 +43,9 @@ export function limitarIntentos({ maximo, ventanaMs }: OpcionesLimite) {
     const ahora = Date.now();
     if (ventanas.size > 1000) purgar(ahora);
 
-    // `req.ip` es fiable porque `app.set("trust proxy", 1)` ya resuelve la IP
-    // real detrás del proxy de despliegue.
+    // `req.ip` es fiable porque `app.set("trust proxy", "loopback")` toma la IP
+    // real de `X-Forwarded-For` solo cuando la petición viene del proxy local
+    // (Tailscale Funnel); en cualquier otro caso usa la IP de la conexión.
     const clave = req.ip ?? "desconocida";
     const ventana = ventanas.get(clave);
 

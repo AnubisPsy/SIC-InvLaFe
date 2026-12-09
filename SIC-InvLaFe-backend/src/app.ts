@@ -21,9 +21,17 @@ export function crearApp(): Express {
   const entorno = leerEntorno();
   const app = express();
 
-  // Detrás de un proxy (Render, Railway, nginx…) para que `req.ip` y el
-  // protocolo reflejen al cliente real y no al proxy.
-  app.set("trust proxy", 1);
+  // Tailscale Funnel entrega las peticiones desde este mismo equipo, así que
+  // sin esto todos los clientes llegarían como 127.0.0.1 y compartirían el
+  // límite de intentos de login.
+  //
+  // "loopback" confía en `X-Forwarded-For` y `X-Forwarded-Proto` solo cuando
+  // la conexión viene de 127.0.0.1 o ::1, es decir, del proxy local. Quien
+  // entre directo por la red local o la IP de Tailscale no puede falsear su IP
+  // con esos encabezados: se usa la de su conexión. Con `1` se confiaría en el
+  // encabezado de cualquier conexión, y bastaría inventar una IP distinta en
+  // cada intento para saltarse el límite.
+  app.set("trust proxy", "loopback");
   app.disable("x-powered-by");
 
   /**
