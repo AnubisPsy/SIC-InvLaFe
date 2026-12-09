@@ -3,6 +3,7 @@ import type {
   ID,
   NuevaVenta,
   NuevoPagoCliente,
+  PagoCliente,
 } from "@invlafe/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claves } from "./claves";
@@ -93,6 +94,18 @@ export function useRegistrarAbonoCliente() {
     mutationFn: (datos: NuevoPagoCliente) => core.ventas.registrarAbonoCliente(datos),
     onSuccess: () => {
       // El saldo vive en la propia venta, así que basta con el módulo de ventas.
+      clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
+    },
+  });
+}
+
+export function useEliminarAbonoCliente() {
+  const core = useCore();
+  const clienteQuery = useQueryClient();
+
+  return useMutation({
+    mutationFn: (pago: PagoCliente) => core.ventas.eliminarAbonoCliente(pago),
+    onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
     },
   });

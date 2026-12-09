@@ -34,6 +34,16 @@ export interface CasosUsoVentas {
 
   listarAbonosDeVenta(ventaId: ID): Promise<PagoCliente[]>;
   registrarAbonoCliente(datos: NuevoPagoCliente): Promise<PagoCliente>;
+  /**
+   * Elimina el abono y devuelve su monto al saldo pendiente de la venta.
+   *
+   * A diferencia de `eliminarAbono` de compras (donde el saldo del proveedor
+   * se deriva de sus abonos), aquí `saldoPendiente` es una columna propia de
+   * `ventas`: borrar el abono no la actualiza solo. Se borra primero y se
+   * restituye después, mismo orden que `anularVenta` con la existencia del
+   * lote, para no dejar un abono fantasma si la restitución fallara.
+   */
+  eliminarAbonoCliente(pago: PagoCliente): Promise<void>;
 
   /** Saldos agrupados por cliente para la pantalla de cobros. */
   resumenCobrosPorCliente(filtro?: FiltroVentas): Promise<ResumenCobroCliente[]>;
@@ -154,6 +164,11 @@ export function crearCasosUsoVentas(deps: {
     },
 
     listarAbonosDeVenta: (ventaId) => pagos.listarPorVenta(ventaId),
+
+    async eliminarAbonoCliente(pago) {
+      await pagos.eliminar(pago.id);
+      await ventas.restituirSaldo(pago.ventaId, pago.monto);
+    },
 
     /**
      * Mismo patrón que la venta: se baja el saldo con UPDATE condicional y
