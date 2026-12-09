@@ -1,7 +1,14 @@
 import { Router } from "express";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
 import { limitarIntentos } from "../../middleware/limite-intentos.js";
-import { getSesion, postCambiarContrasena, postIniciarSesion } from "./controlador.js";
+import {
+  getSesion,
+  postCambiarContrasena,
+  postComprobarEnlace,
+  postIniciarSesion,
+  postRecuperarContrasena,
+  postRestablecerContrasena,
+} from "./controlador.js";
 
 /**
  * Rutas de acceso: las que hacen falta para entrar y para poder empezar a
@@ -11,6 +18,10 @@ import { getSesion, postCambiarContrasena, postIniciarSesion } from "./controlad
  * únicamente para el login por nombre de usuario: quien entra con su correo
  * sigue hablando directamente con Supabase desde el navegador, así que ese
  * camino funciona aunque este servidor esté caído.
+ *
+ * La recuperación por correo (`recuperar-contrasena`, `comprobar-enlace` y
+ * `restablecer-contrasena`) también va sin sesión: es para quien no puede
+ * entrar. Cada una con su propio límite de intentos.
  *
  * `cambiar-contrasena` sí exige sesión, pero ningún permiso: es una acción
  * sobre uno mismo.
@@ -24,6 +35,17 @@ rutasAcceso.post(
   limitarIntentos({ maximo: 10, ventanaMs: 5 * 60 * 1000 }),
   postIniciarSesion,
 );
+
+// Pocos: cada petición puede acabar en un correo.
+rutasAcceso.post(
+  "/recuperar-contrasena",
+  limitarIntentos({ maximo: 5, ventanaMs: 15 * 60 * 1000 }),
+  postRecuperarContrasena,
+);
+
+const limiteEnlace = limitarIntentos({ maximo: 20, ventanaMs: 15 * 60 * 1000 });
+rutasAcceso.post("/comprobar-enlace", limiteEnlace, postComprobarEnlace);
+rutasAcceso.post("/restablecer-contrasena", limiteEnlace, postRestablecerContrasena);
 
 rutasAcceso.post("/cambiar-contrasena", exigirAutenticacion, postCambiarContrasena);
 
