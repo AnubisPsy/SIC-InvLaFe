@@ -21,9 +21,16 @@ export function crearApp(): Express {
   const entorno = leerEntorno();
   const app = express();
 
-  // Tailscale Funnel entrega las peticiones desde este mismo equipo, así que
-  // sin esto todos los clientes llegarían como 127.0.0.1 y compartirían el
-  // límite de intentos de login.
+  // Cloudflare Tunnel (cloudflared, en este mismo servidor) entrega las
+  // peticiones de https://invlafe.forerunnerio.dev en localhost, así que sin
+  // esto todos los clientes llegarían como 127.0.0.1 y compartirían el límite
+  // de intentos de login.
+  //
+  // Cloudflare añade al final de `X-Forwarded-For` la IP de quien se conectó,
+  // y Express toma la última que no sea de confianza: un valor inventado por
+  // el cliente queda delante y se ignora. `X-Forwarded-Proto` (https) hace
+  // falta para que `req.protocol` cuadre con el origen en la regla de CORS
+  // de mismo origen de más abajo.
   //
   // "loopback" confía en `X-Forwarded-For` y `X-Forwarded-Proto` solo cuando
   // la conexión viene de 127.0.0.1 o ::1, es decir, del proxy local. Quien
