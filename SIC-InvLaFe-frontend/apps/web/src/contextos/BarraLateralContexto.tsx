@@ -21,7 +21,8 @@ interface ValorBarraLateral {
 
 const ContextoBarraLateral = createContext<ValorBarraLateral | null>(null);
 
-const ESCRITORIO = 1024;
+// Igual que el punto `lg` del tema: así el contexto y los estilos cambian a la vez.
+const ESCRITORIO = 1200;
 
 export function ProveedorBarraLateral({ children }: { children: ReactNode }) {
   const [expandida, setExpandida] = useState(true);

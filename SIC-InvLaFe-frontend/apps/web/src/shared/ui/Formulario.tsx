@@ -17,6 +17,7 @@ import type {
   TextareaHTMLAttributes,
 } from "react";
 import { useId } from "react";
+import { ALTURA_CONTROL } from "./medidas";
 
 export function Etiqueta({
   htmlFor,
@@ -34,13 +35,16 @@ export function Etiqueta({
       component="label"
       htmlFor={htmlFor}
       className={className}
-      sx={{ display: "block", mb: 0.75, fontSize: 14, fontWeight: 500, color: "text.secondary" }}
+      sx={{ display: "block", mb: 0.75, fontSize: 13, fontWeight: 500, lineHeight: 1.4, color: "text.primary" }}
     >
       {children}
       {requerido && (
-        <Typography component="span" sx={{ ml: 0.5, color: "error.main" }}>
-          *
-        </Typography>
+        <>
+          <Typography component="span" aria-hidden sx={{ ml: 0.5, fontSize: 13, color: "error.main" }}>
+            *
+          </Typography>
+          <span className="solo-lector"> (obligatorio)</span>
+        </>
       )}
     </Typography>
   );
@@ -87,7 +91,7 @@ export function Campo({
         "aria-describedby": mensaje ? idMensaje : undefined,
       })}
       {mensaje && (
-        <FormHelperText id={idMensaje} error={Boolean(error)} sx={{ mx: 0, mt: 0.75 }}>
+        <FormHelperText id={idMensaje} error={Boolean(error)} sx={{ mx: 0, mt: 0.75, lineHeight: 1.45 }}>
           {mensaje}
         </FormHelperText>
       )}
@@ -106,7 +110,7 @@ export function Entrada({ error = false, className, sx, ...resto }: PropsEntrada
       fullWidth
       error={error}
       className={className}
-      sx={[{ height: 44 }, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[{ height: ALTURA_CONTROL }, ...(Array.isArray(sx) ? sx : [sx])]}
       {...(resto as InputBaseProps)}
     />
   );
@@ -138,8 +142,10 @@ export function Selector({
       fullWidth
       error={error}
       className={className}
-      sx={sx}
-      input={<OutlinedInput sx={{ height: 44 }} />}
+      // La altura va aquí y no en `input`: NativeSelect copia su propio `sx`
+      // sobre el campo interno y borraría el que trajera.
+      sx={[{ height: ALTURA_CONTROL }, ...(Array.isArray(sx) ? sx : [sx])]}
+      input={<OutlinedInput />}
       {...(resto as NativeSelectProps)}
     >
       <option value="" disabled>
@@ -195,11 +201,10 @@ export function Casilla({
         <Checkbox
           checked={checked}
           onChange={(evento) => onChange(evento.target.checked)}
-          size="small"
         />
       }
       label={etiqueta}
-      sx={{ ml: -1 }}
+      sx={{ ml: -1, "& .MuiFormControlLabel-label": { fontSize: 14 } }}
     />
   );
 }

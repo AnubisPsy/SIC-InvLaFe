@@ -1,230 +1,386 @@
-import { createTheme, type PaletteMode, type ThemeOptions } from "@mui/material";
+import { alpha, createTheme, type PaletteMode, type ThemeOptions } from "@mui/material";
 
 /**
- * Paleta heredada del diseño original en Tailwind: se conserva para que el
- * cambio a MUI no traiga un rediseño de color además del de sistema de UI.
+ * Sistema visual de SIC.
  *
- * Cada color de estado (`success`, `error`, `warning`, `info`) trae, además de
- * `light`/`main`/`dark`, la escala numérica completa (`25`…`950`) vía
- * `declare module` más abajo, para poder escribir `sx={{ bgcolor:
- * "error.50" }}` igual que antes se escribía `bg-error-50`.
+ * Neutros fríos con un solo acento, azul petróleo. El color se reserva para lo
+ * que tiene que llamar la atención: la acción principal, lo seleccionado y los
+ * estados (saldado, pendiente, descuadrado). Todo lo demás es tinta y borde.
+ *
+ * Cada color trae la escala completa (`25`…`950`) además de `main`, para poder
+ * escribir `sx={{ bgcolor: "error.50" }}`. `main` está elegido para que sirva
+ * también como color de texto sobre fondo claro (contraste ≥ 4.5:1); los
+ * tonos 400–500 de las escalas de estado son para iconos y rellenos, no para
+ * texto pequeño.
  */
-const marca = {
-  25: "#f2f7ff",
-  50: "#ecf3ff",
-  100: "#dde9ff",
-  200: "#c2d6ff",
-  300: "#9cb9ff",
-  400: "#7592ff",
-  500: "#465fff",
-  600: "#3641f5",
-  700: "#2a31d8",
-  800: "#252dae",
-  900: "#262e89",
-  950: "#161950",
+export const petroleo = {
+  25: "#f3f8f9",
+  50: "#e7f1f3",
+  100: "#cfe3e8",
+  200: "#a3cad3",
+  300: "#6fabb9",
+  400: "#3f8b9c",
+  500: "#1b6f81",
+  600: "#0e5a6b",
+  700: "#0b4957",
+  800: "#093b46",
+  900: "#072e37",
+  950: "#041d23",
 } as const;
 
-const gris = {
-  25: "#fcfcfd",
-  50: "#f9fafb",
-  100: "#f2f4f7",
-  200: "#e4e7ec",
-  300: "#d0d5dd",
-  400: "#98a2b3",
-  500: "#667085",
-  600: "#475467",
-  700: "#344054",
-  800: "#1d2939",
-  900: "#101828",
-  950: "#0c111d",
+/** Neutros con un punto de petróleo, para que el gris no se vea sucio junto al acento. */
+export const neutro = {
+  25: "#fbfcfc",
+  50: "#f5f7f8",
+  100: "#edf1f2",
+  200: "#dfe5e7",
+  300: "#c7d0d3",
+  400: "#93a0a5",
+  500: "#66747a",
+  600: "#4b585e",
+  700: "#364349",
+  800: "#222d32",
+  900: "#151d21",
+  950: "#0c1215",
 } as const;
 
 const exito = {
-  25: "#f6fef9",
-  50: "#ecfdf3",
-  100: "#d1fadf",
-  200: "#a6f4c5",
-  300: "#6ce9a6",
-  400: "#32d583",
-  500: "#12b76a",
-  600: "#039855",
-  700: "#027a48",
-  800: "#05603a",
-  900: "#054f31",
-  950: "#053321",
+  25: "#f4fbf6",
+  50: "#e8f6ed",
+  100: "#cdebd7",
+  200: "#9fd8b3",
+  300: "#66bf88",
+  400: "#35a262",
+  500: "#1d8a4c",
+  600: "#17763f",
+  700: "#146236",
+  800: "#124f2d",
+  900: "#0f3f25",
+  950: "#082716",
 } as const;
 
 const error = {
-  25: "#fffbfa",
-  50: "#fef3f2",
-  100: "#fee4e2",
-  200: "#fecdca",
-  300: "#fda29b",
-  400: "#f97066",
-  500: "#f04438",
-  600: "#d92d20",
-  700: "#b42318",
-  800: "#912018",
-  900: "#7a271a",
-  950: "#55160c",
+  25: "#fffafa",
+  50: "#fdf1f0",
+  100: "#fbe0dd",
+  200: "#f6bfb9",
+  300: "#ee948a",
+  400: "#e2665a",
+  500: "#cc3f31",
+  600: "#b42f22",
+  700: "#95261c",
+  800: "#7a2119",
+  900: "#641e17",
+  950: "#3d0f0b",
 } as const;
 
 const advertencia = {
-  25: "#fffcf5",
-  50: "#fffaeb",
-  100: "#fef0c7",
-  200: "#fedf89",
-  300: "#fec84b",
-  400: "#fdb022",
-  500: "#f79009",
-  600: "#dc6803",
-  700: "#b54708",
-  800: "#93370d",
-  900: "#7a2e0e",
-  950: "#4e1d09",
+  25: "#fffbf3",
+  50: "#fef5e4",
+  100: "#fde8c0",
+  200: "#fad08a",
+  300: "#f5b04e",
+  400: "#e98f20",
+  500: "#cc730c",
+  600: "#a85a08",
+  700: "#88470a",
+  800: "#6f3a0d",
+  900: "#5c310e",
+  950: "#351904",
 } as const;
 
 const info = {
-  25: "#f5fbff",
-  50: "#f0f9ff",
-  100: "#e0f2fe",
-  200: "#b9e6fe",
-  300: "#7cd4fd",
-  400: "#36bffa",
-  500: "#0ba5ec",
-  600: "#0086c9",
-  700: "#026aa2",
-  800: "#065986",
-  900: "#0b4a6f",
-  950: "#062c41",
+  25: "#f4f9fd",
+  50: "#e8f2fb",
+  100: "#cfe3f6",
+  200: "#a2c9ee",
+  300: "#6ea8e1",
+  400: "#3f86cf",
+  500: "#2569b4",
+  600: "#1d5596",
+  700: "#19467a",
+  800: "#173b64",
+  900: "#153252",
+  950: "#0c1e33",
 } as const;
 
-const fuente = "Outfit, ui-sans-serif, system-ui, sans-serif";
+export const FUENTE =
+  '"IBM Plex Sans Variable", "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
 
-/** Sombra de menús y diálogos flotantes. */
-const SOMBRA_MENU =
-  "0px 12px 16px -4px rgba(16, 24, 40, 0.08), 0px 4px 6px -2px rgba(16, 24, 40, 0.03)";
+/** Sombra única para lo que flota (menús, calendario, diálogos). */
+const sombraFlotante = (claro: boolean) =>
+  claro
+    ? "0 1px 2px rgba(12, 18, 21, 0.06), 0 8px 24px -6px rgba(12, 18, 21, 0.14)"
+    : "0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -6px rgba(0, 0, 0, 0.55)";
 
 export function construirTema(modo: PaletteMode) {
   const claro = modo === "light";
 
+  const superficie = {
+    /** Fondo de la zona de trabajo. */
+    fondo: claro ? neutro[50] : "#0f1619",
+    /** Tarjetas, tablas, diálogos. */
+    papel: claro ? "#ffffff" : "#152024",
+    /** Segunda capa neutra: barra lateral y cabeceras de tabla. */
+    lateral: claro ? "#eef2f3" : "#0b1114",
+    borde: claro ? neutro[200] : "rgba(255, 255, 255, 0.09)",
+    bordeSuave: claro ? neutro[100] : "rgba(255, 255, 255, 0.06)",
+    // Contraste ≥ 3:1 con el fondo: el borde es lo que dice «aquí se escribe».
+    bordeCampo: claro ? "#808d93" : "#64737a",
+  };
+
+  // En modo oscuro el acento y los estados suben de tono: el 600 de petróleo
+  // sobre casi negro no se distingue del fondo.
+  const acento = claro
+    ? { light: petroleo[400], main: petroleo[600], dark: petroleo[700], contrastText: "#ffffff" }
+    : { light: petroleo[200], main: petroleo[300], dark: petroleo[400], contrastText: petroleo[950] };
+
+  const estado = <E extends Record<number, string>>(escala: E, claroMain: string, oscuroMain: string) => ({
+    ...escala,
+    light: claro ? escala[300 as keyof E] : escala[200 as keyof E],
+    main: claro ? claroMain : oscuroMain,
+    dark: claro ? escala[800 as keyof E] : escala[400 as keyof E],
+    contrastText: claro ? "#ffffff" : neutro[950],
+  });
+
+  const anilloFoco = {
+    outline: `2px solid ${acento.main}`,
+    outlineOffset: 2,
+  };
+
   const opciones: ThemeOptions = {
     palette: {
       mode: modo,
-      primary: {
-        ...marca,
-        light: marca[300],
-        main: marca[500],
-        dark: marca[700],
-        contrastText: "#ffffff",
-      },
-      success: { ...exito, light: exito[300], main: exito[500], dark: exito[700] },
-      error: { ...error, light: error[300], main: error[500], dark: error[700] },
-      warning: { ...advertencia, light: advertencia[300], main: advertencia[500], dark: advertencia[700] },
-      info: { ...info, light: info[300], main: info[500], dark: info[700] },
-      background: {
-        default: claro ? gris[50] : gris[950],
-        paper: claro ? "#ffffff" : gris[900],
-      },
+      primary: { ...petroleo, ...acento },
+      success: estado(exito, exito[600], exito[300]),
+      error: estado(error, error[600], error[300]),
+      warning: estado(advertencia, advertencia[600], advertencia[300]),
+      info: estado(info, info[600], info[300]),
+      grey: neutro,
+      background: { default: superficie.fondo, paper: superficie.papel },
       text: {
-        primary: claro ? gris[800] : "rgba(255, 255, 255, 0.9)",
-        // gris[400] (el mismo que usaba el diseño original en Tailwind) se ve
-        // apagado sobre el fondo casi negro del modo oscuro; gris[300] es más
-        // legible sin perder la jerarquía frente al texto primario.
-        secondary: claro ? gris[500] : gris[300],
+        primary: claro ? neutro[900] : "#e9eef0",
+        secondary: claro ? neutro[600] : "#a7b4b9",
+        disabled: claro ? neutro[400] : "rgba(233, 238, 240, 0.38)",
       },
-      divider: claro ? gris[200] : "rgba(255, 255, 255, 0.08)",
+      divider: superficie.borde,
+      action: {
+        hover: claro ? alpha(neutro[900], 0.04) : "rgba(255, 255, 255, 0.06)",
+        selected: claro ? alpha(petroleo[600], 0.08) : alpha(petroleo[300], 0.14),
+      },
     },
+    shape: { borderRadius: 6 },
     typography: {
-      fontFamily: fuente,
-      button: { textTransform: "none", fontWeight: 500 },
+      fontFamily: FUENTE,
+      fontSize: 14,
+      h1: { fontSize: "1.375rem", fontWeight: 600, lineHeight: 1.3, letterSpacing: "-0.01em" },
+      h2: { fontSize: "1rem", fontWeight: 600, lineHeight: 1.4 },
+      h3: { fontSize: "0.875rem", fontWeight: 600, lineHeight: 1.4 },
+      body1: { fontSize: "0.875rem", lineHeight: 1.5 },
+      body2: { fontSize: "0.8125rem", lineHeight: 1.5 },
+      button: { textTransform: "none", fontWeight: 500, letterSpacing: 0 },
     },
-    shape: { borderRadius: 8 },
+    transitions: {
+      duration: { shortest: 120, shorter: 150, short: 180, standard: 200, complex: 250 },
+    },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
-          body: {
-            backgroundColor: claro ? gris[50] : gris[950],
+          ":root": {
+            colorScheme: claro ? "light" : "dark",
+            "--scrollbar-thumb": claro ? neutro[300] : "rgba(255, 255, 255, 0.18)",
           },
+          body: {
+            backgroundColor: superficie.fondo,
+            WebkitFontSmoothing: "antialiased",
+            MozOsxFontSmoothing: "grayscale",
+          },
+          "::selection": {
+            backgroundColor: claro ? petroleo[100] : alpha(petroleo[300], 0.35),
+            color: "inherit",
+          },
+          // Un solo anillo de foco para toda la app, visible solo con teclado.
+          ":focus-visible": anilloFoco,
           // Sin esto, cualquier <a>/<NavLink> sin pasar por MuiLink hereda el
           // azul y el subrayado por defecto del navegador.
-          a: {
-            color: "inherit",
-            textDecoration: "none",
+          a: { color: "inherit", textDecoration: "none" },
+          "@media (prefers-reduced-motion: reduce)": {
+            "*, *::before, *::after": {
+              animationDuration: "0.01ms !important",
+              transitionDuration: "0.01ms !important",
+            },
           },
         },
       },
+      MuiButtonBase: {
+        // El efecto de onda de MUI no aporta nada en una herramienta de
+        // oficina; el foco lo marca el anillo de arriba.
+        defaultProps: { disableRipple: true },
+        styleOverrides: { root: { "&.Mui-focusVisible": anilloFoco } },
+      },
       MuiPaper: {
-        styleOverrides: {
-          root: { backgroundImage: "none" },
-        },
+        styleOverrides: { root: { backgroundImage: "none" } },
       },
       MuiCard: {
         defaultProps: { elevation: 0 },
         styleOverrides: {
-          root: {
-            border: `1px solid ${claro ? gris[200] : "rgba(255, 255, 255, 0.08)"}`,
-            borderRadius: 16,
-          },
+          root: { border: `1px solid ${superficie.borde}`, borderRadius: 8 },
         },
       },
       MuiButton: {
+        defaultProps: { disableElevation: true },
         styleOverrides: {
-          root: { borderRadius: 8, boxShadow: "none", "&:hover": { boxShadow: "none" } },
+          root: ({ theme }) => ({
+            borderRadius: 6,
+            minHeight: 40,
+            paddingInline: 16,
+            whiteSpace: "nowrap",
+            transition: theme.transitions.create(["background-color", "border-color", "color"], {
+              duration: 150,
+            }),
+            [theme.breakpoints.down("sm")]: { minHeight: 44 },
+          }),
+          sizeSmall: ({ theme }) => ({
+            minHeight: 32,
+            paddingInline: 10,
+            fontSize: "0.8125rem",
+            [theme.breakpoints.down("sm")]: { minHeight: 40 },
+          }),
+          outlined: {
+            borderColor: superficie.bordeCampo,
+            backgroundColor: superficie.papel,
+            "&:hover": { borderColor: claro ? neutro[600] : "#93a0a5" },
+          },
+          contained: {
+            "&.MuiButton-colorPrimary:hover": { backgroundColor: claro ? petroleo[700] : petroleo[200] },
+          },
+          startIcon: { marginRight: 6 },
+        },
+      },
+      MuiIconButton: {
+        styleOverrides: {
+          root: ({ theme }) => ({
+            borderRadius: 6,
+            color: theme.palette.text.secondary,
+            "&:hover": { color: theme.palette.text.primary },
+          }),
         },
       },
       MuiChip: {
-        styleOverrides: {
-          root: { fontWeight: 500 },
-        },
+        styleOverrides: { root: { fontWeight: 500, borderRadius: 4 } },
       },
       MuiDialog: {
         styleOverrides: {
-          paper: {
-            borderRadius: 16,
-            boxShadow: SOMBRA_MENU,
+          paper: { borderRadius: 10, boxShadow: sombraFlotante(claro), border: `1px solid ${superficie.borde}` },
+          paperFullScreen: { borderRadius: 0, border: 0 },
+        },
+      },
+      MuiBackdrop: {
+        styleOverrides: {
+          root: {
+            backgroundColor: claro ? "rgba(12, 18, 21, 0.45)" : "rgba(0, 0, 0, 0.6)",
+            "&.MuiBackdrop-invisible": { backgroundColor: "transparent" },
           },
         },
       },
       MuiMenu: {
         styleOverrides: {
-          paper: {
-            border: `1px solid ${claro ? gris[200] : "rgba(255, 255, 255, 0.08)"}`,
-            boxShadow: SOMBRA_MENU,
-          },
+          paper: { border: `1px solid ${superficie.borde}`, boxShadow: sombraFlotante(claro), marginTop: 4 },
+          list: { padding: 4 },
         },
+      },
+      MuiMenuItem: {
+        styleOverrides: {
+          root: ({ theme }) => ({
+            borderRadius: 4,
+            minHeight: 36,
+            fontSize: "0.875rem",
+            [theme.breakpoints.down("sm")]: { minHeight: 44 },
+          }),
+        },
+      },
+      MuiListItemIcon: {
+        styleOverrides: { root: { minWidth: 28, color: "inherit" } },
       },
       MuiTableCell: {
         styleOverrides: {
-          root: {
-            borderColor: claro ? gris[100] : "rgba(255, 255, 255, 0.06)",
-          },
+          root: { borderColor: superficie.bordeSuave },
+          head: { borderColor: superficie.borde },
         },
       },
       MuiOutlinedInput: {
         styleOverrides: {
-          root: { borderRadius: 8 },
-        },
-      },
-      MuiAppBar: {
-        styleOverrides: {
-          root: {
-            boxShadow: "none",
-            borderBottom: `1px solid ${claro ? gris[200] : gris[800]}`,
+          root: ({ theme }) => ({
+            borderRadius: 6,
+            backgroundColor: superficie.papel,
+            fontSize: "0.875rem",
+            "& .MuiOutlinedInput-notchedOutline": { borderColor: superficie.bordeCampo },
+            "&:hover:not(.Mui-disabled, .Mui-error) .MuiOutlinedInput-notchedOutline": {
+              borderColor: claro ? neutro[600] : "#93a0a5",
+            },
+            "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderWidth: 2 },
+            // En el teléfono, 16 px evita que Safari haga zoom al enfocar.
+            [theme.breakpoints.down("sm")]: { fontSize: "1rem" },
+          }),
+          input: {
+            "&::placeholder": { color: claro ? neutro[500] : "#8a989e", opacity: 1 },
           },
         },
       },
-      MuiDrawer: {
+      MuiNativeSelect: {
         styleOverrides: {
-          paper: {
-            borderRight: `1px solid ${claro ? gris[200] : gris[800]}`,
+          // La altura la fija el contorno (40 / 44 px); sin esto el relleno
+          // vertical por defecto deja los selectores más altos que los campos.
+          select: {
+            height: "100%",
+            boxSizing: "border-box",
+            paddingTop: 0,
+            paddingBottom: 0,
+            display: "flex",
+            alignItems: "center",
+            "&:focus": { backgroundColor: "transparent" },
           },
         },
+      },
+      MuiFormHelperText: {
+        styleOverrides: { root: { fontSize: "0.8125rem", marginInline: 0 } },
+      },
+      MuiCheckbox: {
+        styleOverrides: { root: { padding: 8 } },
+      },
+      MuiAlert: {
+        styleOverrides: {
+          root: { borderRadius: 6, fontSize: "0.875rem", alignItems: "flex-start" },
+          icon: { paddingTop: 9, opacity: 1 },
+          message: { paddingTop: 8 },
+        },
+      },
+      MuiTooltip: {
+        styleOverrides: {
+          tooltip: {
+            backgroundColor: claro ? neutro[900] : neutro[100],
+            color: claro ? "#fff" : neutro[900],
+            fontSize: "0.75rem",
+            fontWeight: 500,
+          },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: { textTransform: "none", fontWeight: 500, minHeight: 44, fontSize: "0.875rem" },
+        },
+      },
+      MuiTabs: {
+        styleOverrides: { root: { minHeight: 44 } },
+      },
+      MuiSkeleton: {
+        styleOverrides: { root: { borderRadius: 4 } },
       },
     },
   };
 
-  return createTheme(opciones);
+  const tema = createTheme(opciones);
+  return Object.assign(tema, { superficie });
 }
 
 /** Escala numérica añadida a `success`/`error`/`warning`/`info`/`primary`. */
@@ -246,4 +402,15 @@ interface EscalaColor {
 declare module "@mui/material/styles" {
   interface PaletteColor extends EscalaColor {}
   interface SimplePaletteColorOptions extends EscalaColor {}
+  interface Theme {
+    /** Superficies del sistema, para lo que no encaja en `palette.background`. */
+    superficie: {
+      fondo: string;
+      papel: string;
+      lateral: string;
+      borde: string;
+      bordeSuave: string;
+      bordeCampo: string;
+    };
+  }
 }

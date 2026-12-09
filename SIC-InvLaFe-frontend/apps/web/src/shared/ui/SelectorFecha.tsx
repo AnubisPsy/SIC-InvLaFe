@@ -2,6 +2,7 @@ import { esFechaISOValida, formatearFecha, hoyISO, type FechaISO } from "@invlaf
 import { Box, ButtonBase, Paper, Typography } from "@mui/material";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ALTURA_CONTROL } from "./medidas";
 
 const DIAS_SEMANA = ["D", "L", "M", "M", "J", "V", "S"];
 
@@ -68,6 +69,7 @@ export function SelectorFecha({
 }: PropsSelectorFecha) {
   const [abierto, setAbierto] = useState(false);
   const contenedor = useRef<HTMLDivElement>(null);
+  const disparador = useRef<HTMLButtonElement>(null);
 
   const base = esFechaISOValida(value) ? value : hoyISO();
   const [visible, setVisible] = useState(() => {
@@ -81,8 +83,19 @@ export function SelectorFecha({
     const alHacerClic = (evento: MouseEvent) => {
       if (!contenedor.current?.contains(evento.target as Node)) setAbierto(false);
     };
+    // Escape cierra y devuelve el foco al campo, para seguir con el teclado.
+    const alPulsar = (evento: KeyboardEvent) => {
+      if (evento.key !== "Escape") return;
+      evento.stopPropagation();
+      setAbierto(false);
+      disparador.current?.focus();
+    };
     document.addEventListener("mousedown", alHacerClic);
-    return () => document.removeEventListener("mousedown", alHacerClic);
+    document.addEventListener("keydown", alPulsar);
+    return () => {
+      document.removeEventListener("mousedown", alHacerClic);
+      document.removeEventListener("keydown", alPulsar);
+    };
   }, [abierto]);
 
   // Al abrir, el mes visible salta al de la fecha ya elegida (o a hoy si no hay).
@@ -112,24 +125,27 @@ export function SelectorFecha({
     <Box sx={{ position: "relative" }} ref={contenedor}>
       <ButtonBase
         id={id}
+        ref={disparador}
         onClick={() => setAbierto((valor) => !valor)}
         aria-haspopup="dialog"
         aria-expanded={abierto}
         {...aria}
         sx={{
           display: "flex",
-          height: 44,
+          height: ALTURA_CONTROL,
           width: "100%",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 1,
-          borderRadius: 2,
+          borderRadius: "6px",
           border: 1,
-          borderColor: error ? "error.main" : "divider",
-          px: 2,
+          borderColor: (tema) => (error ? tema.palette.error.main : tema.superficie.bordeCampo),
+          bgcolor: "background.paper",
+          px: 1.75,
           fontSize: 14,
           textAlign: "left",
-          "&:focus-visible": {
+          "&:hover": { borderColor: error ? "error.main" : "text.disabled" },
+          "&.Mui-focusVisible": {
             outline: "2px solid",
             outlineColor: error ? "error.main" : "primary.main",
             outlineOffset: 2,
@@ -138,11 +154,14 @@ export function SelectorFecha({
       >
         <Typography
           component="span"
-          sx={{ fontSize: 14, color: esFechaISOValida(value) ? "text.primary" : "text.disabled" }}
+          className="cifras"
+          sx={{ fontSize: { xs: 16, sm: 14 }, color: esFechaISOValida(value) ? "text.primary" : "text.secondary" }}
         >
           {esFechaISOValida(value) ? formatearFecha(value) : "Selecciona una fecha"}
         </Typography>
-        <Calendar size={16} color="currentColor" style={{ flexShrink: 0, opacity: 0.6 }} aria-hidden />
+        <Box component="span" sx={{ display: "flex", flexShrink: 0, color: "text.secondary" }}>
+          <Calendar size={16} aria-hidden />
+        </Box>
       </ButtonBase>
 
       {abierto && (
@@ -154,20 +173,21 @@ export function SelectorFecha({
             position: "absolute",
             left: 0,
             zIndex: 20,
-            mt: 1,
-            width: 288,
-            borderRadius: 3,
+            mt: 0.75,
+            width: 296,
+            maxWidth: "calc(100vw - 32px)",
+            borderRadius: "10px",
             border: 1,
             borderColor: "divider",
             p: 1.5,
-            boxShadow: 6,
+            boxShadow: "0 1px 2px rgba(12, 18, 21, 0.06), 0 8px 24px -6px rgba(12, 18, 21, 0.18)",
           }}
         >
           <Box sx={{ mb: 1, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <ButtonBase
               onClick={() => irAMes(-1)}
               aria-label="Mes anterior"
-              sx={{ borderRadius: 2, p: 0.75, color: "text.secondary" }}
+              sx={{ borderRadius: "6px", width: 36, height: 36, color: "text.secondary", "&:hover": { bgcolor: "action.hover" } }}
             >
               <ChevronLeft size={16} aria-hidden />
             </ButtonBase>
@@ -177,7 +197,7 @@ export function SelectorFecha({
             <ButtonBase
               onClick={() => irAMes(1)}
               aria-label="Mes siguiente"
-              sx={{ borderRadius: 2, p: 0.75, color: "text.secondary" }}
+              sx={{ borderRadius: "6px", width: 36, height: 36, color: "text.secondary", "&:hover": { bgcolor: "action.hover" } }}
             >
               <ChevronRight size={16} aria-hidden />
             </ButtonBase>
@@ -190,7 +210,7 @@ export function SelectorFecha({
               rowGap: 0.5,
               textAlign: "center",
               fontSize: 12,
-              color: "text.disabled",
+              color: "text.secondary",
             }}
           >
             {DIAS_SEMANA.map((dia, indice) => (
@@ -214,16 +234,23 @@ export function SelectorFecha({
                   onClick={() => elegir(iso)}
                   disabled={deshabilitado}
                   aria-current={esHoy ? "date" : undefined}
+                  aria-pressed={seleccionado}
+                  aria-label={formatearFecha(iso)}
                   sx={{
                     mx: "auto",
                     display: "flex",
-                    width: 36,
-                    height: 36,
+                    width: { xs: 38, sm: 36 },
+                    height: { xs: 38, sm: 36 },
                     alignItems: "center",
                     justifyContent: "center",
-                    borderRadius: 2,
+                    borderRadius: "6px",
                     fontSize: 14,
-                    color: !delMesVisible ? "text.disabled" : seleccionado ? "primary.contrastText" : "text.primary",
+                    fontVariantNumeric: "tabular-nums",
+                    // Hoy se marca con un borde, no solo con el peso del texto.
+                    border: 1,
+                    borderColor: esHoy && !seleccionado ? "primary.main" : "transparent",
+                    "&.Mui-disabled": { opacity: 0.35 },
+                    color: seleccionado ? "primary.contrastText" : !delMesVisible ? "text.disabled" : "text.primary",
                     fontWeight: seleccionado || (esHoy && !seleccionado) ? 600 : 400,
                     bgcolor: seleccionado ? "primary.main" : "transparent",
                     "&:hover": {
@@ -243,10 +270,10 @@ export function SelectorFecha({
             sx={{
               mt: 1,
               width: "100%",
-              borderRadius: 2,
-              py: 0.75,
+              borderRadius: "6px",
+              minHeight: 36,
               textAlign: "center",
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: 500,
               color: "primary.main",
               "&:hover": { bgcolor: hoyFueraDeRango ? "transparent" : "action.hover" },

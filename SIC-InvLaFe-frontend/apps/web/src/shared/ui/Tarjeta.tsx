@@ -1,4 +1,4 @@
-import { alpha, Box, Card, Stack, Typography, type SxProps, type Theme } from "@mui/material";
+import { Box, Card, Stack, Typography, type SxProps, type Theme } from "@mui/material";
 import type { ReactNode } from "react";
 
 export function Tarjeta({
@@ -20,7 +20,7 @@ export function Tarjeta({
   sinRelleno?: boolean;
 }) {
   return (
-    <Card className={className} sx={[{ borderRadius: 4 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+    <Card className={className} sx={[{ borderRadius: "8px" }, ...(Array.isArray(sx) ? sx : [sx])]}>
       {(titulo || acciones) && (
         <Stack
           direction="row"
@@ -31,16 +31,18 @@ export function Tarjeta({
             gap: 1.5,
             borderBottom: 1,
             borderColor: "divider",
-            px: { xs: 2.5, sm: 3 },
-            py: 2,
+            px: { xs: 2, sm: 2.5 },
+            py: 1.75,
           }}
         >
-          <Box>
+          <Box sx={{ minWidth: 0 }}>
             {titulo && (
-              <Typography sx={{ fontSize: 16, fontWeight: 500 }}>{titulo}</Typography>
+              <Typography variant="h2" component="h2" sx={{ fontSize: 15 }}>
+                {titulo}
+              </Typography>
             )}
             {descripcion && (
-              <Typography sx={{ mt: 0.5, fontSize: 14, color: "text.secondary" }}>
+              <Typography sx={{ mt: 0.25, fontSize: 13.5, lineHeight: 1.5, color: "text.secondary" }}>
                 {descripcion}
               </Typography>
             )}
@@ -52,12 +54,17 @@ export function Tarjeta({
           )}
         </Stack>
       )}
-      <Box sx={sinRelleno ? undefined : { p: { xs: 2.5, sm: 3 } }}>{children}</Box>
+      <Box sx={sinRelleno ? undefined : { p: { xs: 2, sm: 2.5 } }}>{children}</Box>
     </Card>
   );
 }
 
-/** Tarjeta de métrica del panel: icono, etiqueta, valor y nota opcional. */
+/**
+ * Cifra de resumen: etiqueta, valor y nota opcional.
+ *
+ * El color va en la cifra y solo cuando dice algo (un saldo pendiente, un
+ * descuadre); el icono es una pista discreta junto a la etiqueta.
+ */
 export function TarjetaMetrica({
   icono,
   etiqueta,
@@ -71,76 +78,65 @@ export function TarjetaMetrica({
   nota?: ReactNode;
   tono?: "neutro" | "exito" | "advertencia" | "error";
 }) {
-  const tonos = {
-    neutro: (tema: import("@mui/material").Theme) => ({
-      bgcolor: tema.palette.action.selected,
-      color: tema.palette.text.primary,
-    }),
-    exito: (tema: import("@mui/material").Theme) => ({
-      bgcolor: alpha(tema.palette.success.main, 0.12),
-      color: tema.palette.success.main,
-    }),
-    advertencia: (tema: import("@mui/material").Theme) => ({
-      bgcolor: alpha(tema.palette.warning.main, 0.12),
-      color: tema.palette.warning.main,
-    }),
-    error: (tema: import("@mui/material").Theme) => ({
-      bgcolor: alpha(tema.palette.error.main, 0.12),
-      color: tema.palette.error.main,
-    }),
+  const colorValor = {
+    neutro: "text.primary",
+    exito: "success.main",
+    advertencia: "warning.main",
+    error: "error.main",
   } as const;
 
   return (
     <Stack
-      direction="row"
       sx={{
-        alignItems: "flex-start",
-        gap: 1.5,
-        borderRadius: 3,
+        minWidth: 0,
+        gap: 0.5,
+        borderRadius: "8px",
         border: 1,
         borderColor: "divider",
         bgcolor: "background.paper",
-        p: 2,
+        px: { xs: 1.75, sm: 2 },
+        py: { xs: 1.5, sm: 1.75 },
       }}
     >
-      <Box
-        sx={[
-          {
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-            width: 36,
-            height: 36,
-            borderRadius: 2,
-          },
-          tonos[tono],
-        ]}
-      >
-        {icono}
-      </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography noWrap sx={{ fontSize: 12, color: "text.secondary" }}>
+      <Stack direction="row" sx={{ alignItems: "center", gap: 0.75, color: "text.secondary", minWidth: 0 }}>
+        <Box
+          component="span"
+          aria-hidden
+          sx={{ display: "flex", flexShrink: 0, "& svg": { width: 15, height: 15 } }}
+        >
+          {icono}
+        </Box>
+        <Typography noWrap sx={{ fontSize: 13, fontWeight: 500, color: "inherit" }}>
           {etiqueta}
         </Typography>
-        <Typography sx={{ mt: 0.25, fontSize: 20, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-          {valor}
-        </Typography>
-        {nota && (
-          <Box
-            sx={{
-              mt: 0.5,
-              fontSize: 12,
-              color: "text.secondary",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {nota}
-          </Box>
-        )}
-      </Box>
+      </Stack>
+      <Typography
+        className="cifras"
+        sx={{
+          fontSize: { xs: 20, sm: 22 },
+          fontWeight: 600,
+          lineHeight: 1.25,
+          letterSpacing: "-0.01em",
+          color: colorValor[tono],
+          overflowWrap: "anywhere",
+        }}
+      >
+        {valor}
+      </Typography>
+      {nota && (
+        <Box
+          sx={{
+            fontSize: 12.5,
+            lineHeight: 1.4,
+            color: "text.secondary",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {nota}
+        </Box>
+      )}
     </Stack>
   );
 }

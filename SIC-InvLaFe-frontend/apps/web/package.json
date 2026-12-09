@@ -12,6 +12,7 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fontsource-variable/ibm-plex-sans": "^5.3.1",
     "@invlafe/core": "*",
     "@invlafe/query": "*",
     "@mui/material": "^9.3.1",

@@ -1,4 +1,6 @@
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap");
+/* Tipografía servida desde la propia app: funciona sin internet en la red
+   local y no avisa a terceros de cada visita. */
+@import "@fontsource-variable/ibm-plex-sans";
 
 /* El reset de base lo aporta `CssBaseline` de MUI; aquí solo quedan los
    ajustes que no entran en su alcance. */
@@ -15,22 +17,51 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   -webkit-appearance: none;
 }
 
+/* Cifras de ancho fijo: en columnas de dinero y galones los dígitos quedan
+   alineados y se comparan de un vistazo. */
+.cifras {
+  font-variant-numeric: tabular-nums;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
 
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
 .custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-track {
-  border-radius: 9999px;
+  background: transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
   border-radius: 9999px;
-  background-color: var(--scrollbar-thumb, #e4e7ec);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  background-color: var(--scrollbar-thumb);
+}
+
+/* Texto solo para lectores de pantalla. */
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

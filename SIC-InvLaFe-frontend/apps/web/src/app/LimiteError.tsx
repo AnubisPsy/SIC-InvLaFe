@@ -1,5 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { neutro, petroleo } from "../config/tema";
 
 interface Estado {
   error: Error | null;
@@ -42,7 +43,7 @@ export class LimiteError extends Component<{ children: ReactNode }, Estado> {
           minHeight: "100vh",
           alignItems: "center",
           justifyContent: "center",
-          bgcolor: "#f9fafb",
+          bgcolor: neutro[50],
           p: 3,
         }}
       >
@@ -50,20 +51,20 @@ export class LimiteError extends Component<{ children: ReactNode }, Estado> {
           sx={{
             width: "100%",
             maxWidth: 512,
-            borderRadius: 4,
-            border: "1px solid #e4e7ec",
+            borderRadius: "10px",
+            border: `1px solid ${neutro[200]}`,
             bgcolor: "#ffffff",
             p: 3,
-            boxShadow: "0px 20px 24px -4px rgba(16, 24, 40, 0.08), 0px 8px 8px -4px rgba(16, 24, 40, 0.03)",
+            boxShadow: "0 1px 2px rgba(12, 18, 21, 0.06), 0 8px 24px -6px rgba(12, 18, 21, 0.14)",
           }}
         >
-          <Typography variant="h1" sx={{ fontSize: 18, fontWeight: 600, color: "#1d2939" }}>
+          <Typography variant="h1" sx={{ fontSize: 18, fontWeight: 600, color: neutro[900] }}>
             {esConfiguracion
               ? "Falta configurar la conexión"
               : "Algo salió mal"}
           </Typography>
 
-          <Typography sx={{ mt: 1, whiteSpace: "pre-wrap", fontSize: 14, color: "#475467" }}>
+          <Typography sx={{ mt: 1, whiteSpace: "pre-wrap", fontSize: 14, color: neutro[600] }}>
             {error.message}
           </Typography>
 
@@ -74,10 +75,10 @@ export class LimiteError extends Component<{ children: ReactNode }, Estado> {
                 mt: 2,
                 overflowX: "auto",
                 borderRadius: 2,
-                bgcolor: "#f2f4f7",
+                bgcolor: neutro[100],
                 p: 2,
                 fontSize: 12,
-                color: "#344054",
+                color: neutro[700],
               }}
             >
 {`# apps/web/.env
@@ -91,17 +92,18 @@ VITE_API_URL=http://localhost:3000`}
             onClick={() => globalThis.location.reload()}
             sx={{
               mt: 3,
-              borderRadius: 2,
+              borderRadius: "6px",
               border: 0,
-              bgcolor: "#465fff",
+              bgcolor: petroleo[600],
               px: 2.5,
               py: 1.5,
               fontSize: 14,
               fontWeight: 500,
               color: "#ffffff",
               cursor: "pointer",
-              transition: "background-color 0.2s",
-              "&:hover": { bgcolor: "#3641f5" },
+              transition: "background-color 150ms",
+              "&:hover": { bgcolor: petroleo[700] },
+              "&:focus-visible": { outline: `2px solid ${petroleo[600]}`, outlineOffset: 2 },
             }}
           >
             Recargar
