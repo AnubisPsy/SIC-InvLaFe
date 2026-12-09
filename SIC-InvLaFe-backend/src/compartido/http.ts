@@ -21,7 +21,7 @@ export function solicitanteDe(req: Request): Solicitante {
   return solicitante;
 }
 
-/** `true` si el texto tiene forma de UUID. Evita consultas con ids imposibles. */
-export function esUuid(valor: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor);
+/** `true` si el texto es un entero positivo. Evita consultas con ids imposibles. */
+export function esIdValido(valor: string): boolean {
+  return /^[1-9]\d*$/.test(valor);
 }
