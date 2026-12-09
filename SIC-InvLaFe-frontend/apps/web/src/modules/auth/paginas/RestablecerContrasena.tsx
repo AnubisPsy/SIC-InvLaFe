@@ -23,9 +23,15 @@ import { limpiarActividad } from "../utiles/inactividad";
  */
 const CLAVE_TOKEN = "invlafe:token-restablecer";
 
-/** El token llega en el fragmento: `/restablecer-contrasena#token=…`. */
+/**
+ * El token llega en la consulta: `/restablecer-contrasena?token=…`. También se
+ * acepta en el fragmento (`#token=…`), el formato de los primeros enlaces.
+ */
 function leerToken(): string | null {
-  const enDireccion = new URLSearchParams(window.location.hash.slice(1)).get("token")?.trim();
+  const enDireccion = (
+    new URLSearchParams(window.location.search).get("token") ??
+    new URLSearchParams(window.location.hash.slice(1)).get("token")
+  )?.trim();
   if (enDireccion) {
     sessionStorage.setItem(CLAVE_TOKEN, enDireccion);
     return enDireccion;
@@ -67,7 +73,7 @@ export function RestablecerContrasena() {
   // Quita el token de la barra de direcciones: así no queda en el historial
   // ni se copia por error al compartir la dirección.
   useEffect(() => {
-    if (window.location.hash) {
+    if (window.location.search || window.location.hash) {
       window.history.replaceState(window.history.state, "", window.location.pathname);
     }
   }, []);

@@ -112,9 +112,11 @@ async function emitirEnlace(usuario: UsuarioSistema, hash: string): Promise<stri
     audience: AUDIENCIA,
     expiresIn: `${MINUTOS_VALIDEZ}m`,
   });
-  // En el fragmento (#), no en la consulta (?): así el token no queda en los
-  // registros del servidor ni viaja en la cabecera Referer.
-  return `${urlBase()}/restablecer-contrasena#token=${token}`;
+  // En la consulta (?) y no en el fragmento (#): Cloudflare Access, si pide
+  // identificarse antes, devuelve a la dirección sin el fragmento, que nunca
+  // llega al servidor. La pantalla lo quita de la barra al abrirse, y la app
+  // no carga nada de terceros, así que no viaja en la cabecera Referer.
+  return `${urlBase()}/restablecer-contrasena?token=${encodeURIComponent(token)}`;
 }
 
 /**
