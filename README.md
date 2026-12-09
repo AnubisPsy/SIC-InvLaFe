@@ -6,10 +6,10 @@ clientes, cobros, cuadre de galones y administración de usuarios.
 | Carpeta | Qué es | README |
 |---|---|---|
 | [`SIC-InvLaFe-frontend/`](SIC-InvLaFe-frontend) | Monorepo de npm (core, query, app web) con la lógica de negocio y la interfaz | [frontend/README.md](SIC-InvLaFe-frontend/README.md) |
-| [`SIC-InvLaFe-backend/`](SIC-InvLaFe-backend) | API con el inicio de sesión y todo el acceso a PostgreSQL | [backend/README.md](SIC-InvLaFe-backend/README.md) |
+| [`SIC-InvLaFe-backend/`](SIC-InvLaFe-backend) | API con el inicio de sesión y todo el acceso a SQL Server | [backend/README.md](SIC-InvLaFe-backend/README.md) |
 
 ```
-Navegador ──► nginx (frontend) ──► /api ──► backend (Node) ──► PostgreSQL
+Navegador ──► frontend (Vite/estático) ──► /api ──► backend (Node) ──► SQL Server
 ```
 
 El navegador nunca habla con la base: le pide todo al backend, que exige una
@@ -23,7 +23,7 @@ sesión válida en cada petición.
 # Backend
 cd SIC-InvLaFe-backend
 npm install
-cp .env.example .env          # DATABASE_URL, JWT_SECRETO, CORS_ORIGENES
+cp .env.example .env          # DB_SERVIDOR, DB_USUARIO, DB_CLAVE, JWT_SECRETO, CORS_ORIGENES
 npm run dev                   # http://localhost:3000
 
 # Frontend, en otra terminal
@@ -35,66 +35,17 @@ npm run dev                              # http://localhost:5173
 
 ---
 
-## Servidor (Docker)
+## Servidor
 
-`compose.yaml` levanta dos contenedores:
+Ya no se despliega con Docker (ni `compose.yaml` ni los `Dockerfile` de
+cada proyecto, que se quitaron junto con PostgreSQL). El backend corre
+directo con Node contra SQL Server — ver la sección «Servidor» del
+[README del backend](SIC-InvLaFe-backend/README.md) para `npm run build` +
+`npm start`, las variables de entorno y cómo crear o recuperar el primer
+administrador.
 
-| Servicio | Qué hace | Memoria máxima |
-|---|---|---|
-| `web` | nginx: sirve la app ya compilada y reenvía `/api` al backend | 64 MB |
-| `backend` | La API en Node | 256 MB |
-
-La base de datos **no** está en este compose: vive en el suyo propio
-(`~/postgres`), para que reconstruir o apagar la app nunca toque los datos. El
-backend la alcanza por el puerto 5432 del servidor.
-
-### Primera vez
-
-Requisitos: Docker y PostgreSQL ya corriendo en `~/postgres`.
-
-```bash
-cd ~/dev/SIC-InvLaFe
-git pull
-
-cp .env.example .env
-nano .env            # DATABASE_URL y JWT_SECRETO (instrucciones dentro)
-chmod 600 .env       # solo tu usuario puede leerlo
-
-docker compose up -d --build
-```
-
-Comprueba:
-
-```bash
-docker compose ps                          # los dos en "Up"
-curl http://localhost:8081/api/salud       # "baseDatos":"ok"
-```
-
-La app queda en `http://192.168.1.201:8081`.
-
-Si la base es nueva (otra instalación, otro servidor), créala antes con los
-archivos de `SIC-InvLaFe-backend/db/` y crea el primer administrador. Los pasos
-están en el README del backend.
-
-### Actualizar a una versión nueva
-
-```bash
-cd ~/dev/SIC-InvLaFe
-git pull
-docker compose up -d --build
-```
-
-Docker reconstruye solo lo que cambió. Los usuarios conectados tendrán que
-recargar la página.
-
-### Comandos del día a día
-
-| Comando | Qué hace |
-|---|---|
-| `docker compose ps` | Estado de los contenedores |
-| `docker compose logs -f backend` | Ver lo que hace el backend (Ctrl+C para salir) |
-| `docker compose restart backend` | Reiniciar el backend |
-| `docker compose up -d` | Aplicar cambios del `.env` (`restart` no los lee) |
-| `docker compose down` | Apagar la app. Los datos siguen en PostgreSQL |
-| `docker compose exec backend node dist/herramientas/crear-admin.js --correo ...` | Crear o recuperar el administrador |
-| `docker image prune` | Borrar imágenes viejas que quedan tras actualizar |
+Cómo servir el frontend ya compilado en producción (antes lo hacía nginx
+dentro del contenedor que armaba `compose.yaml`) está pendiente de
+decidir: por ahora, `npm run build` dentro de `SIC-InvLaFe-frontend` deja
+los archivos listos en `apps/web/dist`, pero falta elegir con qué se
+sirven en el servidor nuevo.
