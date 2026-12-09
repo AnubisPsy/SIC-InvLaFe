@@ -1,7 +1,17 @@
 import type { Request, Response } from "express";
 import { ErrorAutenticacion } from "../../compartido/errores.js";
 import { cambiarContrasenaPropia, iniciarSesion } from "./autenticacion.js";
-import { validarCredenciales, validarNuevaContrasena } from "./esquema.js";
+import {
+  validarCredenciales,
+  validarNuevaContrasena,
+  validarSolicitudRecuperacion,
+  validarTokenRecuperacion,
+} from "./esquema.js";
+import {
+  comprobarEnlace,
+  restablecerContrasena,
+  solicitarRecuperacion,
+} from "./recuperacion.js";
 
 /**
  * `POST /api/acceso/iniciar-sesion`
@@ -49,4 +59,39 @@ export function getSesion(req: Request, res: Response): void {
   res.status(200).json({
     sesion: { authUserId: solicitante.usuario.id, correo: solicitante.correo },
   });
+}
+
+/**
+ * `POST /api/acceso/recuperar-contrasena`
+ *
+ * Envía el enlace de recuperación al correo de la cuenta. Siempre responde 202
+ * con el mismo cuerpo, exista o no: ver `solicitarRecuperacion`.
+ */
+export async function postRecuperarContrasena(req: Request, res: Response): Promise<void> {
+  await solicitarRecuperacion(validarSolicitudRecuperacion(req.body));
+  res.status(202).end();
+}
+
+/**
+ * `POST /api/acceso/comprobar-enlace`
+ *
+ * Dice si el enlace del correo todavía sirve, antes de que la persona escriba
+ * la contraseña nueva. Devuelve solo el nombre, para saludarla.
+ */
+export async function postComprobarEnlace(req: Request, res: Response): Promise<void> {
+  const datos = await comprobarEnlace(validarTokenRecuperacion(req.body));
+  res.status(200).json(datos);
+}
+
+/**
+ * `POST /api/acceso/restablecer-contrasena`
+ *
+ * Pone la contraseña nueva con el token del enlace. No inicia sesión: la
+ * persona entra después con su contraseña nueva.
+ */
+export async function postRestablecerContrasena(req: Request, res: Response): Promise<void> {
+  const token = validarTokenRecuperacion(req.body);
+  const contrasena = validarNuevaContrasena(req.body);
+  await restablecerContrasena(token, contrasena);
+  res.status(204).end();
 }

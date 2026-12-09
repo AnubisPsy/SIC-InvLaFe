@@ -5,7 +5,8 @@ import { KeyRound, ShieldAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { LayoutAuth } from "../../../layout/LayoutAuth";
-import { Alerta, Boton, Campo, Cargador, Entrada } from "../../../shared/ui";
+import { Alerta, Boton, Campo, Cargador } from "../../../shared/ui";
+import { EntradaContrasena } from "../componentes/EntradaContrasena";
 import { erroresDeCampo } from "../utiles/errores";
 import { limpiarActividad } from "../utiles/inactividad";
 
@@ -82,9 +83,8 @@ export function CambiarContrasenaInicial() {
           ayuda="Mínimo 8 caracteres."
         >
           {(props) => (
-            <Entrada
+            <EntradaContrasena
               {...props}
-              type="password"
               autoComplete="new-password"
               value={contrasena}
               error={Boolean(campos.contrasena)}
@@ -95,9 +95,8 @@ export function CambiarContrasenaInicial() {
 
         <Campo etiqueta="Repite la contraseña" requerido error={campos.confirmacion}>
           {(props) => (
-            <Entrada
+            <EntradaContrasena
               {...props}
-              type="password"
               autoComplete="new-password"
               value={confirmacion}
               error={Boolean(campos.confirmacion)}

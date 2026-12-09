@@ -129,3 +129,35 @@ export function useCambiarContrasenaObligatoria() {
     },
   });
 }
+
+/** Pide el correo de recuperación de contraseña. */
+export function useSolicitarRecuperacion() {
+  const core = useCore();
+  return useMutation({
+    mutationFn: (identificador: string) => core.auth.solicitarRecuperacion(identificador),
+  });
+}
+
+/**
+ * Comprueba el enlace del correo al abrir la pantalla. Sin reintentos: un
+ * enlace vencido no va a revivir por insistir.
+ */
+export function useComprobarEnlace(token: string | null) {
+  const core = useCore();
+  return useQuery({
+    queryKey: ["enlace-recuperacion", token],
+    queryFn: () => core.auth.comprobarEnlace(token as string),
+    enabled: Boolean(token),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+}
+
+export function useRestablecerContrasena() {
+  const core = useCore();
+  return useMutation({
+    mutationFn: (datos: { token: string; nueva: string; confirmacion: string }) =>
+      core.auth.restablecerContrasena(datos.token, datos.nueva, datos.confirmacion),
+  });
+}

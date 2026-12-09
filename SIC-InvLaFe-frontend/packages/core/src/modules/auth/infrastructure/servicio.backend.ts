@@ -88,6 +88,33 @@ export function crearServicioAutenticacion(
       });
     },
 
+    async solicitarRecuperacion(identificador: string) {
+      await api.solicitar<void>("/api/acceso/recuperar-contrasena", {
+        metodo: "POST",
+        contexto: "enviar el correo de recuperación",
+        sinSesion: true,
+        cuerpo: { identificador },
+      });
+    },
+
+    comprobarEnlace(token: string) {
+      return api.solicitar<{ nombre: string }>("/api/acceso/comprobar-enlace", {
+        metodo: "POST",
+        contexto: "comprobar el enlace",
+        sinSesion: true,
+        cuerpo: { token },
+      });
+    },
+
+    async restablecerContrasena(token: string, nueva: string) {
+      await api.solicitar<void>("/api/acceso/restablecer-contrasena", {
+        metodo: "POST",
+        contexto: "guardar tu contraseña nueva",
+        sinSesion: true,
+        cuerpo: { token, contrasena: nueva },
+      });
+    },
+
     alCambiarSesion(escucha) {
       return sesion.alCambiar((guardada) => escucha(guardada ? aSesionAuth(guardada) : null));
     },
