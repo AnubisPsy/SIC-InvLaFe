@@ -31,6 +31,11 @@ interface FilaUsuarioConRol extends FilaUsuario {
   rol_creado_en: string | null;
 }
 
+/** Mismas columnas que `COLUMNAS_USUARIO`, con el prefijo que exige `OUTPUT`. */
+const COLUMNAS_USUARIO_INSERTADAS = COLUMNAS_USUARIO.split(", ")
+  .map((columna) => `inserted.${columna}`)
+  .join(", ");
+
 /** Usuario + su rol en una sola consulta (un `left join`). */
 const SELECT_USUARIO_CON_ROL = `
   select u.id, u.nombre, u.correo, u.usuario, u.telefono, u.rol_id, u.activo,
@@ -73,8 +78,16 @@ export async function obtenerUsuarioDetalle(id: string): Promise<UsuarioDetalle 
 export async function obtenerUsuarioDetallePorCorreo(
   correo: string,
 ): Promise<UsuarioDetalle | null> {
+  // `correo` no tiene índice único, así que en teoría podría haber más de una
+  // fila; TOP (1) reproduce el mismo comportamiento defensivo que el LIMIT 1
+  // de antes. La intercalación por defecto ya ignora mayúsculas/minúsculas.
   const fila = await consultarUno<FilaUsuarioConRol>(
-    `${SELECT_USUARIO_CON_ROL} where lower(u.correo) = lower($1) limit 1`,
+    `select top (1) u.id, u.nombre, u.correo, u.usuario, u.telefono, u.rol_id, u.activo,
+            u.debe_cambiar_contrasena, u.creado_en,
+            r.nombre as rol_nombre, r.creado_en as rol_creado_en
+       from usuarios u
+       left join roles r on r.id = u.rol_id
+      where u.correo = $1`,
     [correo.trim()],
     "identificar tu usuario",
   );
@@ -85,7 +98,7 @@ export async function obtenerUsuarioDetallePorCorreo(
 
 async function existeCorreo(correo: string, excluyendoId?: string): Promise<boolean> {
   const fila = await consultarUno(
-    "select 1 from usuarios where lower(correo) = lower($1) and id is distinct from $2::uuid limit 1",
+    "select top (1) 1 as existe from usuarios where correo = $1 and id is distinct from $2",
     [correo.trim(), excluyendoId ?? null],
     "comprobar si el correo ya está registrado",
   );
@@ -94,7 +107,7 @@ async function existeCorreo(correo: string, excluyendoId?: string): Promise<bool
 
 async function existeNombreUsuario(usuario: string, excluyendoId?: string): Promise<boolean> {
   const fila = await consultarUno(
-    "select 1 from usuarios where lower(usuario) = lower($1) and id is distinct from $2::uuid limit 1",
+    "select top (1) 1 as existe from usuarios where usuario = $1 and id is distinct from $2",
     [usuario, excluyendoId ?? null],
     "comprobar si el nombre de usuario ya está en uso",
   );
@@ -122,8 +135,8 @@ export async function crearUsuario(datos: DatosCrearUsuario): Promise<UsuarioSis
   const fila = await consultarUno<FilaUsuario>(
     `insert into usuarios
        (nombre, correo, usuario, telefono, rol_id, activo, debe_cambiar_contrasena, contrasena_hash)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)
-     returning ${COLUMNAS_USUARIO}`,
+     output ${COLUMNAS_USUARIO_INSERTADAS}
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [
       datos.nombre,
       datos.correo,
@@ -198,8 +211,8 @@ export async function editarUsuario(
   valores.push(id);
   const fila = await consultarUno<FilaUsuario>(
     `update usuarios set ${columnas.join(", ")}
-      where id = $${valores.length}
-      returning ${COLUMNAS_USUARIO}`,
+      output ${COLUMNAS_USUARIO_INSERTADAS}
+      where id = $${valores.length}`,
     valores,
     "actualizar el usuario",
   );
@@ -217,7 +230,7 @@ export async function eliminarUsuario(id: string, solicitante: Solicitante): Pro
   }
 
   const borradas = await consultar(
-    "delete from usuarios where id = $1 returning id",
+    "delete from usuarios output deleted.id where id = $1",
     [id],
     "eliminar el usuario",
   );
