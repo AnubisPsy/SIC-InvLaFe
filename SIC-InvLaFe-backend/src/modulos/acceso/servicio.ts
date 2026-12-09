@@ -78,7 +78,8 @@ export async function buscarUsuarioPorCorreo(
   correo: string,
 ): Promise<UsuarioSistema | null> {
   const fila = await consultarUno<FilaUsuario>(
-    `select ${COLUMNAS_USUARIO} from usuarios where lower(correo) = lower($1) limit 1`,
+    // La intercalación por defecto ya ignora mayúsculas/minúsculas.
+    `select top (1) ${COLUMNAS_USUARIO} from usuarios where correo = $1`,
     [correo.trim()],
     "identificar tu usuario",
   );
@@ -98,7 +99,7 @@ export async function buscarUsuarioPorNombreUsuario(
   if (!limpio) return null;
 
   const fila = await consultarUno<FilaUsuario>(
-    `select ${COLUMNAS_USUARIO} from usuarios where lower(usuario) = $1 limit 1`,
+    `select top (1) ${COLUMNAS_USUARIO} from usuarios where usuario = $1`,
     [limpio],
     "identificar tu usuario",
   );
@@ -157,8 +158,9 @@ export async function accionesPermitidas(
   if (idsDelModulo.length === 0) return { ...SIN_PERMISOS };
 
   const permisos = await consultar<FilaPermisoRol>(
-    "select * from permisos_rol where rol_id = $1 and modulo_id = any($2::uuid[])",
-    [rolId, idsDelModulo],
+    `select * from permisos_rol
+      where rol_id = $1 and modulo_id in (select cast(value as int) from openjson($2))`,
+    [rolId, JSON.stringify(idsDelModulo)],
     "cargar los permisos del rol",
   );
 

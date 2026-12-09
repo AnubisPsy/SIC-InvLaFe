@@ -75,7 +75,7 @@ export async function cambiarContrasenaPropia(
   const hash = await cifrarContrasena(contrasena);
 
   await consultar(
-    "update usuarios set contrasena_hash = $1, debe_cambiar_contrasena = false where id = $2",
+    "update usuarios set contrasena_hash = $1, debe_cambiar_contrasena = 0 where id = $2",
     [hash, solicitante.usuario.id],
     "cambiar tu contraseña",
   );
