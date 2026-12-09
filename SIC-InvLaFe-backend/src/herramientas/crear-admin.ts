@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
-import { cerrarPool, consultarUno, transaccion } from "../infraestructura/db/pool.js";
+import { cerrarPool, consultar, consultarUno, transaccion } from "../infraestructura/db/pool.js";
 import { cifrarContrasena } from "../modulos/acceso/autenticacion.js";
 
 /**
@@ -10,7 +10,7 @@ import { cifrarContrasena } from "../modulos/acceso/autenticacion.js";
  * administrador olvida su contraseña. Se ejecuta en el servidor, nunca desde
  * la web:
  *
- *   docker compose exec backend node dist/herramientas/crear-admin.js \
+ *   node dist/herramientas/crear-admin.js \
  *     --correo admin@ejemplo.com --nombre "Nombre Apellido" --usuario admin
  *
  * Imprime una contraseña temporal y marca la cuenta para que pida cambiarla
@@ -52,38 +52,45 @@ async function principal() {
   const hash = await cifrarContrasena(contrasena);
 
   const resultado = await transaccion(async (cx) => {
+    // Sin MERGE (da problemas de concurrencia en SQL Server): primero el
+    // IF NOT EXISTS para el rol, y para los permisos, un UPDATE de lo que ya
+    // exista seguido de un INSERT de lo que falte.
     const rol = await consultarUno<{ id: string }>(
-      `insert into roles (nombre) values ('Administrador')
-       on conflict (nombre) do update set nombre = excluded.nombre
-       returning id`,
-      [],
+      `if not exists (select 1 from roles where nombre = $1)
+         insert into roles (nombre) values ($1);
+       select id from roles where nombre = $1`,
+      ["Administrador"],
       "preparar el rol Administrador",
       cx,
     );
 
-    await consultarUno(
-      `insert into permisos_rol (rol_id, modulo_id, puede_ver, puede_crear, puede_editar, puede_eliminar)
-       select $1, m.id, true, true, true, true from modulos m
-       on conflict (rol_id, modulo_id) do update
-         set puede_ver = true, puede_crear = true, puede_editar = true, puede_eliminar = true
-       returning id`,
+    await consultar(
+      `update permisos_rol
+          set puede_ver = 1, puede_crear = 1, puede_editar = 1, puede_eliminar = 1
+        where rol_id = $1;
+       insert into permisos_rol (rol_id, modulo_id, puede_ver, puede_crear, puede_editar, puede_eliminar)
+       select $1, m.id, 1, 1, 1, 1
+         from modulos m
+        where not exists (
+          select 1 from permisos_rol pr where pr.rol_id = $1 and pr.modulo_id = m.id
+        )`,
       [rol!.id],
       "dar permisos al rol Administrador",
       cx,
     );
 
     const existente = await consultarUno<{ id: string }>(
-      "select id from usuarios where lower(correo) = $1",
+      "select id from usuarios where correo = $1",
       [correo],
       "buscar el usuario",
       cx,
     );
 
     if (existente) {
-      await consultarUno(
+      await consultar(
         `update usuarios
-            set contrasena_hash = $2, debe_cambiar_contrasena = true, activo = true, rol_id = $3
-          where id = $1 returning id`,
+            set contrasena_hash = $2, debe_cambiar_contrasena = 1, activo = 1, rol_id = $3
+          where id = $1`,
         [existente.id, hash, rol!.id],
         "restablecer la contraseña",
         cx,
@@ -91,11 +98,10 @@ async function principal() {
       return "restablecido";
     }
 
-    await consultarUno(
+    await consultar(
       `insert into usuarios
          (nombre, correo, usuario, rol_id, activo, debe_cambiar_contrasena, contrasena_hash)
-       values ($1, $2, $3, $4, true, true, $5)
-       returning id`,
+       values ($1, $2, $3, $4, 1, 1, $5)`,
       [values.nombre?.trim() || "Administrador", correo, values.usuario?.trim() || null, rol!.id, hash],
       "crear el usuario",
       cx,
