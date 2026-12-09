@@ -267,7 +267,7 @@ export function ModalAbonoCliente({
               cargando={eliminar.isPending}
               onClick={() => {
                 if (!abonoAEliminar) return;
-                eliminar.mutate(abonoAEliminar, {
+                eliminar.mutate(abonoAEliminar.id, {
                   onSuccess: () => setAbonoAEliminar(null),
                 });
               }}

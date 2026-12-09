@@ -1,10 +1,4 @@
-import type {
-  FiltroVentas,
-  ID,
-  NuevaVenta,
-  NuevoPagoCliente,
-  PagoCliente,
-} from "@invlafe/core";
+import type { FiltroVentas, ID, NuevaVenta, NuevoPagoCliente } from "@invlafe/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
@@ -104,7 +98,7 @@ export function useEliminarAbonoCliente() {
   const clienteQuery = useQueryClient();
 
   return useMutation({
-    mutationFn: (pago: PagoCliente) => core.ventas.eliminarAbonoCliente(pago),
+    mutationFn: (id: ID) => core.ventas.eliminarAbonoCliente(id),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
     },
