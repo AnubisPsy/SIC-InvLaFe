@@ -1,4 +1,5 @@
 import "dotenv/config";
+import path from "node:path";
 
 /**
  * Lectura y validación de las variables de entorno.
@@ -26,6 +27,14 @@ export interface Entorno {
   jwtSecreto: string;
   /** Cuánto dura una sesión antes de pedir login otra vez, p. ej. "8h". */
   jwtDuracion: string;
+  /**
+   * Carpeta con el frontend ya compilado (`apps/web/dist`), para servirlo
+   * directamente sin nginx ni otro servidor delante. Ruta absoluta; `null`
+   * si no se configuró, en cuyo caso el backend solo responde `/api/...` y
+   * el frontend lo sirve otra cosa (el propio Vite en desarrollo, u otro
+   * servidor en producción).
+   */
+  frontendDist: string | null;
 }
 
 function obligatoria(nombre: string): string {
@@ -92,6 +101,9 @@ export function leerEntorno(): Entorno {
     },
     jwtSecreto,
     jwtDuracion: process.env.JWT_DURACION?.trim() || "8h",
+    frontendDist: process.env.FRONTEND_DIST?.trim()
+      ? path.resolve(process.env.FRONTEND_DIST.trim())
+      : null,
   };
 
   return memoizado;

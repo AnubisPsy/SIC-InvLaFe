@@ -44,8 +44,8 @@ directo con Node contra SQL Server — ver la sección «Servidor» del
 `npm start`, las variables de entorno y cómo crear o recuperar el primer
 administrador.
 
-Cómo servir el frontend ya compilado en producción (antes lo hacía nginx
-dentro del contenedor que armaba `compose.yaml`) está pendiente de
-decidir: por ahora, `npm run build` dentro de `SIC-InvLaFe-frontend` deja
-los archivos listos en `apps/web/dist`, pero falta elegir con qué se
-sirven en el servidor nuevo.
+El frontend ya compilado (antes lo servía nginx dentro del contenedor que
+armaba `compose.yaml`) lo puede servir el propio backend: con `FRONTEND_DIST`
+apuntando a `SIC-InvLaFe-frontend/apps/web/dist`, todo queda en el mismo
+puerto. Instrucciones en la sección «Servidor» del
+[README del backend](SIC-InvLaFe-backend/README.md#servir-también-el-frontend).

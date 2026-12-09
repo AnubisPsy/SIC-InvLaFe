@@ -1,5 +1,6 @@
 import cors from "cors";
 import express, { type Express } from "express";
+import path from "node:path";
 import { ErrorPermisoDenegado } from "./compartido/errores.js";
 import { leerEntorno } from "./config/entorno.js";
 import { baseDisponible } from "./infraestructura/db/pool.js";
@@ -32,8 +33,8 @@ export function crearApp(): Express {
    * - Las peticiones sin `Origin` (curl, health checks, otro servidor): CORS es
    *   una protección del navegador contra sitios de terceros, no un control de
    *   acceso. Quien protege la API es el token.
-   * - Las del mismo origen: en Docker, nginx sirve la app y reenvía `/api` a
-   *   este backend, así que la página y la API comparten dirección. Sin esta
+   * - Las del mismo origen: si este backend sirve también el frontend
+   *   (`FRONTEND_DIST`), la página y la API comparten dirección. Sin esta
    *   regla habría que listar cada forma de abrir la app (IP, nombre, puerto).
    */
   app.use(
@@ -90,6 +91,31 @@ export function crearApp(): Express {
   app.use("/api/ventas", rutasVentas);
   app.use("/api/pagos-cliente", rutasPagosCliente);
   app.use("/api/cotizaciones", rutasCotizaciones);
+
+  /**
+   * El frontend ya compilado (`apps/web/dist`), si `FRONTEND_DIST` está
+   * configurado: esto reemplaza al nginx que lo servía en Docker.
+   *
+   * Dos partes: los archivos estáticos (JS, CSS, imágenes) y, para
+   * cualquier otra ruta que no sea de archivo ni de `/api`, `index.html` —
+   * así el router del frontend (`react-router`) puede resolver rutas como
+   * `/ventas` al recargar la página, que de otro modo serían un 404 porque
+   * el servidor no tiene ese archivo.
+   *
+   * Nunca intercepta `/api/...`: lo que no encuentre ahí sigue de largo
+   * hasta `rutaNoEncontrada`, que responde el mismo 404 en JSON de siempre.
+   */
+  if (entorno.frontendDist) {
+    const distDir = entorno.frontendDist;
+    app.use(express.static(distDir));
+    app.use((req, res, next) => {
+      if (req.method !== "GET" || req.path.startsWith("/api/")) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(distDir, "index.html"));
+    });
+  }
 
   app.use(rutaNoEncontrada);
   app.use(manejarErrores);

@@ -55,6 +55,7 @@ Requiere Node 20.6 o superior.
 | `CORS_ORIGENES` | no | Orígenes extra separados por comas. En desarrollo, el de Vite: `http://localhost:5173`. Las peticiones del mismo origen se aceptan siempre |
 | `PORT` | no | Puerto de escucha, 3000 por defecto |
 | `NODE_ENV` | no | `production` en el servidor |
+| `FRONTEND_DIST` | no | Carpeta del frontend ya compilado (`apps/web/dist`). Si se indica, este mismo backend lo sirve — ver «Servidor» |
 
 El servidor valida la configuración al arrancar y no levanta si falta algo.
 
@@ -210,3 +211,29 @@ Requiere el `.env` con las variables de arriba (`DB_SERVIDOR`, `DB_CLAVE`,
 `JWT_SECRETO`...) y que `NODE_ENV=production`. Cómo mantenerlo corriendo entre
 reinicios (un gestor de procesos, un servicio de systemd, etc.) queda a
 criterio de quien administre el servidor.
+
+### Servir también el frontend
+
+Antes lo hacía nginx, dentro del contenedor que armaba `compose.yaml`. Ahora,
+si se configura `FRONTEND_DIST` con la carpeta del build
+(`SIC-InvLaFe-frontend/apps/web/dist`), este mismo backend sirve esos archivos
+y la API desde el mismo puerto — no hace falta ningún servidor web delante:
+
+```bash
+# Antes de arrancar el backend, compilar el frontend:
+cd ../SIC-InvLaFe-frontend && npm run build
+
+# En el .env del backend:
+FRONTEND_DIST=../SIC-InvLaFe-frontend/apps/web/dist
+```
+
+Sirve los archivos estáticos (JS, CSS, imágenes) y, para cualquier otra ruta
+que no empiece por `/api` ni sea un archivo, responde `index.html` — así el
+router del frontend puede resolver una ruta como `/ventas` al recargar la
+página, en vez de que el servidor responda 404 porque no existe ese archivo.
+Las rutas `/api/...` que no existen siguen devolviendo el 404 en JSON de
+siempre; nunca las intercepta este mecanismo.
+
+Si no se configura `FRONTEND_DIST`, el backend se comporta exactamente igual
+que antes: solo responde `/api/...`, y el frontend lo sirve otra cosa (el
+propio Vite en desarrollo, o lo que se decida en el servidor).
