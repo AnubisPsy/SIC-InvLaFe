@@ -1,4 +1,4 @@
-import { ErrorConflicto, ErrorNoEncontrado } from "../../compartido/errores.js";
+import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
 import { redondear2 } from "../../compartido/consultas.js";
 import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
@@ -199,34 +199,6 @@ export async function eliminarVenta(id: string): Promise<void> {
   if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró la venta.");
 }
 
-/**
- * Baja el saldo con bloqueo optimista: solo aplica si el saldo sigue siendo el
- * que el frontend leyó. Devuelve la venta actualizada, o `null` si otro abono
- * se coló en medio.
- */
-export async function descontarSaldo(
-  id: string,
-  monto: number,
-  saldoEsperado: number,
-): Promise<unknown | null> {
-  return consultarUno(
-    `update ventas set saldo_pendiente = $1
-      output ${COLUMNAS_VENTA_INSERTADA}
-      where id = $2 and saldo_pendiente = $3`,
-    [redondear2(saldoEsperado - monto), id, saldoEsperado],
-    "actualizar el saldo de la venta",
-  );
-}
-
-/** Restituye saldo sumando en la misma consulta, sin pisar cambios concurrentes. */
-export async function restituirSaldo(id: string, monto: number): Promise<void> {
-  await consultar(
-    "update ventas set saldo_pendiente = round(saldo_pendiente + $1, 2) where id = $2",
-    [monto, id],
-    "restituir el saldo de la venta",
-  );
-}
-
 // --- Pagos de clientes ---------------------------------------------------------
 
 export async function listarPagosDeVenta(ventaId: string): Promise<unknown[]> {
@@ -267,19 +239,64 @@ export async function listarPagosEnRango(filtro: FiltroPagosEnRango): Promise<un
   );
 }
 
+/**
+ * Registra el abono y descuenta su monto del saldo de la venta en una sola
+ * transacción: o quedan las dos cosas hechas, o ninguna. Antes el frontend
+ * orquestaba esto en dos llamadas (descontar-saldo y después crear el
+ * abono, con una restitución "best-effort" si la segunda fallaba), lo que
+ * dejaba el saldo descuadrado si esa restitución también fallaba.
+ *
+ * Lee el saldo actual dentro de la propia transacción y lo usa para el
+ * bloqueo optimista (mismo patrón que `eliminarPagoCliente`): si otra
+ * escritura cambió el saldo justo en medio, se revierte todo.
+ */
 export async function crearPagoCliente(datos: {
   ventaId: string;
   fecha: string;
   monto: number;
 }): Promise<unknown> {
-  return consultarUno(
-    `insert into pagos_cliente (venta_id, fecha, monto)
-     output cast(inserted.id as nvarchar(20)) as id, inserted.fecha, inserted.monto,
-            inserted.creado_en, cast(inserted.venta_id as nvarchar(20)) as venta_id
-     values ($1, $2, $3)`,
-    [datos.ventaId, datos.fecha, datos.monto],
-    "registrar el abono del cliente",
-  );
+  return transaccion(async (cliente) => {
+    const venta = await consultarUno<{ saldo_pendiente: number }>(
+      "select saldo_pendiente from ventas where id = $1",
+      [datos.ventaId],
+      "cargar la venta",
+      cliente,
+    );
+    if (!venta) throw new ErrorNoEncontrado("No se encontró la venta.");
+
+    const saldoActual = Number(venta.saldo_pendiente);
+    const nuevoSaldo = redondear2(saldoActual - datos.monto);
+    if (nuevoSaldo < 0) {
+      throw new ErrorValidacion("Revisa los datos del abono.", {
+        monto: `El abono no puede superar el saldo pendiente de ${saldoActual.toFixed(2)}.`,
+      });
+    }
+
+    const actualizada = await consultar(
+      `update ventas set saldo_pendiente = $1
+        output inserted.id
+        where id = $2 and saldo_pendiente = $3`,
+      [nuevoSaldo, datos.ventaId, saldoActual],
+      "actualizar el saldo de la venta",
+      cliente,
+    );
+    if (actualizada.length === 0) {
+      throw new ErrorConflicto(
+        "El saldo de la venta cambió mientras registrabas el abono. " +
+          "Vuelve a abrir el formulario para ver el saldo actual.",
+      );
+    }
+
+    return consultarUno(
+      `insert into pagos_cliente (venta_id, fecha, monto)
+       output cast(inserted.id as nvarchar(20)) as id, inserted.fecha, inserted.monto,
+              inserted.creado_en, cast(inserted.venta_id as nvarchar(20)) as venta_id
+       values ($1, $2, $3)`,
+      [datos.ventaId, datos.fecha, datos.monto],
+      "registrar el abono del cliente",
+      cliente,
+    );
+  }, "registrar el abono y actualizar el saldo");
 }
 
 /**
@@ -289,7 +306,7 @@ export async function crearPagoCliente(datos: {
  * descuadrado si la segunda falla, o si alguien llama al endpoint de borrar
  * sin la de restituir.
  *
- * El bloqueo optimista es el mismo patrón que `descontarSaldo`: el UPDATE
+ * El bloqueo optimista es el mismo patrón que `crearPagoCliente`: el UPDATE
  * solo aplica si el saldo sigue siendo el que se leyó dentro de esta misma
  * transacción. Si no aplica (alguien más lo cambió justo en medio), se
  * revierte todo, incluido el borrado del abono.

@@ -164,33 +164,16 @@ export function crearCasosUsoVentas(deps: {
     eliminarAbonoCliente: (id) => pagos.eliminar(id),
 
     /**
-     * Mismo patrón que la venta: se baja el saldo con UPDATE condicional y
-     * después se inserta el abono, compensando si el INSERT falla.
+     * El backend descuenta el saldo y crea el abono en una sola transacción;
+     * aquí solo se valida (con el saldo que se acaba de leer, para un
+     * mensaje de error inmediato) y se llama al endpoint.
      */
     async registrarAbonoCliente(datos) {
       const venta = await ventas.obtener(datos.ventaId);
       if (!venta) throw new ErrorNoEncontrado("la venta", datos.ventaId);
 
       const validos = validarAbonoCliente(datos, venta.saldoPendiente);
-
-      const actualizada = await ventas.descontarSaldo(
-        venta.id,
-        validos.monto,
-        venta.saldoPendiente,
-      );
-      if (!actualizada) {
-        throw new ErrorConflicto(
-          "El saldo de la venta cambió mientras registrabas el abono. " +
-            "Vuelve a abrir el formulario para ver el saldo actual.",
-        );
-      }
-
-      try {
-        return await pagos.crear(validos);
-      } catch (error) {
-        await ventas.restituirSaldo(venta.id, validos.monto).catch(() => undefined);
-        throw error;
-      }
+      return pagos.crear(validos);
     },
 
     async resumenCobrosPorCliente(filtro = {}) {

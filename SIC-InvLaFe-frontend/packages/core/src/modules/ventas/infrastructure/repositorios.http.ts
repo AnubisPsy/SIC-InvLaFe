@@ -148,27 +148,6 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
         contexto: "eliminar la venta",
       });
     },
-
-    /** Mismo bloqueo optimista que el descuento de existencia del lote. */
-    async descontarSaldo(ventaId, monto, saldoEsperado) {
-      const r = await api.solicitar<{ fila: FilaVenta | null }>(
-        `/api/ventas/${id(ventaId)}/descontar-saldo`,
-        {
-          metodo: "POST",
-          contexto: "actualizar el saldo de la venta",
-          cuerpo: { monto, saldoEsperado },
-        },
-      );
-      return r.fila ? aVenta(r.fila) : null;
-    },
-
-    async restituirSaldo(ventaId, monto) {
-      await api.solicitar<void>(`/api/ventas/${id(ventaId)}/restituir-saldo`, {
-        metodo: "POST",
-        contexto: "restituir el saldo de la venta",
-        cuerpo: { monto },
-      });
-    },
   };
 }
 
