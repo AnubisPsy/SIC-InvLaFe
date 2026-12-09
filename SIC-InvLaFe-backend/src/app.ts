@@ -1,10 +1,17 @@
 import cors from "cors";
 import express, { type Express } from "express";
+import path from "node:path";
 import { ErrorPermisoDenegado } from "./compartido/errores.js";
 import { leerEntorno } from "./config/entorno.js";
+import { baseDisponible } from "./infraestructura/db/pool.js";
 import { manejarErrores, rutaNoEncontrada } from "./middleware/errores.js";
 import { rutasAcceso } from "./modulos/acceso/rutas.js";
+import { rutasClientes, rutasProductos, rutasProveedores } from "./modulos/catalogos/rutas.js";
+import { rutasCompras, rutasLotes, rutasPagosProveedor } from "./modulos/compras/rutas.js";
+import { rutasCotizaciones } from "./modulos/cotizaciones/rutas.js";
+import { rutasModulos, rutasRoles } from "./modulos/roles/rutas.js";
 import { rutasUsuarios } from "./modulos/usuarios/rutas.js";
+import { rutasPagosCliente, rutasVentas } from "./modulos/ventas/rutas.js";
 
 /**
  * Construcción de la aplicación, separada del arranque del servidor para poder
@@ -22,29 +29,35 @@ export function crearApp(): Express {
   /**
    * CORS restringido a los orígenes declarados en `CORS_ORIGENES`.
    *
-   * Las peticiones sin `Origin` (curl, health checks, otro servidor) se dejan
-   * pasar: CORS es una protección del navegador contra sitios de terceros, no
-   * un control de acceso. Quien protege la API es el token, que sí se exige en
-   * todas las rutas de administración.
+   * Siempre se aceptan:
+   * - Las peticiones sin `Origin` (curl, health checks, otro servidor): CORS es
+   *   una protección del navegador contra sitios de terceros, no un control de
+   *   acceso. Quien protege la API es el token.
+   * - Las del mismo origen: si este backend sirve también el frontend
+   *   (`FRONTEND_DIST`), la página y la API comparten dirección. Sin esta
+   *   regla habría que listar cada forma de abrir la app (IP, nombre, puerto).
    */
   app.use(
-    cors({
-      origin(origen, callback) {
-        if (!origen || entorno.origenesPermitidos.includes(origen)) {
-          callback(null, true);
-          return;
-        }
-        // Un `ErrorHttp` en vez de un `Error` pelado: así el rechazo sale como
-        // 403 con cuerpo JSON y no como un 500 que parecería un fallo nuestro.
-        callback(
-          new ErrorPermisoDenegado(
-            `El origen ${origen} no está autorizado. Añádelo a CORS_ORIGENES.`,
-          ),
-        );
-      },
-      methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization"],
-      maxAge: 86400,
+    cors((req, callback) => {
+      const origen = req.headers.origin;
+      const mismoOrigen = origen === `${req.protocol}://${req.get("host")}`;
+
+      if (!origen || mismoOrigen || entorno.origenesPermitidos.includes(origen)) {
+        callback(null, {
+          origin: true,
+          methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+          allowedHeaders: ["Content-Type", "Authorization"],
+          maxAge: 86400,
+        });
+        return;
+      }
+      // Un `ErrorHttp` en vez de un `Error` pelado: así el rechazo sale como
+      // 403 con cuerpo JSON y no como un 500 que parecería un fallo nuestro.
+      callback(
+        new ErrorPermisoDenegado(
+          `El origen ${origen} no está autorizado. Añádelo a CORS_ORIGENES.`,
+        ),
+      );
     }),
   );
 
@@ -57,13 +70,52 @@ export function crearApp(): Express {
    * «el backend está caído» de «el backend rechazó la operación», y es lo que
    * consultan los servicios de hosting para saber si el proceso vive.
    */
-  app.get("/api/salud", (_req, res) => {
-    res.json({ estado: "ok", servicio: "sic-invlafe-backend" });
+  app.get("/api/salud", async (_req, res) => {
+    const baseDatos = (await baseDisponible()) ? "ok" : "sin conexion";
+    res
+      .status(baseDatos === "ok" ? 200 : 503)
+      .json({ estado: "ok", servicio: "sic-invlafe-backend", baseDatos });
   });
 
   // Sin autenticación: es donde se obtiene la sesión. Ver `rutasAcceso`.
   app.use("/api/acceso", rutasAcceso);
   app.use("/api/usuarios", rutasUsuarios);
+  app.use("/api/roles", rutasRoles);
+  app.use("/api/modulos", rutasModulos);
+  app.use("/api/clientes", rutasClientes);
+  app.use("/api/proveedores", rutasProveedores);
+  app.use("/api/productos", rutasProductos);
+  app.use("/api/compras", rutasCompras);
+  app.use("/api/lotes", rutasLotes);
+  app.use("/api/pagos-proveedor", rutasPagosProveedor);
+  app.use("/api/ventas", rutasVentas);
+  app.use("/api/pagos-cliente", rutasPagosCliente);
+  app.use("/api/cotizaciones", rutasCotizaciones);
+
+  /**
+   * El frontend ya compilado (`apps/web/dist`), si `FRONTEND_DIST` está
+   * configurado: esto reemplaza al nginx que lo servía en Docker.
+   *
+   * Dos partes: los archivos estáticos (JS, CSS, imágenes) y, para
+   * cualquier otra ruta que no sea de archivo ni de `/api`, `index.html` —
+   * así el router del frontend (`react-router`) puede resolver rutas como
+   * `/ventas` al recargar la página, que de otro modo serían un 404 porque
+   * el servidor no tiene ese archivo.
+   *
+   * Nunca intercepta `/api/...`: lo que no encuentre ahí sigue de largo
+   * hasta `rutaNoEncontrada`, que responde el mismo 404 en JSON de siempre.
+   */
+  if (entorno.frontendDist) {
+    const distDir = entorno.frontendDist;
+    app.use(express.static(distDir));
+    app.use((req, res, next) => {
+      if (req.method !== "GET" || req.path.startsWith("/api/")) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(distDir, "index.html"));
+    });
+  }
 
   app.use(rutaNoEncontrada);
   app.use(manejarErrores);

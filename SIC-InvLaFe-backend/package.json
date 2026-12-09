@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "API administrativa de SIC-InvLaFe. Solo cubre lo que exige la service_role key de Supabase (altas y bajas de cuentas de acceso); el resto del CRUD lo hace el frontend directo contra Supabase con RLS.",
+  "description": "API de SIC-InvLaFe: autenticación con JWT y todo el acceso a la base SQL Server.",
   "engines": {
     "node": ">=20.6"
   },
@@ -14,14 +14,18 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.58.0",
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "mssql": "^11.0.1"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/mssql": "^9.1.7",
     "@types/node": "^24.13.3",
     "tsx": "^4.23.11",
     "typescript": "~6.0.2"

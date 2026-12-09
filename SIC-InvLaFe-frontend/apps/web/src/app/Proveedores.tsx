@@ -11,18 +11,15 @@ let contenedor: ContenedorCore | null = null;
  * Singleton perezoso del contenedor.
  *
  * Perezoso para que la validación del entorno falle durante el render y el
- * límite de error pueda explicarlo; singleton para no abrir un cliente de
- * Supabase por render, lo que duplicaría las suscripciones de sesión.
+ * límite de error pueda explicarlo; singleton para no crear un contenedor
+ * por render, lo que duplicaría las suscripciones de sesión.
  */
 function obtenerContenedor(): ContenedorCore {
   if (!contenedor) {
     const entorno = leerEntorno();
     contenedor = crearContenedor({
-      url: entorno.supabaseUrl,
-      publishableKey: entorno.supabasePublishableKey,
       apiUrl: entorno.apiUrl,
-      // En web sí hay que leer el token del enlace de recuperación desde la URL.
-      detectarSesionEnUrl: true,
+      almacenamiento: globalThis.localStorage,
     });
   }
   return contenedor;

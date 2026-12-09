@@ -1,14 +1,12 @@
-import { obtenerClienteAdmin } from "../../infraestructura/supabase/admin.js";
-import { ejecutar, ejecutarOpcional } from "../../infraestructura/supabase/errores.js";
+import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
 import {
-  TABLAS,
   aBooleano,
   aId,
   aIdOpcional,
   type FilaModulo,
   type FilaPermisoRol,
   type FilaUsuario,
-} from "../../infraestructura/supabase/tablas.js";
+} from "../../infraestructura/db/filas.js";
 import {
   SIN_PERMISOS,
   claveDeModulo,
@@ -19,11 +17,11 @@ import {
 
 /** Identidad ya verificada de quien hace la petición. */
 export interface Solicitante {
-  /** Id de la cuenta en `auth.users`. */
+  /** Id del usuario (`usuarios.id`). */
   authUserId: string;
-  /** Correo de la cuenta de Auth, ya en minúsculas. */
+  /** Correo del usuario, en minúsculas. */
   correo: string;
-  /** Fila de `usuarios` enlazada por correo. */
+  /** Fila de `usuarios` de quien hace la petición. */
   usuario: UsuarioSistema;
 }
 
@@ -68,22 +66,21 @@ export function aUsuarioSistema(fila: FilaUsuario): UsuarioSistema {
 }
 
 /**
- * Busca la fila de `usuarios` que corresponde a una cuenta de Auth.
- *
- * El enlace es el correo (ver `docs/supabase.md` del frontend). Se compara sin
- * distinguir mayúsculas porque Auth normaliza el email y una fila pudo darse de
- * alta a mano con otra capitalización.
+ * Columnas de `usuarios` que se leen normalmente. `contrasena_hash` queda fuera
+ * a propósito: solo la consulta el login, para que nunca viaje por error en
+ * una respuesta.
  */
+export const COLUMNAS_USUARIO =
+  "id, nombre, correo, usuario, telefono, rol_id, activo, debe_cambiar_contrasena, creado_en";
+
+/** Busca la fila de `usuarios` por correo, sin distinguir mayúsculas. */
 export async function buscarUsuarioPorCorreo(
   correo: string,
 ): Promise<UsuarioSistema | null> {
-  const fila = await ejecutarOpcional<FilaUsuario>(
-    obtenerClienteAdmin()
-      .from(TABLAS.USUARIOS)
-      .select("*")
-      .ilike("correo", correo.trim())
-      .limit(1)
-      .maybeSingle(),
+  const fila = await consultarUno<FilaUsuario>(
+    // La intercalación por defecto ya ignora mayúsculas/minúsculas.
+    `select top (1) ${COLUMNAS_USUARIO} from usuarios where correo = $1`,
+    [correo.trim()],
     "identificar tu usuario",
   );
   return fila ? aUsuarioSistema(fila) : null;
@@ -92,15 +89,8 @@ export async function buscarUsuarioPorCorreo(
 /**
  * Busca la fila de `usuarios` por su nombre de usuario.
  *
- * Es el primer paso del login por nombre de usuario: Supabase Auth solo acepta
- * correo o teléfono como identificador, así que el nombre hay que traducirlo
- * antes.
- *
- * La comparación es de igualdad exacta contra el valor en minúsculas, **no**
- * `ilike`, y eso es deliberado: el patrón de nombre de usuario admite `_`, que
- * en `LIKE` es un comodín de un carácter, así que buscar `j_perez` con `ilike`
- * casaría también con `jxperez`. Se puede usar `eq` porque el nombre se guarda
- * ya normalizado a minúsculas (ver `normalizarNombreUsuario` en `esquema.ts`).
+ * Se compara contra el valor en minúsculas porque el nombre se guarda ya
+ * normalizado (ver `normalizarNombreUsuario` en `esquema.ts`).
  */
 export async function buscarUsuarioPorNombreUsuario(
   usuario: string,
@@ -108,24 +98,31 @@ export async function buscarUsuarioPorNombreUsuario(
   const limpio = usuario.trim().toLowerCase();
   if (!limpio) return null;
 
-  const fila = await ejecutarOpcional<FilaUsuario>(
-    obtenerClienteAdmin()
-      .from(TABLAS.USUARIOS)
-      .select("*")
-      .eq("usuario", limpio)
-      .limit(1)
-      .maybeSingle(),
+  const fila = await consultarUno<FilaUsuario>(
+    `select top (1) ${COLUMNAS_USUARIO} from usuarios where usuario = $1`,
+    [limpio],
     "identificar tu usuario",
   );
   return fila ? aUsuarioSistema(fila) : null;
 }
 
 export async function buscarUsuarioPorId(id: string): Promise<UsuarioSistema | null> {
-  const fila = await ejecutarOpcional<FilaUsuario>(
-    obtenerClienteAdmin().from(TABLAS.USUARIOS).select("*").eq("id", id).maybeSingle(),
+  const fila = await consultarUno<FilaUsuario>(
+    `select ${COLUMNAS_USUARIO} from usuarios where id = $1`,
+    [id],
     "cargar el usuario",
   );
   return fila ? aUsuarioSistema(fila) : null;
+}
+
+/** Contraseña cifrada del usuario, o `null` si aún no tiene una. Solo para el login. */
+export async function obtenerHashContrasena(id: string): Promise<string | null> {
+  const fila = await consultarUno<{ contrasena_hash: string | null }>(
+    "select contrasena_hash from usuarios where id = $1",
+    [id],
+    "verificar tu contraseña",
+  );
+  return fila?.contrasena_hash ?? null;
 }
 
 /**
@@ -146,10 +143,9 @@ export async function accionesPermitidas(
 ): Promise<AccionesPermitidas> {
   if (!rolId) return { ...SIN_PERMISOS };
 
-  const cliente = obtenerClienteAdmin();
-
-  const modulos = await ejecutar<FilaModulo[]>(
-    cliente.from(TABLAS.MODULOS).select("*"),
+  const modulos = await consultar<FilaModulo>(
+    "select id, nombre from modulos",
+    [],
     "cargar los módulos",
   );
 
@@ -161,12 +157,10 @@ export async function accionesPermitidas(
   // configuración, no del usuario, y el frontend ya lo señala en pantalla.
   if (idsDelModulo.length === 0) return { ...SIN_PERMISOS };
 
-  const permisos = await ejecutar<FilaPermisoRol[]>(
-    cliente
-      .from(TABLAS.PERMISOS_ROL)
-      .select("*")
-      .eq("rol_id", rolId)
-      .in("modulo_id", idsDelModulo),
+  const permisos = await consultar<FilaPermisoRol>(
+    `select * from permisos_rol
+      where rol_id = $1 and modulo_id in (select cast(value as int) from openjson($2))`,
+    [rolId, JSON.stringify(idsDelModulo)],
     "cargar los permisos del rol",
   );
 

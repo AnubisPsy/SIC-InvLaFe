@@ -1,0 +1,292 @@
+import { ErrorNoEncontrado } from "../../compartido/errores.js";
+import { redondear2 } from "../../compartido/consultas.js";
+import { aJsonONulo } from "../../infraestructura/db/filas.js";
+import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+
+/**
+ * Ventas (despachos a clientes) y sus cobros.
+ *
+ * Igual que en compras, las lecturas devuelven las filas con la forma que
+ * entregaba Supabase, para que el frontend reutilice sus conversiones y sus
+ * cálculos de saldo y estado de cobro.
+ *
+ * `ventas.id`, `lote_compra_id`, `cliente_id` y `pagos_cliente.venta_id` se
+ * castean a texto: a diferencia de `compras`/`pagos_proveedor`, `ventas`
+ * siempre fue uuid y migró a `INT IDENTITY` como el resto.
+ */
+
+/** Venta + cliente + lote (con producto, compra y proveedor). */
+const SELECT_VENTA = `
+  select cast(v.id as nvarchar(20)) as id,
+         cast(v.lote_compra_id as nvarchar(20)) as lote_compra_id,
+         cast(v.cliente_id as nvarchar(20)) as cliente_id,
+         v.fecha, v.numero_factura, v.cantidad, v.precio_unitario, v.valor_total,
+         v.saldo_pendiente, v.creado_en, v.detalle,
+         JSON_QUERY((
+           select cast(cl.id as nvarchar(20)) as id, cl.nombre, cl.telefono,
+                  SWITCHOFFSET(cl.creado_en, '+00:00') as creado_en
+             from clientes cl
+            where cl.id = v.cliente_id
+              for json path, without_array_wrapper, include_null_values
+         )) as cliente,
+         -- NULL si el lote no existiera (no debería pasar: lote_compra_id es
+         -- obligatorio), igual que el case when l.id is null de antes.
+         JSON_QUERY((
+           select cast(l.id as nvarchar(20)) as id,
+                  cast(l.producto_id as nvarchar(20)) as producto_id,
+                  l.cantidad_comprada, l.precio_unitario, l.cantidad_disponible,
+                  SWITCHOFFSET(l.creado_en, '+00:00') as creado_en, l.compra_id,
+                  JSON_QUERY((
+                    select cast(pr.id as nvarchar(20)) as id, pr.nombre
+                      from productos pr
+                     where pr.id = l.producto_id
+                       for json path, without_array_wrapper, include_null_values
+                  )) as producto,
+                  JSON_QUERY((
+                    select cc.id, cast(cc.proveedor_id as nvarchar(20)) as proveedor_id, cc.fecha,
+                           cc.numero_factura, cc.valor_factura,
+                           SWITCHOFFSET(cc.creado_en, '+00:00') as creado_en,
+                           JSON_QUERY((
+                             select cast(p.id as nvarchar(20)) as id, p.nombre, p.telefono,
+                                    SWITCHOFFSET(p.creado_en, '+00:00') as creado_en
+                               from proveedores p
+                              where p.id = cc.proveedor_id
+                                for json path, without_array_wrapper, include_null_values
+                           )) as proveedor
+                      from compras cc
+                     where cc.id = l.compra_id
+                       for json path, without_array_wrapper, include_null_values
+                  )) as compra
+             from lotes_compra l
+            where l.id = v.lote_compra_id
+              for json path, without_array_wrapper, include_null_values
+         )) as lote
+    from ventas v`;
+
+interface FilaVenta {
+  cliente: unknown;
+  lote: unknown;
+  [columna: string]: unknown;
+}
+
+/** Convierte `cliente`/`lote` de texto JSON a objetos. */
+function normalizarVenta(fila: FilaVenta): Record<string, unknown> {
+  return { ...fila, cliente: aJsonONulo(fila.cliente), lote: aJsonONulo(fila.lote) };
+}
+
+/** Columnas propias de `ventas` para un `OUTPUT`, con los ids ya casteados a texto. */
+const COLUMNAS_VENTA_INSERTADA = `
+  cast(inserted.id as nvarchar(20)) as id,
+  cast(inserted.lote_compra_id as nvarchar(20)) as lote_compra_id,
+  cast(inserted.cliente_id as nvarchar(20)) as cliente_id,
+  inserted.fecha, inserted.numero_factura, inserted.cantidad, inserted.precio_unitario,
+  inserted.valor_total, inserted.saldo_pendiente, inserted.creado_en, inserted.detalle`;
+
+class Condiciones {
+  readonly partes: string[] = [];
+  readonly valores: unknown[] = [];
+
+  agregar(sql: (n: string) => string, valor: unknown): void {
+    this.valores.push(valor);
+    this.partes.push(sql(`$${this.valores.length}`));
+  }
+
+  get where(): string {
+    return this.partes.length ? ` where ${this.partes.join(" and ")}` : "";
+  }
+
+  marcador(valor: unknown): string {
+    this.valores.push(valor);
+    return `$${this.valores.length}`;
+  }
+}
+
+// --- Ventas --------------------------------------------------------------------
+
+export interface FiltroVentas {
+  desde?: string;
+  hasta?: string;
+  clienteId?: string;
+  loteCompraId?: string;
+  soloConSaldo: boolean;
+  limite: number;
+}
+
+export async function listarVentas(filtro: FiltroVentas): Promise<unknown[]> {
+  const c = new Condiciones();
+  if (filtro.desde) c.agregar((n) => `v.fecha >= ${n}`, filtro.desde);
+  if (filtro.hasta) c.agregar((n) => `v.fecha <= ${n}`, filtro.hasta);
+  if (filtro.clienteId) c.agregar((n) => `v.cliente_id = ${n}`, filtro.clienteId);
+  if (filtro.loteCompraId) c.agregar((n) => `v.lote_compra_id = ${n}`, filtro.loteCompraId);
+  if (filtro.soloConSaldo) c.partes.push("v.saldo_pendiente > 0");
+
+  const limite = c.marcador(filtro.limite);
+  const filas = await consultar<FilaVenta>(
+    `${SELECT_VENTA}${c.where}
+     order by v.fecha desc, v.creado_en desc
+     offset 0 rows fetch next ${limite} rows only`,
+    c.valores,
+    "cargar las ventas",
+  );
+  return filas.map(normalizarVenta);
+}
+
+/** Ventas de uno o varios lotes, de la más antigua a la más reciente (cuadre de galones). */
+export async function listarVentasPorLotes(loteIds: string[]): Promise<unknown[]> {
+  if (loteIds.length === 0) return [];
+  const filas = await consultar<FilaVenta>(
+    `${SELECT_VENTA}
+      where v.lote_compra_id in (select cast(value as int) from openjson($1))
+      order by v.fecha asc, v.creado_en asc`,
+    [JSON.stringify(loteIds)],
+    "cargar las ventas de los lotes",
+  );
+  return filas.map(normalizarVenta);
+}
+
+export async function obtenerVenta(id: string): Promise<unknown | null> {
+  const fila = await consultarUno<FilaVenta>(
+    `${SELECT_VENTA} where v.id = $1`,
+    [id],
+    "cargar la venta",
+  );
+  return fila ? normalizarVenta(fila) : null;
+}
+
+export interface NuevaVenta {
+  loteCompraId: string;
+  clienteId: string;
+  fecha: string;
+  numeroFactura: string | null;
+  cantidad: number;
+  precioUnitario: number;
+  valorTotal: number;
+  detalle: string | null;
+}
+
+/**
+ * Inserta la venta. No toca el lote: el descuento de existencia lo coordina
+ * el frontend (`registrarVenta`), igual que antes.
+ */
+export async function crearVenta(datos: NuevaVenta): Promise<unknown> {
+  return consultarUno(
+    `insert into ventas
+       (lote_compra_id, cliente_id, fecha, numero_factura, cantidad, precio_unitario,
+        valor_total, saldo_pendiente, detalle)
+     output ${COLUMNAS_VENTA_INSERTADA}
+     values ($1, $2, $3, $4, $5, $6, $7, $7, $8)`,
+    [
+      datos.loteCompraId,
+      datos.clienteId,
+      datos.fecha,
+      datos.numeroFactura,
+      datos.cantidad,
+      datos.precioUnitario,
+      datos.valorTotal,
+      datos.detalle,
+    ],
+    "registrar la venta",
+  );
+}
+
+/** Si la venta tiene abonos o cotizaciones enlazadas, la base lo impide con un 409. */
+export async function eliminarVenta(id: string): Promise<void> {
+  const borradas = await consultar(
+    "delete from ventas output deleted.id where id = $1",
+    [id],
+    "eliminar la venta",
+  );
+  if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró la venta.");
+}
+
+/**
+ * Baja el saldo con bloqueo optimista: solo aplica si el saldo sigue siendo el
+ * que el frontend leyó. Devuelve la venta actualizada, o `null` si otro abono
+ * se coló en medio.
+ */
+export async function descontarSaldo(
+  id: string,
+  monto: number,
+  saldoEsperado: number,
+): Promise<unknown | null> {
+  return consultarUno(
+    `update ventas set saldo_pendiente = $1
+      output ${COLUMNAS_VENTA_INSERTADA}
+      where id = $2 and saldo_pendiente = $3`,
+    [redondear2(saldoEsperado - monto), id, saldoEsperado],
+    "actualizar el saldo de la venta",
+  );
+}
+
+/** Restituye saldo sumando en la misma consulta, sin pisar cambios concurrentes. */
+export async function restituirSaldo(id: string, monto: number): Promise<void> {
+  await consultar(
+    "update ventas set saldo_pendiente = round(saldo_pendiente + $1, 2) where id = $2",
+    [monto, id],
+    "restituir el saldo de la venta",
+  );
+}
+
+// --- Pagos de clientes ---------------------------------------------------------
+
+export async function listarPagosDeVenta(ventaId: string): Promise<unknown[]> {
+  return consultar(
+    `select cast(id as nvarchar(20)) as id, fecha, monto, creado_en,
+            cast(venta_id as nvarchar(20)) as venta_id
+       from pagos_cliente where venta_id = $1 order by fecha desc, creado_en desc`,
+    [ventaId],
+    "cargar los abonos de la venta",
+  );
+}
+
+export interface FiltroPagosEnRango {
+  desde?: string;
+  hasta?: string;
+  ventaIds?: string[];
+}
+
+export async function listarPagosEnRango(filtro: FiltroPagosEnRango): Promise<unknown[]> {
+  if (filtro.ventaIds && filtro.ventaIds.length === 0) return [];
+
+  const c = new Condiciones();
+  if (filtro.desde) c.agregar((n) => `fecha >= ${n}`, filtro.desde);
+  if (filtro.hasta) c.agregar((n) => `fecha <= ${n}`, filtro.hasta);
+  if (filtro.ventaIds) {
+    c.agregar(
+      (n) => `venta_id in (select cast(value as int) from openjson(${n}))`,
+      JSON.stringify(filtro.ventaIds),
+    );
+  }
+
+  return consultar(
+    `select cast(id as nvarchar(20)) as id, fecha, monto, creado_en,
+            cast(venta_id as nvarchar(20)) as venta_id
+       from pagos_cliente${c.where} order by fecha asc, creado_en asc`,
+    c.valores,
+    "cargar los abonos del periodo",
+  );
+}
+
+export async function crearPagoCliente(datos: {
+  ventaId: string;
+  fecha: string;
+  monto: number;
+}): Promise<unknown> {
+  return consultarUno(
+    `insert into pagos_cliente (venta_id, fecha, monto)
+     output cast(inserted.id as nvarchar(20)) as id, inserted.fecha, inserted.monto,
+            inserted.creado_en, cast(inserted.venta_id as nvarchar(20)) as venta_id
+     values ($1, $2, $3)`,
+    [datos.ventaId, datos.fecha, datos.monto],
+    "registrar el abono del cliente",
+  );
+}
+
+export async function eliminarPagoCliente(id: string): Promise<void> {
+  const borradas = await consultar(
+    "delete from pagos_cliente output deleted.id where id = $1",
+    [id],
+    "eliminar el abono",
+  );
+  if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró el abono.");
+}

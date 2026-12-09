@@ -3,42 +3,49 @@
 Sistema de inventario y control de combustible: compras por lote, despacho a
 clientes, cobros, cuadre de galones y administración de usuarios.
 
-Este repositorio agrupa los dos proyectos que componen el sistema:
-
 | Carpeta | Qué es | README |
 |---|---|---|
-| [`SIC-InvLaFe-frontend/`](SIC-InvLaFe-frontend) | Monorepo de npm (core, query, app web) con toda la lógica de negocio y la interfaz | [frontend/README.md](SIC-InvLaFe-frontend/README.md) |
-| [`SIC-InvLaFe-backend/`](SIC-InvLaFe-backend) | API administrativa mínima: solo las operaciones que requieren la `service_role` key de Supabase | [backend/README.md](SIC-InvLaFe-backend/README.md) |
+| [`SIC-InvLaFe-frontend/`](SIC-InvLaFe-frontend) | Monorepo de npm (core, query, app web) con la lógica de negocio y la interfaz | [frontend/README.md](SIC-InvLaFe-frontend/README.md) |
+| [`SIC-InvLaFe-backend/`](SIC-InvLaFe-backend) | API con el inicio de sesión y todo el acceso a SQL Server | [backend/README.md](SIC-InvLaFe-backend/README.md) |
 
-## Puesta en marcha rápida
-
-```bash
-# Frontend (app web)
-cd SIC-InvLaFe-frontend
-npm install
-cp apps/web/.env.example apps/web/.env   # y rellena las credenciales
-npm run dev                              # http://localhost:5173
-
-# Backend (solo necesario para alta/baja de usuarios)
-cd ../SIC-InvLaFe-backend
-npm install
-cp .env.example .env                     # y rellena las credenciales
-npm run dev                               # http://localhost:3000
+```
+Navegador ──► frontend (Vite/estático) ──► /api ──► backend (Node) ──► SQL Server
 ```
 
-Cada proyecto tiene su propio `README.md` con el detalle de arquitectura,
-variables de entorno y decisiones de diseño. La configuración de la base de
-datos (Supabase) está documentada en
-[`SIC-InvLaFe-frontend/docs/supabase.md`](SIC-InvLaFe-frontend/docs/supabase.md).
+El navegador nunca habla con la base: le pide todo al backend, que exige una
+sesión válida en cada petición.
 
-## Por qué dos proyectos separados
+---
 
-El frontend habla directamente contra Supabase (protegido por RLS) para casi
-todo: proveedores, lotes, ventas, cobros, cotizaciones, y también *leer*
-usuarios y roles. El backend existe únicamente porque crear, editar o eliminar
-una cuenta de acceso requiere la `service_role` key de Supabase, que nunca
-puede vivir en el navegador. Ninguno de los dos duplica al otro.
+## Desarrollo
 
-## Workspace
+```bash
+# Backend
+cd SIC-InvLaFe-backend
+npm install
+cp .env.example .env          # DB_SERVIDOR, DB_USUARIO, DB_CLAVE, JWT_SECRETO, CORS_ORIGENES
+npm run dev                   # http://localhost:3000
 
-`SIC-InvLaFe-frontend.code-workspace` abre ambos proyectos juntos en VS Code.
+# Frontend, en otra terminal
+cd SIC-InvLaFe-frontend
+npm install
+cp apps/web/.env.example apps/web/.env   # VITE_API_URL=http://localhost:3000
+npm run dev                              # http://localhost:5173
+```
+
+---
+
+## Servidor
+
+Ya no se despliega con Docker (ni `compose.yaml` ni los `Dockerfile` de
+cada proyecto, que se quitaron junto con PostgreSQL). El backend corre
+directo con Node contra SQL Server — ver la sección «Servidor» del
+[README del backend](SIC-InvLaFe-backend/README.md) para `npm run build` +
+`npm start`, las variables de entorno y cómo crear o recuperar el primer
+administrador.
+
+El frontend ya compilado (antes lo servía nginx dentro del contenedor que
+armaba `compose.yaml`) lo puede servir el propio backend: con `FRONTEND_DIST`
+apuntando a `SIC-InvLaFe-frontend/apps/web/dist`, todo queda en el mismo
+puerto. Instrucciones en la sección «Servidor» del
+[README del backend](SIC-InvLaFe-backend/README.md#servir-también-el-frontend).
