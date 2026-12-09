@@ -57,3 +57,19 @@ export function aBooleano(
 ): boolean {
   return valor === null || valor === undefined ? porDefecto : valor;
 }
+
+/**
+ * Columnas armadas con `JSON_QUERY(... FOR JSON PATH)`: a diferencia de
+ * PostgreSQL, que con `pg` entregaba `jsonb` ya convertido a objeto, SQL
+ * Server las devuelve como texto. Un objeto anidado (`JSON_QUERY` con
+ * `JSON_QUERY` dentro) ya llega resuelto en el mismo texto, así que basta con
+ * un único `JSON.parse` en la columna de más afuera.
+ */
+export function aJsonONulo<T>(valor: unknown): T | null {
+  return typeof valor === "string" ? (JSON.parse(valor) as T) : null;
+}
+
+/** Igual que `aJsonONulo`, pero para las columnas de arreglo (`lineas`, `pagos`...). */
+export function aJsonOLista<T>(valor: unknown): T[] {
+  return typeof valor === "string" ? (JSON.parse(valor) as T[]) : [];
+}
