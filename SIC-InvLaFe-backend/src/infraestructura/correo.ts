@@ -1,12 +1,10 @@
-import nodemailer, { type Transporter } from "nodemailer";
 import { leerEntorno } from "../config/entorno.js";
 
 /**
- * Envío de correos por SMTP.
+ * Envío de correos con Resend (https://resend.com), por su API REST.
  *
- * Sirve cualquier servidor SMTP (Gmail o Microsoft 365 con contraseña de
- * aplicación, el del dominio propio, Brevo, etc.): solo cambian las variables
- * `SMTP_*` del `.env`.
+ * Se usa `fetch` directamente en lugar del SDK: es una sola petición, no
+ * suma dependencias y el contrato es estable (`POST /emails`).
  */
 export interface Correo {
   para: string;
@@ -15,53 +13,63 @@ export interface Correo {
   html: string;
 }
 
-let transporte: Transporter | null = null;
+const URL_RESEND = "https://api.resend.com/emails";
 
-function obtenerTransporte(): Transporter | null {
-  const config = leerEntorno().correo;
-  if (!config) return null;
+/** Sin esto, una API colgada retendría la petición indefinidamente. */
+const LIMITE_MS = 10_000;
 
-  transporte ??= nodemailer.createTransport({
-    host: config.servidor,
-    port: config.puerto,
-    secure: config.seguro,
-    auth: { user: config.usuario, pass: config.clave },
-    // Sin esto, un servidor SMTP colgado retendría la conexión minutos.
-    connectionTimeout: 10_000,
-    socketTimeout: 20_000,
-  });
-  return transporte;
-}
-
-/** `true` si hay por dónde entregar correos: SMTP o, en desarrollo, la consola. */
+/** `true` si hay por dónde entregar correos: Resend o, en desarrollo, la consola. */
 export function correoDisponible(): boolean {
   const entorno = leerEntorno();
   return entorno.correo !== null || entorno.correoEnConsola;
 }
 
 /**
- * Envía un correo. Sin SMTP y con `CORREO_CONSOLA=true`, lo escribe en la
- * consola para poder probar el flujo completo en desarrollo.
+ * Envía un correo y devuelve el id que le asignó Resend. Sin Resend y con
+ * `CORREO_CONSOLA=true`, lo escribe en la consola para poder probar el flujo
+ * completo en desarrollo.
+ *
+ * Los errores nunca incluyen la clave de la API: solo el estado HTTP y el
+ * nombre y mensaje del error que devuelve Resend.
  */
-export async function enviarCorreo(correo: Correo): Promise<void> {
+export async function enviarCorreo(correo: Correo): Promise<string | null> {
   const entorno = leerEntorno();
-  const smtp = obtenerTransporte();
+  const config = entorno.correo;
 
-  if (!smtp) {
+  if (!config) {
     if (!entorno.correoEnConsola) {
-      throw new Error("No hay servidor SMTP configurado.");
+      throw new Error("No hay proveedor de correo configurado (RESEND_API_KEY).");
     }
     console.info(
       `[correo de desarrollo] Para: ${correo.para}\nAsunto: ${correo.asunto}\n\n${correo.texto}`,
     );
-    return;
+    return null;
   }
 
-  await smtp.sendMail({
-    from: entorno.correo?.remitente,
-    to: correo.para,
-    subject: correo.asunto,
-    text: correo.texto,
-    html: correo.html,
+  const respuesta = await fetch(URL_RESEND, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.claveApi}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: config.remitente,
+      to: [correo.para],
+      subject: correo.asunto,
+      text: correo.texto,
+      html: correo.html,
+    }),
+    signal: AbortSignal.timeout(LIMITE_MS),
   });
+
+  const cuerpo = (await respuesta.json().catch(() => null)) as
+    | { id?: string; name?: string; message?: string }
+    | null;
+
+  if (!respuesta.ok) {
+    throw new Error(
+      `Resend respondió ${respuesta.status}: ${cuerpo?.name ?? "error"} (${cuerpo?.message ?? "sin detalle"})`,
+    );
+  }
+  return cuerpo?.id ?? null;
 }

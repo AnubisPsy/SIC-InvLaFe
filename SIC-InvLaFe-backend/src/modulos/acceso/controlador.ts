@@ -31,9 +31,11 @@ export async function postIniciarSesion(req: Request, res: Response): Promise<vo
  * `POST /api/acceso/cambiar-contrasena`
  *
  * Cambia la contraseña de quien llama y levanta su cambio obligatorio, si lo
- * tenía. Exige sesión, pero **no** exige permiso sobre ningún módulo: es una
- * acción sobre uno mismo, y precisamente quien la necesita es quien todavía no
- * puede usar el sistema.
+ * tenía. Devuelve un token de sesión nuevo y cierra las demás sesiones.
+ *
+ * Exige sesión, pero **no** exige permiso sobre ningún módulo: es una acción
+ * sobre uno mismo, y precisamente quien la necesita es quien todavía no puede
+ * usar el sistema.
  */
 export async function postCambiarContrasena(
   req: Request,
@@ -42,8 +44,9 @@ export async function postCambiarContrasena(
   const solicitante = req.solicitante;
   if (!solicitante) throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
 
-  await cambiarContrasenaPropia(solicitante, validarNuevaContrasena(req.body));
-  res.status(204).end();
+  const sesion = await cambiarContrasenaPropia(solicitante, validarNuevaContrasena(req.body));
+  // Token nuevo: el anterior quedó invalidado junto con las demás sesiones.
+  res.status(200).json({ sesion });
 }
 
 /**

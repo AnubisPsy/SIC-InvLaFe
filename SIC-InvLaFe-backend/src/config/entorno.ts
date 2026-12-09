@@ -36,18 +36,18 @@ export interface Entorno {
    */
   frontendDist: string | null;
   /**
-   * Envío de correos (recuperación de contraseña). `null` si no se configuró
-   * `SMTP_SERVIDOR`: el resto del sistema funciona igual y la recuperación
-   * responde que no está disponible.
+   * Envío de correos con Resend (recuperación de contraseña). `null` si no se
+   * configuró `RESEND_API_KEY`: el resto del sistema funciona igual y la
+   * recuperación responde que no está disponible.
    */
   correo: ConfigCorreo | null;
   /**
    * Dirección pública de la aplicación, sin barra final, p. ej.
-   * https://sic.ejemplo.ts.net. Con ella se arman los enlaces de los correos.
+   * https://invlafe.forerunnerio.dev. Con ella se arman los enlaces de los correos.
    */
   urlPublica: string | null;
   /**
-   * Solo para desarrollo: sin SMTP, escribe los correos en la consola en vez
+   * Solo para desarrollo: sin Resend, escribe los correos en la consola en vez
    * de enviarlos. Tiene que pedirse explícitamente (`CORREO_CONSOLA=true`): si
    * dependiera de `NODE_ENV`, un servidor sin esa variable dejaría enlaces de
    * recuperación válidos en sus registros.
@@ -56,13 +56,9 @@ export interface Entorno {
 }
 
 export interface ConfigCorreo {
-  servidor: string;
-  puerto: number;
-  /** `true` para TLS directo (puerto 465); `false` usa STARTTLS (587). */
-  seguro: boolean;
-  usuario: string;
-  clave: string;
-  /** Remitente visible, p. ej. "Inversiones La Fe <avisos@ejemplo.com>". */
+  /** Clave de la API de Resend. Nunca se escribe en registros ni respuestas. */
+  claveApi: string;
+  /** Remitente, con un dominio verificado en Resend. */
   remitente: string;
 }
 
@@ -103,22 +99,15 @@ function booleana(crudo: string | undefined, porDefecto: boolean): boolean {
   return valor === "true" || valor === "1";
 }
 
-/**
- * Configuración SMTP. O está completa o no está: una a medias fallaría al
- * primer correo, así que se rechaza al arrancar.
- */
-function configCorreo(): ConfigCorreo | null {
-  const servidor = process.env.SMTP_SERVIDOR?.trim();
-  if (!servidor) return null;
+/** Remitente por defecto, del dominio verificado en Resend. */
+const REMITENTE_POR_DEFECTO = "SIC InvLaFe <no-reply@forerunnerio.dev>";
 
-  const puertoSmtp = puerto(process.env.SMTP_PUERTO ?? "587", "SMTP_PUERTO");
+function configCorreo(): ConfigCorreo | null {
+  const claveApi = process.env.RESEND_API_KEY?.trim();
+  if (!claveApi) return null;
   return {
-    servidor,
-    puerto: puertoSmtp,
-    seguro: booleana(process.env.SMTP_SEGURO, puertoSmtp === 465),
-    usuario: obligatoria("SMTP_USUARIO"),
-    clave: obligatoria("SMTP_CLAVE"),
-    remitente: obligatoria("CORREO_REMITENTE"),
+    claveApi,
+    remitente: process.env.CORREO_REMITENTE?.trim() || REMITENTE_POR_DEFECTO,
   };
 }
 

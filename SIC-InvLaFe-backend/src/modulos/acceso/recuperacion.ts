@@ -1,10 +1,9 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import jwt from "jsonwebtoken";
+import { createHash, randomBytes } from "node:crypto";
 import { ErrorHttp, ErrorValidacion } from "../../compartido/errores.js";
 import { pareceCorreo } from "../../compartido/validacion.js";
 import { leerEntorno } from "../../config/entorno.js";
 import { correoDisponible, enviarCorreo } from "../../infraestructura/correo.js";
-import { consultar } from "../../infraestructura/db/pool.js";
+import { consultar, transaccion } from "../../infraestructura/db/pool.js";
 import { cifrarContrasena } from "./autenticacion.js";
 import {
   buscarUsuarioPorCorreo,
@@ -17,40 +16,32 @@ import {
 /**
  * Recuperación de contraseña por correo.
  *
- * El enlace del correo lleva un token firmado, sin nada guardado en la base:
- *
- * - **Caduca** a los `MINUTOS_VALIDEZ` minutos.
- * - **Sirve una sola vez.** Lleva una huella de la contraseña actual. Al
- *   cambiarla, la huella deja de coincidir y el enlace ya no vale, igual que
- *   cualquier otro enlace pedido antes.
- * - **No sirve como sesión** ni al revés: se firma con una clave derivada de
- *   `JWT_SECRETO` solo para esto y con su propia audiencia.
+ * - **Token aleatorio de 256 bits**, que solo viaja en el enlace del correo.
+ *   En la base (`restablecimientos_contrasena`) se guarda su hash SHA-256:
+ *   con una copia de la base no se puede armar un enlace válido.
+ * - **Vence** a los `MINUTOS_VALIDEZ` minutos y **sirve una sola vez**: al
+ *   usarlo se marca `usado_en`, igual que los anteriores al pedir uno nuevo.
+ * - **No revela qué cuentas existen**: la respuesta es la misma y el correo se
+ *   envía después de responder.
+ * - **Límites**: por IP en la ruta (`rutas.ts`) y por cuenta aquí, contando en
+ *   la base: sobreviven a un reinicio.
+ * - Al cambiar la contraseña, **las sesiones abiertas se cierran** (ver
+ *   `compartido/tokens.ts`).
  */
 const MINUTOS_VALIDEZ = 30;
-const AUDIENCIA = "restablecer-contrasena";
-
-/** Tiempo mínimo entre dos correos a la misma cuenta, para no saturar su bandeja. */
-const ESPERA_ENTRE_CORREOS_MS = 2 * 60 * 1000;
-const ultimosEnvios = new Map<string, number>();
+/** Correos de recuperación por cuenta en una hora. */
+const MAXIMO_POR_HORA = 3;
+/** Segundos mínimos entre dos correos a la misma cuenta. */
+const ESPERA_ENTRE_CORREOS_S = 120;
 
 const ENLACE_INVALIDO =
   "El enlace no es válido o ya expiró. Pide uno nuevo desde «¿Olvidaste tu contraseña?».";
 
-function claveDeFirma(): Buffer {
-  return createHmac("sha256", leerEntorno().jwtSecreto).update(AUDIENCIA).digest();
-}
+/** 32 bytes en base64url: siempre 43 caracteres de este alfabeto. */
+const FORMATO_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-function huella(hash: string): string {
-  return createHash("sha256")
-    .update(hash)
-    .digest("base64url")
-    .slice(0, 22);
-}
-
-function iguales(a: string, b: string): boolean {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  return ba.length === bb.length && timingSafeEqual(ba, bb);
+function hashDeToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 function urlBase(): string {
@@ -105,26 +96,60 @@ function armarCorreo(usuario: UsuarioSistema, enlace: string) {
   return { asunto, texto, html };
 }
 
-async function emitirEnlace(usuario: UsuarioSistema, hash: string): Promise<string> {
-  const token = jwt.sign({ h: huella(hash) }, claveDeFirma(), {
-    algorithm: "HS256",
-    subject: usuario.id,
-    audience: AUDIENCIA,
-    expiresIn: `${MINUTOS_VALIDEZ}m`,
-  });
+/**
+ * Crea el token, guarda su hash y devuelve el enlace. Los enlaces anteriores
+ * de la cuenta que siguieran sin usar quedan anulados: solo vale el último.
+ */
+async function emitirEnlace(usuario: UsuarioSistema): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+
+  await transaccion(async (tx) => {
+    await consultar(
+      `update restablecimientos_contrasena set usado_en = sysdatetimeoffset()
+        where usuario_id = $1 and usado_en is null`,
+      [usuario.id],
+      "anular los enlaces anteriores",
+      tx,
+    );
+    await consultar(
+      `insert into restablecimientos_contrasena (usuario_id, token_hash, expira_en)
+       values ($1, $2, dateadd(minute, ${MINUTOS_VALIDEZ}, sysdatetimeoffset()))`,
+      [usuario.id, hashDeToken(token)],
+      "guardar el enlace de recuperación",
+      tx,
+    );
+  }, "preparar el enlace de recuperación");
+
   // En la consulta (?) y no en el fragmento (#): Cloudflare Access, si pide
   // identificarse antes, devuelve a la dirección sin el fragmento, que nunca
   // llega al servidor. La pantalla lo quita de la barra al abrirse, y la app
   // no carga nada de terceros, así que no viaja en la cabecera Referer.
-  return `${urlBase()}/restablecer-contrasena?token=${encodeURIComponent(token)}`;
+  return `${urlBase()}/restablecer-contrasena?token=${token}`;
+}
+
+/** `true` si la cuenta ya recibió demasiados correos de recuperación recientes. */
+async function excedeLimiteDeCuenta(usuarioId: string): Promise<boolean> {
+  const [uso] = await consultar<{ en_la_hora: number; ultimo_hace_s: number | null }>(
+    `select count(*) as en_la_hora,
+            datediff(second, max(creado_en), sysdatetimeoffset()) as ultimo_hace_s
+       from restablecimientos_contrasena
+      where usuario_id = $1 and creado_en > dateadd(hour, -1, sysdatetimeoffset())`,
+    [usuarioId],
+    "revisar los envíos recientes",
+  );
+  if (!uso) return false;
+  return (
+    uso.en_la_hora >= MAXIMO_POR_HORA ||
+    (uso.ultimo_hace_s !== null && uso.ultimo_hace_s < ESPERA_ENTRE_CORREOS_S)
+  );
 }
 
 /**
  * Pide el correo de recuperación.
  *
- * Responde lo mismo exista o no la cuenta, y el envío ocurre después de
- * responder: ni el mensaje ni el tiempo de respuesta delatan qué usuarios
- * existen.
+ * Responde lo mismo exista o no la cuenta, y el trabajo ocurre después de
+ * responder: ni el mensaje ni el tiempo de respuesta delatan qué cuentas
+ * existen o cuáles llegaron a su límite.
  */
 export async function solicitarRecuperacion(identificador: string): Promise<void> {
   if (!correoDisponible()) {
@@ -141,75 +166,95 @@ export async function solicitarRecuperacion(identificador: string): Promise<void
         ? await buscarUsuarioPorCorreo(identificador)
         : await buscarUsuarioPorNombreUsuario(identificador);
       if (!usuario || !usuario.activo) return;
+
       // Sin contraseña asignada, la cuenta todavía no puede entrar: la habilita
       // el administrador, no un enlace pedido por correo.
-      const hash = await obtenerHashContrasena(usuario.id);
-      if (!hash) return;
+      if (!(await obtenerHashContrasena(usuario.id))) return;
 
-      const ahora = Date.now();
-      const anterior = ultimosEnvios.get(usuario.id);
-      if (anterior && ahora - anterior < ESPERA_ENTRE_CORREOS_MS) return;
-      ultimosEnvios.set(usuario.id, ahora);
-      if (ultimosEnvios.size > 1000) {
-        for (const [id, momento] of ultimosEnvios) {
-          if (ahora - momento >= ESPERA_ENTRE_CORREOS_MS) ultimosEnvios.delete(id);
-        }
+      if (await excedeLimiteDeCuenta(usuario.id)) {
+        console.info(`[recuperación] Límite por cuenta alcanzado (usuario ${usuario.id}).`);
+        return;
       }
 
-      const enlace = await emitirEnlace(usuario, hash);
-      await enviarCorreo({ para: usuario.correo, ...armarCorreo(usuario, enlace) });
+      const enlace = await emitirEnlace(usuario);
+      const id = await enviarCorreo({ para: usuario.correo, ...armarCorreo(usuario, enlace) });
+      console.info(
+        `[recuperación] Correo enviado (usuario ${usuario.id}${id ? `, Resend ${id}` : ""}).`,
+      );
+
+      // Limpieza de paso: lo de más de una semana ya no sirve ni para los límites.
+      await consultar(
+        "delete from restablecimientos_contrasena where creado_en < dateadd(day, -7, sysdatetimeoffset())",
+        [],
+        "limpiar enlaces viejos",
+      );
     } catch (error) {
-      console.error("[recuperación] No se pudo enviar el correo:", error);
+      console.error(
+        "[recuperación] No se pudo enviar el correo:",
+        error instanceof Error ? error.message : error,
+      );
     }
   })();
 }
 
-/** Comprueba el token del enlace y devuelve el usuario y su contraseña cifrada actual. */
-async function verificarEnlace(
-  token: string,
-): Promise<{ usuario: UsuarioSistema; hash: string }> {
-  let carga: jwt.JwtPayload;
-  try {
-    const verificada = jwt.verify(token, claveDeFirma(), {
-      algorithms: ["HS256"],
-      audience: AUDIENCIA,
-    });
-    if (typeof verificada === "string" || !verificada.sub) throw new Error();
-    carga = verificada;
-  } catch {
-    throw new ErrorValidacion(ENLACE_INVALIDO);
-  }
+/** Usuario al que pertenece un enlace vigente y sin usar, o error de enlace inválido. */
+async function verificarEnlace(token: string): Promise<UsuarioSistema> {
+  if (!FORMATO_TOKEN.test(token)) throw new ErrorValidacion(ENLACE_INVALIDO);
 
-  const usuario = await buscarUsuarioPorId(carga.sub as string);
+  const [fila] = await consultar<{ usuario_id: number }>(
+    `select usuario_id from restablecimientos_contrasena
+      where token_hash = $1 and usado_en is null and expira_en > sysdatetimeoffset()`,
+    [hashDeToken(token)],
+    "comprobar el enlace",
+  );
+  const usuario = fila ? await buscarUsuarioPorId(String(fila.usuario_id)) : null;
   if (!usuario || !usuario.activo) throw new ErrorValidacion(ENLACE_INVALIDO);
-
-  const hash = await obtenerHashContrasena(usuario.id);
-  if (!hash || typeof carga.h !== "string" || !iguales(carga.h, huella(hash))) {
-    throw new ErrorValidacion(ENLACE_INVALIDO);
-  }
-  return { usuario, hash };
+  return usuario;
 }
 
 /** Comprueba el enlace sin cambiar nada, para avisar antes de que escriba la clave. */
 export async function comprobarEnlace(token: string): Promise<{ nombre: string }> {
-  const { usuario } = await verificarEnlace(token);
+  const usuario = await verificarEnlace(token);
   return { nombre: usuario.nombre };
 }
 
-/** Pone la contraseña nueva. Al cambiarla, este enlace y los anteriores dejan de valer. */
+/**
+ * Pone la contraseña nueva. Todo en una transacción: el enlace se marca como
+ * usado en la misma operación que lo valida, así que dos envíos simultáneos
+ * con el mismo enlace no pueden usarlo los dos.
+ */
 export async function restablecerContrasena(token: string, contrasena: string): Promise<void> {
-  const { usuario, hash: anterior } = await verificarEnlace(token);
+  if (!FORMATO_TOKEN.test(token)) throw new ErrorValidacion(ENLACE_INVALIDO);
   const nuevo = await cifrarContrasena(contrasena);
 
-  // La condición sobre la contraseña anterior hace que, si llegan dos envíos
-  // con el mismo enlace a la vez, solo el primero la cambie.
-  const filas = await consultar<{ id: number }>(
-    `update usuarios set contrasena_hash = $1, debe_cambiar_contrasena = 0
-     output inserted.id
-     where id = $2 and contrasena_hash = $3`,
-    [nuevo, usuario.id, anterior],
-    "guardar tu contraseña nueva",
-  );
-  if (filas.length === 0) throw new ErrorValidacion(ENLACE_INVALIDO);
-  ultimosEnvios.delete(usuario.id);
+  await transaccion(async (tx) => {
+    const [usado] = await consultar<{ usuario_id: number }>(
+      `update restablecimientos_contrasena set usado_en = sysdatetimeoffset()
+       output inserted.usuario_id
+        where token_hash = $1 and usado_en is null and expira_en > sysdatetimeoffset()`,
+      [hashDeToken(token)],
+      "usar el enlace",
+      tx,
+    );
+    if (!usado) throw new ErrorValidacion(ENLACE_INVALIDO);
+
+    const actualizados = await consultar<{ id: number }>(
+      `update usuarios set contrasena_hash = $1, debe_cambiar_contrasena = 0
+       output inserted.id
+        where id = $2 and activo = 1`,
+      [nuevo, usado.usuario_id],
+      "guardar tu contraseña nueva",
+      tx,
+    );
+    if (actualizados.length === 0) throw new ErrorValidacion(ENLACE_INVALIDO);
+
+    // Cualquier otro enlace pendiente de la cuenta deja de servir.
+    await consultar(
+      `update restablecimientos_contrasena set usado_en = sysdatetimeoffset()
+        where usuario_id = $1 and usado_en is null`,
+      [usado.usuario_id],
+      "anular los demás enlaces",
+      tx,
+    );
+  }, "guardar tu contraseña nueva");
 }

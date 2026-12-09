@@ -29,6 +29,20 @@ export function crearServicioAutenticacion(
   api: ClienteApi,
   sesion: AlmacenSesion,
 ): ServicioAutenticacion {
+  /**
+   * Cambiar la contraseña cierra todas las sesiones de la cuenta, incluida la
+   * de este navegador: el backend devuelve un token nuevo, que se guarda en
+   * lugar del anterior para seguir dentro.
+   */
+  async function cambiarYRenovarSesion(nueva: string): Promise<void> {
+    const respuesta = await api.solicitar<RespuestaLogin>("/api/acceso/cambiar-contrasena", {
+      metodo: "POST",
+      contexto: "cambiar tu contraseña",
+      cuerpo: { contrasena: nueva },
+    });
+    await sesion.guardar(respuesta.sesion);
+  }
+
   return {
     /**
      * Comprueba con el backend que el token guardado sigue valiendo. Si no
@@ -72,21 +86,9 @@ export function crearServicioAutenticacion(
       await sesion.borrar();
     },
 
-    async actualizarContrasena(nueva: string) {
-      await api.solicitar<void>("/api/acceso/cambiar-contrasena", {
-        metodo: "POST",
-        contexto: "cambiar tu contraseña",
-        cuerpo: { contrasena: nueva },
-      });
-    },
+    actualizarContrasena: (nueva: string) => cambiarYRenovarSesion(nueva),
 
-    async cambiarContrasenaObligatoria(nueva: string) {
-      await api.solicitar<void>("/api/acceso/cambiar-contrasena", {
-        metodo: "POST",
-        contexto: "cambiar tu contraseña",
-        cuerpo: { contrasena: nueva },
-      });
-    },
+    cambiarContrasenaObligatoria: (nueva: string) => cambiarYRenovarSesion(nueva),
 
     async solicitarRecuperacion(identificador: string) {
       await api.solicitar<void>("/api/acceso/recuperar-contrasena", {
