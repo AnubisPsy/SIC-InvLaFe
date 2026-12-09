@@ -1,7 +1,7 @@
-import { ErrorNoEncontrado } from "../../compartido/errores.js";
+import { ErrorConflicto, ErrorNoEncontrado } from "../../compartido/errores.js";
 import { redondear2 } from "../../compartido/consultas.js";
 import { aJsonONulo } from "../../infraestructura/db/filas.js";
-import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
 
 /**
  * Ventas (despachos a clientes) y sus cobros.
@@ -282,11 +282,63 @@ export async function crearPagoCliente(datos: {
   );
 }
 
+/**
+ * Borra el abono y restituye su monto al saldo de la venta en una sola
+ * transacción: o quedan las dos cosas hechas, o ninguna. Hacerlo en dos
+ * llamadas separadas (como hacía antes el frontend) deja el saldo
+ * descuadrado si la segunda falla, o si alguien llama al endpoint de borrar
+ * sin la de restituir.
+ *
+ * El bloqueo optimista es el mismo patrón que `descontarSaldo`: el UPDATE
+ * solo aplica si el saldo sigue siendo el que se leyó dentro de esta misma
+ * transacción. Si no aplica (alguien más lo cambió justo en medio), se
+ * revierte todo, incluido el borrado del abono.
+ */
 export async function eliminarPagoCliente(id: string): Promise<void> {
-  const borradas = await consultar(
-    "delete from pagos_cliente output deleted.id where id = $1",
-    [id],
-    "eliminar el abono",
-  );
-  if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró el abono.");
+  await transaccion(async (cliente) => {
+    const pago = await consultarUno<{ venta_id: string; monto: number }>(
+      "select cast(venta_id as nvarchar(20)) as venta_id, monto from pagos_cliente where id = $1",
+      [id],
+      "cargar el abono",
+      cliente,
+    );
+    if (!pago) throw new ErrorNoEncontrado("No se encontró el abono.");
+
+    const borradas = await consultar(
+      "delete from pagos_cliente output deleted.id where id = $1",
+      [id],
+      "eliminar el abono",
+      cliente,
+    );
+    if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró el abono.");
+
+    const venta = await consultarUno<{ saldo_pendiente: number; valor_total: number }>(
+      "select saldo_pendiente, valor_total from ventas where id = $1",
+      [pago.venta_id],
+      "cargar la venta del abono",
+      cliente,
+    );
+    if (!venta) throw new ErrorNoEncontrado("No se encontró la venta del abono.");
+
+    const saldoRestituido = redondear2(Number(venta.saldo_pendiente) + Number(pago.monto));
+    if (saldoRestituido > Number(venta.valor_total)) {
+      throw new ErrorConflicto(
+        "El saldo resultante superaría el valor total de la venta. No se eliminó el abono.",
+      );
+    }
+
+    const actualizada = await consultar(
+      `update ventas set saldo_pendiente = $1
+        output inserted.id
+        where id = $2 and saldo_pendiente = $3`,
+      [saldoRestituido, pago.venta_id, venta.saldo_pendiente],
+      "restituir el saldo de la venta",
+      cliente,
+    );
+    if (actualizada.length === 0) {
+      throw new ErrorConflicto(
+        "El saldo de la venta cambió mientras se eliminaba el abono. Intenta de nuevo.",
+      );
+    }
+  }, "eliminar el abono y restituir el saldo");
 }

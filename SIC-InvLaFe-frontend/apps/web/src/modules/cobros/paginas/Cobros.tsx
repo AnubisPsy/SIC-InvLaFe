@@ -389,6 +389,7 @@ export function Cobros() {
         venta={ventaActiva}
         alCerrar={() => setVentaEnCobro(null)}
         puedeAbonar={permisos.crear}
+        puedeEliminar={permisos.eliminar}
       />
 
       <ModalVistaPreviaPdf solicitud={previsualizar.solicitud} alCerrar={previsualizar.cerrar} />

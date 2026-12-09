@@ -4,11 +4,16 @@ import {
   hoyISO,
   mensajeDeError,
   parsearNumero,
+  type PagoCliente,
   type VentaDetalle,
 } from "@invlafe/core";
-import { useAbonosCliente, useRegistrarAbonoCliente } from "@invlafe/query";
+import {
+  useAbonosCliente,
+  useEliminarAbonoCliente,
+  useRegistrarAbonoCliente,
+} from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
-import { HandCoins } from "lucide-react";
+import { HandCoins, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
   Alerta,
@@ -24,16 +29,20 @@ export function ModalAbonoCliente({
   venta,
   alCerrar,
   puedeAbonar,
+  puedeEliminar,
 }: {
   venta: VentaDetalle | null;
   alCerrar: () => void;
   puedeAbonar: boolean;
+  puedeEliminar: boolean;
 }) {
   const [fecha, setFecha] = useState(hoyISO());
   const [monto, setMonto] = useState("");
+  const [abonoAEliminar, setAbonoAEliminar] = useState<PagoCliente | null>(null);
 
   const abonos = useAbonosCliente(venta?.id);
   const registrar = useRegistrarAbonoCliente();
+  const eliminar = useEliminarAbonoCliente();
 
   const campos = erroresDeCampo(registrar.error);
   const errorGeneral =
@@ -66,162 +75,222 @@ export function ModalAbonoCliente({
   const saldada = venta ? venta.saldoPendiente <= 0 : false;
 
   return (
-    <Modal
-      abierto={Boolean(venta)}
-      alCerrar={cerrarYLimpiar}
-      titulo="Cobro al cliente"
-      descripcion={
-        venta
-          ? `${venta.cliente?.nombre ?? "Cliente"} · ${formatearFecha(venta.fecha)} · Factura ${venta.numeroFactura ?? "—"}`
-          : undefined
-      }
-      ancho="lg"
-      acciones={
-        <Boton variante="contorno" onClick={cerrarYLimpiar}>
-          Cerrar
-        </Boton>
-      }
-    >
-      {venta && (
-        <Stack spacing={3}>
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
-              gap: 1.5,
-              borderRadius: 3,
-              border: 1,
-              borderColor: "divider",
-              p: 2,
-            }}
-          >
-            <Dato etiqueta="Total venta" valor={formatearMonto(venta.valorTotal)} />
-            <Dato etiqueta="Cobrado" valor={formatearMonto(venta.totalCobrado)} />
-            <Dato
-              etiqueta="Saldo"
-              valor={formatearMonto(venta.saldoPendiente)}
-              destacado={!saldada}
-            />
-          </Box>
+    <>
+      <Modal
+        abierto={Boolean(venta)}
+        alCerrar={cerrarYLimpiar}
+        titulo="Cobro al cliente"
+        descripcion={
+          venta
+            ? `${venta.cliente?.nombre ?? "Cliente"} · ${formatearFecha(venta.fecha)} · Factura ${venta.numeroFactura ?? "—"}`
+            : undefined
+        }
+        ancho="lg"
+        acciones={
+          <Boton variante="contorno" onClick={cerrarYLimpiar}>
+            Cerrar
+          </Boton>
+        }
+      >
+        {venta && (
+          <Stack spacing={3}>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, 1fr)",
+                gap: 1.5,
+                borderRadius: 3,
+                border: 1,
+                borderColor: "divider",
+                p: 2,
+              }}
+            >
+              <Dato etiqueta="Total venta" valor={formatearMonto(venta.valorTotal)} />
+              <Dato etiqueta="Cobrado" valor={formatearMonto(venta.totalCobrado)} />
+              <Dato
+                etiqueta="Saldo"
+                valor={formatearMonto(venta.saldoPendiente)}
+                destacado={!saldada}
+              />
+            </Box>
 
-          {saldada ? (
-            <Alerta tipo="exito" titulo="Venta saldada">
-              El cliente ya pagó el total de esta venta.
-            </Alerta>
-          ) : puedeAbonar ? (
-            <Stack component="form" onSubmit={enviar} spacing={2} noValidate>
-              {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
+            {saldada ? (
+              <Alerta tipo="exito" titulo="Venta saldada">
+                El cliente ya pagó el total de esta venta.
+              </Alerta>
+            ) : puedeAbonar ? (
+              <Stack component="form" onSubmit={enviar} spacing={2} noValidate>
+                {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
 
-              <Box
-                sx={{
-                  display: "grid",
-                  gap: 2,
-                  gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)" },
-                }}
-              >
-                <Campo etiqueta="Fecha del abono" requerido error={campos.fecha}>
-                  {(props) => (
-                    <Entrada
-                      {...props}
-                      type="date"
-                      value={fecha}
-                      error={Boolean(campos.fecha)}
-                      onChange={(evento) => setFecha(evento.target.value)}
-                    />
-                  )}
-                </Campo>
-
-                <Campo
-                  etiqueta="Monto"
-                  requerido
-                  error={campos.monto}
-                  ayuda={`Máximo ${formatearMonto(venta.saldoPendiente)}.`}
+                <Box
+                  sx={{
+                    display: "grid",
+                    gap: 2,
+                    gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)" },
+                  }}
                 >
-                  {(props) => (
-                    <Entrada
-                      {...props}
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="0.01"
-                      value={monto}
-                      error={Boolean(campos.monto)}
-                      onChange={(evento) => setMonto(evento.target.value)}
-                    />
-                  )}
-                </Campo>
-              </Box>
+                  <Campo etiqueta="Fecha del abono" requerido error={campos.fecha}>
+                    {(props) => (
+                      <Entrada
+                        {...props}
+                        type="date"
+                        value={fecha}
+                        error={Boolean(campos.fecha)}
+                        onChange={(evento) => setFecha(evento.target.value)}
+                      />
+                    )}
+                  </Campo>
 
-              <Boton
-                type="submit"
-                cargando={registrar.isPending}
-                iconoInicio={<HandCoins size={16} aria-hidden />}
-              >
-                Registrar abono
-              </Boton>
-            </Stack>
-          ) : (
-            <Alerta tipo="info">
-              Tu rol no tiene permiso para registrar cobros.
-            </Alerta>
-          )}
-
-          <Box>
-            <Typography sx={{ mb: 1.5, fontSize: 14, fontWeight: 500, color: "text.primary" }}>
-              Historial de pagos
-            </Typography>
-
-            {abonos.isPending ? (
-              <Cargador etiqueta="Cargando pagos…" />
-            ) : abonos.data && abonos.data.length > 0 ? (
-              <Stack
-                component="ul"
-                sx={{ listStyle: "none", m: 0, p: 0, borderRadius: 3, border: 1, borderColor: "divider" }}
-              >
-                {abonos.data.map((abono, indice) => (
-                  <Stack
-                    component="li"
-                    direction="row"
-                    key={abono.id}
-                    sx={{
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      px: 2,
-                      py: 1.5,
-                      borderTop: indice > 0 ? 1 : 0,
-                      borderColor: "divider",
-                    }}
+                  <Campo
+                    etiqueta="Monto"
+                    requerido
+                    error={campos.monto}
+                    ayuda={`Máximo ${formatearMonto(venta.saldoPendiente)}.`}
                   >
-                    <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
-                      {formatearFecha(abono.fecha)}
-                    </Typography>
-                    <Typography sx={{ fontSize: 14, fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "text.primary" }}>
-                      {formatearMonto(abono.monto)}
-                    </Typography>
-                  </Stack>
-                ))}
+                    {(props) => (
+                      <Entrada
+                        {...props}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="0.01"
+                        value={monto}
+                        error={Boolean(campos.monto)}
+                        onChange={(evento) => setMonto(evento.target.value)}
+                      />
+                    )}
+                  </Campo>
+                </Box>
+
+                <Boton
+                  type="submit"
+                  cargando={registrar.isPending}
+                  iconoInicio={<HandCoins size={16} aria-hidden />}
+                >
+                  Registrar abono
+                </Boton>
               </Stack>
             ) : (
-              <Typography
-                sx={{
-                  borderRadius: 3,
-                  border: 1,
-                  borderStyle: "dashed",
-                  borderColor: "divider",
-                  px: 2,
-                  py: 3,
-                  textAlign: "center",
-                  fontSize: 14,
-                  color: "text.secondary",
-                }}
-              >
-                El cliente todavía no ha abonado nada de esta venta.
-              </Typography>
+              <Alerta tipo="info">
+                Tu rol no tiene permiso para registrar cobros.
+              </Alerta>
             )}
-          </Box>
-        </Stack>
-      )}
-    </Modal>
+
+            <Box>
+              <Typography sx={{ mb: 1.5, fontSize: 14, fontWeight: 500, color: "text.primary" }}>
+                Historial de pagos
+              </Typography>
+
+              {abonos.isPending ? (
+                <Cargador etiqueta="Cargando pagos…" />
+              ) : abonos.data && abonos.data.length > 0 ? (
+                <Stack
+                  component="ul"
+                  sx={{ listStyle: "none", m: 0, p: 0, borderRadius: 3, border: 1, borderColor: "divider" }}
+                >
+                  {abonos.data.map((abono, indice) => (
+                    <Stack
+                      component="li"
+                      direction="row"
+                      key={abono.id}
+                      sx={{
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 2,
+                        px: 2,
+                        py: 1.5,
+                        borderTop: indice > 0 ? 1 : 0,
+                        borderColor: "divider",
+                      }}
+                    >
+                      <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
+                        {formatearFecha(abono.fecha)}
+                      </Typography>
+                      <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+                        <Typography sx={{ fontSize: 14, fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "text.primary" }}>
+                          {formatearMonto(abono.monto)}
+                        </Typography>
+                        {puedeEliminar && (
+                          <Boton
+                            variante="fantasma"
+                            tamano="sm"
+                            aria-label={`Eliminar abono del ${formatearFecha(abono.fecha)} por ${formatearMonto(abono.monto)}`}
+                            onClick={() => {
+                              eliminar.reset();
+                              setAbonoAEliminar(abono);
+                            }}
+                            iconoInicio={
+                              <Box component="span" sx={{ display: "flex", color: "error.500" }}>
+                                <Trash2 size={16} color="currentColor" aria-hidden />
+                              </Box>
+                            }
+                          />
+                        )}
+                      </Stack>
+                    </Stack>
+                  ))}
+                </Stack>
+              ) : (
+                <Typography
+                  sx={{
+                    borderRadius: 3,
+                    border: 1,
+                    borderStyle: "dashed",
+                    borderColor: "divider",
+                    px: 2,
+                    py: 3,
+                    textAlign: "center",
+                    fontSize: 14,
+                    color: "text.secondary",
+                  }}
+                >
+                  El cliente todavía no ha abonado nada de esta venta.
+                </Typography>
+              )}
+            </Box>
+          </Stack>
+        )}
+      </Modal>
+
+      <Modal
+        abierto={Boolean(abonoAEliminar)}
+        alCerrar={() => setAbonoAEliminar(null)}
+        titulo="Eliminar abono"
+        ancho="sm"
+        acciones={
+          <>
+            <Boton variante="contorno" onClick={() => setAbonoAEliminar(null)}>
+              Cancelar
+            </Boton>
+            <Boton
+              variante="peligro"
+              cargando={eliminar.isPending}
+              onClick={() => {
+                if (!abonoAEliminar) return;
+                eliminar.mutate(abonoAEliminar.id, {
+                  onSuccess: () => setAbonoAEliminar(null),
+                });
+              }}
+            >
+              Eliminar abono
+            </Boton>
+          </>
+        }
+      >
+        {eliminar.error && (
+          <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo eliminar el abono">
+            {mensajeDeError(eliminar.error)}
+          </Alerta>
+        )}
+
+        <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
+          Se eliminará el abono del{" "}
+          <strong>{abonoAEliminar ? formatearFecha(abonoAEliminar.fecha) : ""}</strong> por{" "}
+          <strong>{abonoAEliminar ? formatearMonto(abonoAEliminar.monto) : ""}</strong>, y su
+          monto volverá a sumarse al saldo pendiente de esta venta.
+        </Typography>
+      </Modal>
+    </>
   );
 }
 

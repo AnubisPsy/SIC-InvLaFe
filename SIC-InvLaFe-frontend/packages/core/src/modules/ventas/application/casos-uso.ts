@@ -34,6 +34,13 @@ export interface CasosUsoVentas {
 
   listarAbonosDeVenta(ventaId: ID): Promise<PagoCliente[]>;
   registrarAbonoCliente(datos: NuevoPagoCliente): Promise<PagoCliente>;
+  /**
+   * Elimina el abono. El backend borra el abono y restituye su monto al
+   * saldo pendiente de la venta en una sola transacción (a diferencia de
+   * `eliminarAbono` de compras, aquí `saldoPendiente` es una columna propia
+   * de `ventas` y no se puede dejar descuadrada entre dos llamadas).
+   */
+  eliminarAbonoCliente(id: ID): Promise<void>;
 
   /** Saldos agrupados por cliente para la pantalla de cobros. */
   resumenCobrosPorCliente(filtro?: FiltroVentas): Promise<ResumenCobroCliente[]>;
@@ -154,6 +161,7 @@ export function crearCasosUsoVentas(deps: {
     },
 
     listarAbonosDeVenta: (ventaId) => pagos.listarPorVenta(ventaId),
+    eliminarAbonoCliente: (id) => pagos.eliminar(id),
 
     /**
      * Mismo patrón que la venta: se baja el saldo con UPDATE condicional y
