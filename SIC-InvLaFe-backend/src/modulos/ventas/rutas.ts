@@ -16,7 +16,6 @@ import { exigirAutenticacion } from "../../middleware/autenticacion.js";
 import {
   crearPagoCliente,
   crearVenta,
-  descontarSaldo,
   eliminarPagoCliente,
   eliminarVenta,
   listarPagosDeVenta,
@@ -24,7 +23,6 @@ import {
   listarVentas,
   listarVentasPorLotes,
   obtenerVenta,
-  restituirSaldo,
 } from "./servicio.js";
 
 /** Mismo tope por defecto que `LIMITE_VENTAS_POR_DEFECTO` del frontend. */
@@ -84,22 +82,6 @@ rutasVentas.post("/", async (req, res) => {
 
 rutasVentas.delete("/:id", async (req, res) => {
   await eliminarVenta(parametroDeRuta(req, "id"));
-  res.status(204).end();
-});
-
-rutasVentas.post("/:id/descontar-saldo", async (req, res) => {
-  const datos = cuerpoObjeto(req.body);
-  const fila = await descontarSaldo(
-    parametroDeRuta(req, "id"),
-    campoNumero(datos, "monto", { estricto: true }),
-    campoNumero(datos, "saldoEsperado"),
-  );
-  res.status(200).json({ fila });
-});
-
-rutasVentas.post("/:id/restituir-saldo", async (req, res) => {
-  const datos = cuerpoObjeto(req.body);
-  await restituirSaldo(parametroDeRuta(req, "id"), campoNumero(datos, "monto", { estricto: true }));
   res.status(204).end();
 });
 

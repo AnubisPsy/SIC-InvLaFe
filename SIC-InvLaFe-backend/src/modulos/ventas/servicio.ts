@@ -199,34 +199,6 @@ export async function eliminarVenta(id: string): Promise<void> {
   if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró la venta.");
 }
 
-/**
- * Baja el saldo con bloqueo optimista: solo aplica si el saldo sigue siendo el
- * que el frontend leyó. Devuelve la venta actualizada, o `null` si otro abono
- * se coló en medio.
- */
-export async function descontarSaldo(
-  id: string,
-  monto: number,
-  saldoEsperado: number,
-): Promise<unknown | null> {
-  return consultarUno(
-    `update ventas set saldo_pendiente = $1
-      output ${COLUMNAS_VENTA_INSERTADA}
-      where id = $2 and saldo_pendiente = $3`,
-    [redondear2(saldoEsperado - monto), id, saldoEsperado],
-    "actualizar el saldo de la venta",
-  );
-}
-
-/** Restituye saldo sumando en la misma consulta, sin pisar cambios concurrentes. */
-export async function restituirSaldo(id: string, monto: number): Promise<void> {
-  await consultar(
-    "update ventas set saldo_pendiente = round(saldo_pendiente + $1, 2) where id = $2",
-    [monto, id],
-    "restituir el saldo de la venta",
-  );
-}
-
 // --- Pagos de clientes ---------------------------------------------------------
 
 export async function listarPagosDeVenta(ventaId: string): Promise<unknown[]> {
@@ -275,8 +247,8 @@ export async function listarPagosEnRango(filtro: FiltroPagosEnRango): Promise<un
  * dejaba el saldo descuadrado si esa restitución también fallaba.
  *
  * Lee el saldo actual dentro de la propia transacción y lo usa para el
- * bloqueo optimista (mismo patrón que `descontarSaldo`/`eliminarPagoCliente`):
- * si otra escritura cambió el saldo justo en medio, se revierte todo.
+ * bloqueo optimista (mismo patrón que `eliminarPagoCliente`): si otra
+ * escritura cambió el saldo justo en medio, se revierte todo.
  */
 export async function crearPagoCliente(datos: {
   ventaId: string;
@@ -334,7 +306,7 @@ export async function crearPagoCliente(datos: {
  * descuadrado si la segunda falla, o si alguien llama al endpoint de borrar
  * sin la de restituir.
  *
- * El bloqueo optimista es el mismo patrón que `descontarSaldo`: el UPDATE
+ * El bloqueo optimista es el mismo patrón que `crearPagoCliente`: el UPDATE
  * solo aplica si el saldo sigue siendo el que se leyó dentro de esta misma
  * transacción. Si no aplica (alguien más lo cambió justo en medio), se
  * revierte todo, incluido el borrado del abono.
