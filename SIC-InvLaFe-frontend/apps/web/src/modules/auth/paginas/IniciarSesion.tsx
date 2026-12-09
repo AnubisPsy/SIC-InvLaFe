@@ -1,11 +1,13 @@
 import { CONFIG_SESION, mensajeDeError, type ErrorValidacion } from "@invlafe/core";
 import { useIniciarSesion } from "@invlafe/query";
-import { Box, IconButton, Stack } from "@mui/material";
-import { Eye, EyeOff, LogIn } from "lucide-react";
+import { Stack } from "@mui/material";
+import { LogIn } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { LayoutAuth } from "../../../layout/LayoutAuth";
 import { Alerta, Boton, Campo, Entrada } from "../../../shared/ui";
+import { EnlaceAuth } from "../componentes/EnlaceAuth";
+import { EntradaContrasena } from "../componentes/EntradaContrasena";
 import { erroresDeCampo } from "../utiles/errores";
 import { consumirSesionExpirada } from "../utiles/inactividad";
 
@@ -16,7 +18,6 @@ interface EstadoUbicacion {
 export function IniciarSesion() {
   const [identificador, setIdentificador] = useState("");
   const [contrasena, setContrasena] = useState("");
-  const [verContrasena, setVerContrasena] = useState(false);
   /*
     Se consume en el inicializador, una sola vez: si se leyera en cada render,
     el aviso desaparecería al primer teclazo o reaparecería al recargar.
@@ -52,7 +53,7 @@ export function IniciarSesion() {
   return (
     <LayoutAuth
       titulo="Iniciar sesión"
-      descripcion="Entra con tu usuario o tu correo y la contraseña que te asignó el administrador."
+      descripcion="Entra con tu usuario o tu correo."
     >
       <Stack component="form" onSubmit={enviar} spacing={2.5} noValidate>
         {expiroPorInactividad && !errorGeneral && (
@@ -84,40 +85,27 @@ export function IniciarSesion() {
           )}
         </Campo>
 
-        <Campo etiqueta="Contraseña" requerido error={campos.contrasena}>
-          {(props) => (
-            <Box sx={{ position: "relative" }}>
-              <Entrada
+        <Stack spacing={1}>
+          <Campo etiqueta="Contraseña" requerido error={campos.contrasena}>
+            {(props) => (
+              <EntradaContrasena
                 {...props}
-                type={verContrasena ? "text" : "password"}
                 autoComplete="current-password"
                 placeholder="Tu contraseña"
                 value={contrasena}
                 error={Boolean(campos.contrasena)}
-                sx={{ "& input": { pr: 6 } }}
                 onChange={(evento) => setContrasena(evento.target.value)}
               />
-              <IconButton
-                type="button"
-                onClick={() => setVerContrasena((valor) => !valor)}
-                aria-label={
-                  verContrasena ? "Ocultar contraseña" : "Mostrar contraseña"
-                }
-                size="small"
-                sx={{
-                  position: "absolute",
-                  right: 8,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  color: "text.disabled",
-                  "&:hover": { color: "text.secondary" },
-                }}
-              >
-                {verContrasena ? <EyeOff size={20} /> : <Eye size={20} />}
-              </IconButton>
-            </Box>
-          )}
-        </Campo>
+            )}
+          </Campo>
+          <EnlaceAuth
+            a="/recuperar-contrasena"
+            estado={{ identificador }}
+            sx={{ alignSelf: "flex-end" }}
+          >
+            ¿Olvidaste tu contraseña?
+          </EnlaceAuth>
+        </Stack>
 
         <Boton
           type="submit"

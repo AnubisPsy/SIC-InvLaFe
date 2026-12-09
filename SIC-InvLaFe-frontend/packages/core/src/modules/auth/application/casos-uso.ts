@@ -8,7 +8,7 @@ import {
   construirMapaPermisos,
   mapaPermisosVacio,
 } from "../../acceso/domain/permisos";
-import { ErrorAutenticacion } from "../../../shared/errores";
+import { ErrorAutenticacion, ErrorValidacion } from "../../../shared/errores";
 import type { Credenciales, Sesion, SesionAuth } from "../domain/entidades";
 import {
   validarCredenciales,
@@ -28,6 +28,10 @@ export interface CasosUsoAuth {
    * tener que volver a leerla.
    */
   cambiarContrasenaObligatoria(nueva: string, confirmacion: string): Promise<Sesion>;
+  /** Envía el enlace de recuperación al correo de la cuenta. */
+  solicitarRecuperacion(identificador: string): Promise<void>;
+  comprobarEnlace(token: string): Promise<{ nombre: string }>;
+  restablecerContrasena(token: string, nueva: string, confirmacion: string): Promise<void>;
   alCambiarSesion(escucha: (sesion: SesionAuth | null) => void): () => void;
 }
 
@@ -101,6 +105,24 @@ export function crearCasosUsoAuth(deps: {
       }
 
       return componerSesion(identidad);
+    },
+
+    solicitarRecuperacion(identificador) {
+      const limpio = identificador.trim();
+      if (!limpio) {
+        return Promise.reject(
+          new ErrorValidacion("Revisa el dato.", {
+            identificador: "Escribe tu correo o tu nombre de usuario.",
+          }),
+        );
+      }
+      return auth.solicitarRecuperacion(limpio);
+    },
+
+    comprobarEnlace: (token) => auth.comprobarEnlace(token),
+
+    restablecerContrasena(token, nueva, confirmacion) {
+      return auth.restablecerContrasena(token, validarNuevaContrasena(nueva, confirmacion));
     },
 
     alCambiarSesion: (escucha) => auth.alCambiarSesion(escucha),
