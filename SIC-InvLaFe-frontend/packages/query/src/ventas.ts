@@ -1,4 +1,10 @@
-import type { FiltroVentas, ID, NuevaVenta, NuevoPagoCliente } from "@invlafe/core";
+import {
+  esErrorApp,
+  type FiltroVentas,
+  type ID,
+  type NuevaVenta,
+  type NuevoPagoCliente,
+} from "@invlafe/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
@@ -80,6 +86,18 @@ export function useAnularVenta() {
   });
 }
 
+/**
+ * Un 409 de bloqueo optimista significa que el saldo ya cambió en el
+ * servidor: la pantalla debe refrescarse para mostrar el valor real. Otros
+ * errores (validación, permisos, red) no tocaron el saldo, así que no hace
+ * falta refrescar nada.
+ */
+function refrescarVentasSiHuboConflicto(clienteQuery: ReturnType<typeof useQueryClient>, error: unknown) {
+  if (esErrorApp(error) && error.codigo === "CONFLICTO") {
+    clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
+  }
+}
+
 export function useRegistrarAbonoCliente() {
   const core = useCore();
   const clienteQuery = useQueryClient();
@@ -90,6 +108,7 @@ export function useRegistrarAbonoCliente() {
       // El saldo vive en la propia venta, así que basta con el módulo de ventas.
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
     },
+    onError: (error) => refrescarVentasSiHuboConflicto(clienteQuery, error),
   });
 }
 
@@ -102,5 +121,6 @@ export function useEliminarAbonoCliente() {
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
     },
+    onError: (error) => refrescarVentasSiHuboConflicto(clienteQuery, error),
   });
 }

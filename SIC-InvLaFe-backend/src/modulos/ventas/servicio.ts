@@ -283,7 +283,7 @@ export async function crearPagoCliente(datos: {
     if (actualizada.length === 0) {
       throw new ErrorConflicto(
         "El saldo de la venta cambió mientras registrabas el abono. " +
-          "Vuelve a abrir el formulario para ver el saldo actual.",
+          "Ya se actualizó; revisa el saldo y vuelve a intentar.",
       );
     }
 
