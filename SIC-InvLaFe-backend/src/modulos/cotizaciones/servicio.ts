@@ -1,4 +1,5 @@
 import { ErrorNoEncontrado } from "../../compartido/errores.js";
+import { aJsonONulo, aJsonOLista } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 
 /**
@@ -7,20 +8,63 @@ import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infra
  * Las lecturas devuelven la forma de Supabase (cliente y líneas anidadas, cada
  * línea con su producto), para que el frontend reutilice sus cálculos de
  * subtotales y totales.
+ *
+ * `cotizacion_items.id` ya era numérico antes de esta migración (como
+ * `compras`), así que no se castea. Todo lo demás —`cotizaciones.id`,
+ * `cliente_id`, `venta_id`, y `cotizacion_items.cotizacion_id`/`producto_id`/
+ * `venta_id`— sí migró de uuid y se castea a texto.
  */
 
 const SELECT_COTIZACION = `
-  select co.*,
-         to_jsonb(cl) as cliente,
-         coalesce((
-           select jsonb_agg(to_jsonb(i) || jsonb_build_object('producto', to_jsonb(pr))
-                            order by i.id)
+  select cast(co.id as nvarchar(20)) as id,
+         cast(co.cliente_id as nvarchar(20)) as cliente_id,
+         co.fecha, co.detalle, co.estado,
+         cast(co.venta_id as nvarchar(20)) as venta_id,
+         co.creado_en,
+         JSON_QUERY((
+           select cast(cl.id as nvarchar(20)) as id, cl.nombre, cl.telefono,
+                  SWITCHOFFSET(cl.creado_en, '+00:00') as creado_en
+             from clientes cl
+            where cl.id = co.cliente_id
+              for json path, without_array_wrapper, include_null_values
+         )) as cliente,
+         ISNULL(JSON_QUERY((
+           select i.id, cast(i.cotizacion_id as nvarchar(20)) as cotizacion_id,
+                  cast(i.producto_id as nvarchar(20)) as producto_id,
+                  i.cantidad, i.precio_unitario,
+                  cast(i.venta_id as nvarchar(20)) as venta_id,
+                  SWITCHOFFSET(i.creado_en, '+00:00') as creado_en,
+                  JSON_QUERY((
+                    select cast(pr.id as nvarchar(20)) as id, pr.nombre
+                      from productos pr
+                     where pr.id = i.producto_id
+                       for json path, without_array_wrapper, include_null_values
+                  )) as producto
              from cotizacion_items i
-             left join productos pr on pr.id = i.producto_id
             where i.cotizacion_id = co.id
-         ), '[]'::jsonb) as lineas
-    from cotizaciones co
-    left join clientes cl on cl.id = co.cliente_id`;
+            order by i.id
+              for json path, include_null_values
+         )), '[]') as lineas
+    from cotizaciones co`;
+
+interface FilaCotizacion {
+  cliente: unknown;
+  lineas: unknown;
+  [columna: string]: unknown;
+}
+
+/** Convierte `cliente`/`lineas` de texto JSON a objetos. */
+function normalizarCotizacion(fila: FilaCotizacion): Record<string, unknown> {
+  return { ...fila, cliente: aJsonONulo(fila.cliente), lineas: aJsonOLista(fila.lineas) };
+}
+
+/** Columnas propias de `cotizaciones` para un `OUTPUT`, con los ids casteados a texto. */
+const COLUMNAS_COTIZACION_INSERTADA = `
+  cast(inserted.id as nvarchar(20)) as id,
+  cast(inserted.cliente_id as nvarchar(20)) as cliente_id,
+  inserted.fecha, inserted.detalle, inserted.estado,
+  cast(inserted.venta_id as nvarchar(20)) as venta_id,
+  inserted.creado_en`;
 
 /** Estados que admite la base (restricción `cotizaciones_estado_check`). */
 export const ESTADOS = ["pendiente", "aceptada", "rechazada"] as const;
@@ -45,15 +89,23 @@ export async function listarCotizaciones(filtro: FiltroCotizaciones): Promise<un
   if (filtro.clienteId) agregar((n) => `co.cliente_id = ${n}`, filtro.clienteId);
 
   const where = partes.length ? ` where ${partes.join(" and ")}` : "";
-  return consultar(
-    `${SELECT_COTIZACION}${where} order by co.fecha desc, co.creado_en desc limit 500`,
+  const filas = await consultar<FilaCotizacion>(
+    `${SELECT_COTIZACION}${where}
+     order by co.fecha desc, co.creado_en desc
+     offset 0 rows fetch next 500 rows only`,
     valores,
     "cargar las cotizaciones",
   );
+  return filas.map(normalizarCotizacion);
 }
 
 export async function obtenerCotizacion(id: string): Promise<unknown | null> {
-  return consultarUno(`${SELECT_COTIZACION} where co.id = $1`, [id], "cargar la cotización");
+  const fila = await consultarUno<FilaCotizacion>(
+    `${SELECT_COTIZACION} where co.id = $1`,
+    [id],
+    "cargar la cotización",
+  );
+  return fila ? normalizarCotizacion(fila) : null;
 }
 
 export interface LineaCotizacion {
@@ -91,7 +143,8 @@ export async function crearCotizacion(datos: DatosCotizacion): Promise<unknown> 
   return transaccion(async (cliente) => {
     const fila = await consultarUno<{ id: string }>(
       `insert into cotizaciones (cliente_id, fecha, detalle, estado)
-       values ($1, $2, $3, $4) returning *`,
+       output ${COLUMNAS_COTIZACION_INSERTADA}
+       values ($1, $2, $3, $4)`,
       [datos.clienteId, datos.fecha, datos.nota, datos.estado],
       "crear la cotización",
       cliente,
@@ -109,7 +162,8 @@ export async function actualizarCotizacion(id: string, datos: DatosCotizacion): 
   return transaccion(async (cliente) => {
     const fila = await consultarUno<{ id: string }>(
       `update cotizaciones set cliente_id = $1, fecha = $2, detalle = $3, estado = $4
-        where id = $5 returning *`,
+        output ${COLUMNAS_COTIZACION_INSERTADA}
+        where id = $5`,
       [datos.clienteId, datos.fecha, datos.nota, datos.estado, id],
       "actualizar la cotización",
       cliente,
@@ -129,7 +183,7 @@ export async function actualizarCotizacion(id: string, datos: DatosCotizacion): 
 
 export async function cambiarEstado(id: string, estado: Estado): Promise<unknown> {
   const fila = await consultarUno(
-    "update cotizaciones set estado = $1 where id = $2 returning *",
+    `update cotizaciones set estado = $1 output ${COLUMNAS_COTIZACION_INSERTADA} where id = $2`,
     [estado, id],
     "cambiar el estado de la cotización",
   );
@@ -140,7 +194,7 @@ export async function cambiarEstado(id: string, estado: Estado): Promise<unknown
 /** Marca la cotización como facturada, apuntando a la primera venta. */
 export async function enlazarVenta(id: string, ventaId: string): Promise<unknown> {
   const fila = await consultarUno(
-    "update cotizaciones set venta_id = $1 where id = $2 returning *",
+    `update cotizaciones set venta_id = $1 output ${COLUMNAS_COTIZACION_INSERTADA} where id = $2`,
     [ventaId, id],
     "enlazar la cotización con la venta",
   );
@@ -150,7 +204,7 @@ export async function enlazarVenta(id: string, ventaId: string): Promise<unknown
 
 export async function enlazarVentaDeLinea(lineaId: number, ventaId: string): Promise<void> {
   const filas = await consultar(
-    "update cotizacion_items set venta_id = $1 where id = $2 returning id",
+    "update cotizacion_items set venta_id = $1 output inserted.id where id = $2",
     [ventaId, lineaId],
     "enlazar la línea con su venta",
   );
@@ -160,7 +214,7 @@ export async function enlazarVentaDeLinea(lineaId: number, ventaId: string): Pro
 /** Las líneas se borran en cascada (lo define la base). */
 export async function eliminarCotizacion(id: string): Promise<void> {
   const borradas = await consultar(
-    "delete from cotizaciones where id = $1 returning id",
+    "delete from cotizaciones output deleted.id where id = $1",
     [id],
     "eliminar la cotización",
   );
