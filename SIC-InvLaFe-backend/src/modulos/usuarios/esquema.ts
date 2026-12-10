@@ -1,6 +1,8 @@
 import { ErrorValidacion } from "../../compartido/errores.js";
 import {
+  MENSAJE_CONTRASENA_LARGA,
   Validador,
+  contrasenaDemasiadoLarga,
   esCorreoValido,
   esNombreUsuarioValido,
   esObjetoPlano,
@@ -121,6 +123,8 @@ export function validarCrearUsuario(cuerpo: unknown): DatosCrearUsuario {
       "contrasena",
       `La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`,
     );
+  } else if (contrasenaDemasiadoLarga(contrasena)) {
+    validador.agregar("contrasena", MENSAJE_CONTRASENA_LARGA);
   }
 
   validador.lanzarSiFalla("Revisa los datos del usuario.");
@@ -224,6 +228,8 @@ export function validarEditarUsuario(cuerpo: unknown): DatosEditarUsuario {
         "contrasena",
         `La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`,
       );
+    } else if (contrasenaDemasiadoLarga(contrasena)) {
+      validador.agregar("contrasena", MENSAJE_CONTRASENA_LARGA);
     } else {
       cambios.contrasena = contrasena;
     }

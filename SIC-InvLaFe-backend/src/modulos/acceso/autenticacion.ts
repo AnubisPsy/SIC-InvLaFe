@@ -58,7 +58,7 @@ export async function iniciarSesion({
   }
 
   return {
-    ...emitirToken(usuario.id),
+    ...emitirToken(usuario.id, hash),
     usuarioId: usuario.id,
     correo: usuario.correo.toLowerCase(),
   };
@@ -67,11 +67,14 @@ export async function iniciarSesion({
 /**
  * Cambia la contraseña de quien hace la petición y da por cumplido el cambio
  * obligatorio, si lo tenía pendiente. Ambas cosas en una sola consulta.
+ *
+ * Las sesiones abiertas en otros equipos se cierran solas (la huella de su
+ * token ya no cuadra). La de quien hace el cambio sigue: recibe un token nuevo.
  */
 export async function cambiarContrasenaPropia(
   solicitante: Solicitante,
   contrasena: string,
-): Promise<void> {
+): Promise<SesionEmitida> {
   const hash = await cifrarContrasena(contrasena);
 
   await consultar(
@@ -79,6 +82,12 @@ export async function cambiarContrasenaPropia(
     [hash, solicitante.usuario.id],
     "cambiar tu contraseña",
   );
+
+  return {
+    ...emitirToken(solicitante.usuario.id, hash),
+    usuarioId: solicitante.usuario.id,
+    correo: solicitante.correo,
+  };
 }
 
 /** Cifra una contraseña con bcrypt. La usa también el alta de usuarios. */

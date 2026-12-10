@@ -66,6 +66,16 @@ const IniciarSesion = lazy(() =>
     default: m.IniciarSesion,
   })),
 );
+const RecuperarContrasena = lazy(() =>
+  import("../modules/auth/paginas/RecuperarContrasena").then((m) => ({
+    default: m.RecuperarContrasena,
+  })),
+);
+const RestablecerContrasena = lazy(() =>
+  import("../modules/auth/paginas/RestablecerContrasena").then((m) => ({
+    default: m.RestablecerContrasena,
+  })),
+);
 const CambiarContrasenaInicial = lazy(() =>
   import("../modules/auth/paginas/CambiarContrasenaInicial").then((m) => ({
     default: m.CambiarContrasenaInicial,
@@ -79,7 +89,14 @@ export function Rutas() {
       {/* Sin sesión */}
       <Route element={<RutaPublica />}>
         <Route path="/iniciar-sesion" element={<IniciarSesion />} />
+        <Route path="/recuperar-contrasena" element={<RecuperarContrasena />} />
       </Route>
+
+      {/*
+        Fuera de RutaPublica: quien abre el enlace del correo con una sesión
+        abierta en ese navegador también debe poder restablecer la contraseña.
+      */}
+      <Route path="/restablecer-contrasena" element={<RestablecerContrasena />} />
 
       {/*
         No va bajo RutaPrivada: es ese guardián

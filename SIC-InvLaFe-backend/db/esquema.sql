@@ -195,3 +195,20 @@ CREATE TABLE dbo.cotizacion_items (
 );
 
 CREATE INDEX cotizacion_items_cotizacion_idx ON dbo.cotizacion_items (cotizacion_id);
+
+/* ---------- Recuperación de contraseña ---------- */
+
+-- Enlaces enviados por correo. Solo se guarda el hash SHA-256 del token.
+CREATE TABLE dbo.restablecimientos_contrasena (
+    id          INT IDENTITY(1,1) NOT NULL CONSTRAINT restablecimientos_contrasena_pkey PRIMARY KEY,
+    usuario_id  INT NOT NULL,
+    token_hash  CHAR(64) NOT NULL CONSTRAINT restablecimientos_contrasena_token_key UNIQUE,
+    creado_en   DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    expira_en   DATETIMEOFFSET(3) NOT NULL,
+    usado_en    DATETIMEOFFSET(3) NULL,
+    CONSTRAINT restablecimientos_contrasena_usuario_id_fkey
+        FOREIGN KEY (usuario_id) REFERENCES dbo.usuarios(id) ON DELETE CASCADE
+);
+
+CREATE INDEX restablecimientos_contrasena_usuario_idx
+    ON dbo.restablecimientos_contrasena (usuario_id, creado_en);

@@ -1,5 +1,10 @@
 import { ErrorValidacion } from "../../compartido/errores.js";
-import { Validador, esObjetoPlano } from "../../compartido/validacion.js";
+import {
+  MENSAJE_CONTRASENA_LARGA,
+  Validador,
+  contrasenaDemasiadoLarga,
+  esObjetoPlano,
+} from "../../compartido/validacion.js";
 
 /**
  * Credenciales del login.
@@ -31,6 +36,11 @@ export function validarNuevaContrasena(cuerpo: unknown): string {
       contrasena: `La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`,
     });
   }
+  if (contrasenaDemasiadoLarga(contrasena)) {
+    throw new ErrorValidacion("Revisa la contraseña.", {
+      contrasena: MENSAJE_CONTRASENA_LARGA,
+    });
+  }
 
   return contrasena;
 }
@@ -60,4 +70,38 @@ export function validarCredenciales(cuerpo: unknown): Credenciales {
   validador.lanzarSiFalla("Revisa tus credenciales.");
 
   return { identificador, contrasena };
+}
+
+/** Cuerpo de `recuperar-contrasena`: correo o nombre de usuario. */
+export function validarSolicitudRecuperacion(cuerpo: unknown): string {
+  if (!esObjetoPlano(cuerpo)) {
+    throw new ErrorValidacion("El cuerpo de la petición debe ser un objeto JSON.");
+  }
+  const identificador =
+    typeof cuerpo.identificador === "string" ? cuerpo.identificador.trim() : "";
+  if (!identificador) {
+    throw new ErrorValidacion("Revisa el dato.", {
+      identificador: "Escribe tu correo o tu nombre de usuario.",
+    });
+  }
+  if (identificador.length > 320) {
+    throw new ErrorValidacion("Revisa el dato.", {
+      identificador: "El dato es demasiado largo.",
+    });
+  }
+  return identificador;
+}
+
+/** Token del enlace de recuperación. Solo se comprueba que sea un texto razonable. */
+export function validarTokenRecuperacion(cuerpo: unknown): string {
+  if (!esObjetoPlano(cuerpo)) {
+    throw new ErrorValidacion("El cuerpo de la petición debe ser un objeto JSON.");
+  }
+  const token = typeof cuerpo.token === "string" ? cuerpo.token.trim() : "";
+  if (!token || token.length > 2000) {
+    throw new ErrorValidacion(
+      "El enlace no es válido o ya expiró. Pide uno nuevo desde «¿Olvidaste tu contraseña?».",
+    );
+  }
+  return token;
 }

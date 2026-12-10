@@ -35,6 +35,31 @@ export interface Entorno {
    * servidor en producción).
    */
   frontendDist: string | null;
+  /**
+   * Envío de correos con Resend (recuperación de contraseña). `null` si no se
+   * configuró `RESEND_API_KEY`: el resto del sistema funciona igual y la
+   * recuperación responde que no está disponible.
+   */
+  correo: ConfigCorreo | null;
+  /**
+   * Dirección pública de la aplicación, sin barra final, p. ej.
+   * https://invlafe.forerunnerio.dev. Con ella se arman los enlaces de los correos.
+   */
+  urlPublica: string | null;
+  /**
+   * Solo para desarrollo: sin Resend, escribe los correos en la consola en vez
+   * de enviarlos. Tiene que pedirse explícitamente (`CORREO_CONSOLA=true`): si
+   * dependiera de `NODE_ENV`, un servidor sin esa variable dejaría enlaces de
+   * recuperación válidos en sus registros.
+   */
+  correoEnConsola: boolean;
+}
+
+export interface ConfigCorreo {
+  /** Clave de la API de Resend. Nunca se escribe en registros ni respuestas. */
+  claveApi: string;
+  /** Remitente, con un dominio verificado en Resend. */
+  remitente: string;
 }
 
 function obligatoria(nombre: string): string {
@@ -74,6 +99,30 @@ function booleana(crudo: string | undefined, porDefecto: boolean): boolean {
   return valor === "true" || valor === "1";
 }
 
+/** Remitente por defecto, del dominio verificado en Resend. */
+const REMITENTE_POR_DEFECTO = "SIC InvLaFe <no-reply@forerunnerio.dev>";
+
+function configCorreo(): ConfigCorreo | null {
+  const claveApi = process.env.RESEND_API_KEY?.trim();
+  if (!claveApi) return null;
+  return {
+    claveApi,
+    remitente: process.env.CORREO_REMITENTE?.trim() || REMITENTE_POR_DEFECTO,
+  };
+}
+
+function urlPublica(crudo: string | undefined): string | null {
+  const valor = crudo?.trim().replace(/\/+$/, "");
+  if (!valor) return null;
+  try {
+    const url = new URL(valor);
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error();
+  } catch {
+    throw new Error(`URL_PUBLICA no es una dirección válida: ${valor}`);
+  }
+  return valor;
+}
+
 let memoizado: Entorno | null = null;
 
 export function leerEntorno(): Entorno {
@@ -104,7 +153,20 @@ export function leerEntorno(): Entorno {
     frontendDist: process.env.FRONTEND_DIST?.trim()
       ? path.resolve(process.env.FRONTEND_DIST.trim())
       : null,
+    correo: configCorreo(),
+    urlPublica: urlPublica(process.env.URL_PUBLICA),
+    correoEnConsola: booleana(process.env.CORREO_CONSOLA, false),
   };
+
+  if (memoizado.esProduccion && memoizado.correoEnConsola) {
+    throw new Error("CORREO_CONSOLA=true es solo para desarrollo: quítalo en producción.");
+  }
+
+  if (memoizado.correo && !memoizado.urlPublica) {
+    throw new Error(
+      "Falta URL_PUBLICA: hace falta para armar el enlace de los correos de recuperación.",
+    );
+  }
 
   return memoizado;
 }

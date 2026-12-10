@@ -115,6 +115,23 @@ export async function buscarUsuarioPorId(id: string): Promise<UsuarioSistema | n
   return fila ? aUsuarioSistema(fila) : null;
 }
 
+/**
+ * Usuario y contraseña cifrada en una sola consulta, para el middleware de
+ * sesión: compara la huella del token con la contraseña actual. El hash no
+ * sale de aquí.
+ */
+export async function buscarUsuarioParaSesion(
+  id: string,
+): Promise<{ usuario: UsuarioSistema; hashContrasena: string | null } | null> {
+  const fila = await consultarUno<FilaUsuario & { contrasena_hash: string | null }>(
+    `select ${COLUMNAS_USUARIO}, contrasena_hash from usuarios where id = $1`,
+    [id],
+    "verificar tu sesión",
+  );
+  if (!fila) return null;
+  return { usuario: aUsuarioSistema(fila), hashContrasena: fila.contrasena_hash };
+}
+
 /** Contraseña cifrada del usuario, o `null` si aún no tiene una. Solo para el login. */
 export async function obtenerHashContrasena(id: string): Promise<string | null> {
   const fila = await consultarUno<{ contrasena_hash: string | null }>(
