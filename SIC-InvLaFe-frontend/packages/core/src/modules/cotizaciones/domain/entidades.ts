@@ -4,6 +4,7 @@ import { redondearCantidad, redondearMonto, sumarMontos } from "../../../shared/
 import { normalizar, textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
 import type { Cliente, Producto } from "../../catalogos/domain/entidades";
+import type { Venta } from "../../ventas/domain/entidades";
 
 export const ESTADOS_COTIZACION = {
   PENDIENTE: "pendiente",
@@ -125,6 +126,12 @@ export interface DatosConversion {
   fecha: FechaISO;
   numeroFactura: string | null;
   lineas: LineaConversion[];
+}
+
+export interface ResultadoConversion {
+  cotizacion: Cotizacion;
+  /** Una venta por línea cotizada, en el mismo orden. */
+  ventas: Venta[];
 }
 
 // --- Reglas ------------------------------------------------------------------

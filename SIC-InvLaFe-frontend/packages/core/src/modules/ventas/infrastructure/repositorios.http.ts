@@ -42,7 +42,7 @@ interface FilaVentaExpandida extends FilaVenta {
   lote: FilaLoteExpandida | null;
 }
 
-function aVenta(fila: FilaVenta): Venta {
+export function aVenta(fila: FilaVenta): Venta {
   return {
     id: aId(fila.id),
     loteCompraId: aId(fila.lote_compra_id),

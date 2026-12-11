@@ -10,12 +10,13 @@ import {
   type EstadoCotizacion,
 } from "@invlafe/core";
 import {
+  useAnularConversion,
   useClientes,
   useCotizaciones,
   useEliminarCotizacion,
 } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
-import { ArrowRightLeft, FileDown, FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, FileDown, FileText, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { BarraFiltros, useFiltros } from "../../../shared/componentes/BarraFiltros";
 import {
@@ -60,11 +61,18 @@ export function Cotizaciones() {
   const [enEdicion, setEnEdicion] = useState<CotizacionDetalle | null>(null);
   const [enConversion, setEnConversion] = useState<CotizacionDetalle | null>(null);
   const [aEliminar, setAEliminar] = useState<CotizacionDetalle | null>(null);
+  const [aDesconvertir, setADesconvertir] = useState<CotizacionDetalle | null>(null);
 
   const permisos = usePuede(MODULOS.COTIZACIONES);
   const modalFormulario = useModal();
   const clientes = useClientes();
   const eliminar = useEliminarCotizacion();
+  const anularConversion = useAnularConversion();
+
+  function cerrarAnularConversion() {
+    setADesconvertir(null);
+    anularConversion.reset();
+  }
   const previsualizar = usePrevisualizarPdf();
 
   const consulta = useCotizaciones({
@@ -282,6 +290,19 @@ export function Cotizaciones() {
                           </Boton>
                         )}
 
+                        {permisos.eliminar && convertida && (
+                          <Boton
+                            variante="fantasma"
+                            tamano="sm"
+                            aria-label="Anular conversión"
+                            title="Anular conversión"
+                            onClick={() => setADesconvertir(cotizacion)}
+                            iconoInicio={<Undo2 size={16} aria-hidden />}
+                          >
+                            Anular conversión
+                          </Boton>
+                        )}
+
                         {permisos.eliminar && !convertida && (
                           <Boton
                             variante="fantasma"
@@ -353,6 +374,46 @@ export function Cotizaciones() {
           {aEliminar ? formatearFecha(aEliminar.fecha) : ""}. Esta acción no se
           puede deshacer.
         </Typography>
+      </Modal>
+
+      <Modal
+        abierto={Boolean(aDesconvertir)}
+        alCerrar={cerrarAnularConversion}
+        titulo="Anular conversión"
+        ancho="sm"
+        acciones={
+          <>
+            <Boton variante="contorno" onClick={cerrarAnularConversion}>
+              Cancelar
+            </Boton>
+            <Boton
+              variante="peligro"
+              cargando={anularConversion.isPending}
+              onClick={() => {
+                if (!aDesconvertir) return;
+                anularConversion.mutate(aDesconvertir.id, { onSuccess: cerrarAnularConversion });
+              }}
+            >
+              Anular conversión
+            </Boton>
+          </>
+        }
+      >
+        <Stack spacing={2}>
+          {/* El error va dentro del diálogo: detrás no se vería. */}
+          {anularConversion.error && (
+            <Alerta tipo="error" titulo="No se pudo anular la conversión">
+              {mensajeDeError(anularConversion.error)}
+            </Alerta>
+          )}
+          <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
+            Se anularán las ventas de la cotización de{" "}
+            <strong>{aDesconvertir?.cliente?.nombre ?? "el cliente"}</strong> del{" "}
+            {aDesconvertir ? formatearFecha(aDesconvertir.fecha) : ""}, los galones
+            volverán a sus lotes y la cotización quedará pendiente para corregirla.
+            Solo es posible si esas ventas todavía no tienen abonos del cliente.
+          </Typography>
+        </Stack>
       </Modal>
     </>
   );

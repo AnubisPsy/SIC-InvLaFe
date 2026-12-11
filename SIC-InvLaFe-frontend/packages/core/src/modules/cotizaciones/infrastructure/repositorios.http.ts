@@ -9,12 +9,14 @@ import {
   type FilaCotizacion,
   type FilaCotizacionItem,
   type FilaProducto,
+  type FilaVenta,
 } from "../../../infrastructure/http/filas";
 import { redondearCantidad } from "../../../shared/numeros";
 import type { ID } from "../../../shared/tipos";
 import type {
   Cotizacion,
   CotizacionDetalle,
+  DatosConversion,
   DatosCotizacion,
   EstadoCotizacion,
   FiltroCotizaciones,
@@ -22,6 +24,7 @@ import type {
 } from "../domain/entidades";
 import { normalizarEstado, subtotalDeLinea, totalCotizado } from "../domain/entidades";
 import type { RepositorioCotizaciones } from "../domain/repositorios";
+import { aVenta } from "../../ventas/infrastructure/repositorios.http";
 
 /**
  * Cotizaciones a través del backend. Crear y editar van en una transacción
@@ -154,20 +157,33 @@ export function crearRepositorioCotizaciones(api: ClienteApi): RepositorioCotiza
       return aCotizacion(r.fila);
     },
 
-    async enlazarVenta(cotizacionId: ID, ventaId: ID) {
-      const r = await api.solicitar<{ fila: FilaCotizacion }>(
-        `/api/cotizaciones/${id(cotizacionId)}/venta`,
-        { metodo: "PATCH", contexto: "enlazar la cotización con la venta", cuerpo: { ventaId } },
+    async convertir(cotizacionId: ID, datos: DatosConversion) {
+      const r = await api.solicitar<{ cotizacion: FilaCotizacion; ventas: FilaVenta[] }>(
+        `/api/cotizaciones/${id(cotizacionId)}/convertir`,
+        {
+          metodo: "POST",
+          contexto: "convertir la cotización en venta",
+          cuerpo: {
+            fecha: datos.fecha,
+            numeroFactura: datos.numeroFactura,
+            lineas: datos.lineas.map((linea) => ({
+              lineaId: linea.lineaId,
+              loteCompraId: linea.loteCompraId,
+              cantidad: linea.cantidad,
+              precioUnitario: linea.precioUnitario,
+            })),
+          },
+        },
       );
-      return aCotizacion(r.fila);
+      return { cotizacion: aCotizacion(r.cotizacion), ventas: r.ventas.map(aVenta) };
     },
 
-    async enlazarVentaDeLinea(lineaId: ID, ventaId: ID) {
-      await api.solicitar<void>(`/api/cotizaciones/lineas/${id(lineaId)}/venta`, {
-        metodo: "PATCH",
-        contexto: "enlazar la línea con su venta",
-        cuerpo: { ventaId },
-      });
+    async anularConversion(cotizacionId: ID) {
+      const r = await api.solicitar<{ fila: FilaCotizacion }>(
+        `/api/cotizaciones/${id(cotizacionId)}/anular-conversion`,
+        { metodo: "POST", contexto: "anular la conversión" },
+      );
+      return aCotizacion(r.fila);
     },
 
     async eliminar(cotizacionId: ID) {

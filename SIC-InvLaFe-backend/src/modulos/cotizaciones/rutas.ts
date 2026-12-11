@@ -12,7 +12,7 @@ import {
 import { parametroDeRuta } from "../../compartido/http.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
-import { exigirAlgunoDe, exigirPermiso } from "../../middleware/autorizacion.js";
+import { exigirPermiso } from "../../middleware/autorizacion.js";
 import { MODULOS } from "../acceso/modulos.js";
 import {
   ESTADOS,
@@ -20,13 +20,16 @@ import {
   cambiarEstado,
   crearCotizacion,
   eliminarCotizacion,
-  enlazarVenta,
-  enlazarVentaDeLinea,
+  anularConversion,
+  convertirCotizacion,
   listarCotizaciones,
   obtenerCotizacion,
   type DatosCotizacion,
   type Estado,
 } from "./servicio.js";
+
+const textoCrudo = (valor: unknown): string => (typeof valor === "string" ? valor.trim() : "");
+const numeroCrudo = (valor: unknown): number => (typeof valor === "number" ? valor : Number.NaN);
 
 function validarEstado(valor: unknown): Estado {
   if (typeof valor === "string" && (ESTADOS as readonly string[]).includes(valor)) {
@@ -60,14 +63,9 @@ function validarCotizacion(cuerpo: unknown): DatosCotizacion {
 }
 
 const verCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "ver");
-/** Crear, y también convertir en venta y enlazar las ventas creadas. */
+/** Crear, y también convertir en venta. */
 const crearCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "crear");
 const editarCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "editar");
-/** Cambiar el estado: al editar, y al convertir (la marca como aceptada). */
-const cambiarEstadoCotizaciones = exigirAlgunoDe([
-  [MODULOS.COTIZACIONES, "editar"],
-  [MODULOS.COTIZACIONES, "crear"],
-]);
 const eliminarCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "eliminar");
 
 export const rutasCotizaciones: Router = Router();
@@ -80,16 +78,6 @@ rutasCotizaciones.get("/", verCotizaciones, async (req, res) => {
     clienteId: filtroTexto(req, "clienteId"),
   });
   res.status(200).json({ filas });
-});
-
-/** Enlaza una línea con su venta. Va antes de "/:id" para no confundir rutas. */
-rutasCotizaciones.patch("/lineas/:lineaId/venta", crearCotizaciones, async (req, res) => {
-  const lineaId = Number(parametroDeRuta(req, "lineaId"));
-  if (!Number.isInteger(lineaId) || lineaId < 1) {
-    throw new ErrorValidacion("El id de la línea no es válido.");
-  }
-  await enlazarVentaDeLinea(lineaId, campoTexto(cuerpoObjeto(req.body), "ventaId"));
-  res.status(204).end();
 });
 
 rutasCotizaciones.get("/:id", verCotizaciones, async (req, res) => {
@@ -106,14 +94,42 @@ rutasCotizaciones.put("/:id", editarCotizaciones, async (req, res) => {
   res.status(200).json({ fila });
 });
 
-rutasCotizaciones.patch("/:id/estado", cambiarEstadoCotizaciones, async (req, res) => {
+rutasCotizaciones.patch("/:id/estado", editarCotizaciones, async (req, res) => {
   const estado = validarEstado(cuerpoObjeto(req.body).estado);
   res.status(200).json({ fila: await cambiarEstado(parametroDeRuta(req, "id"), estado) });
 });
 
-rutasCotizaciones.patch("/:id/venta", crearCotizaciones, async (req, res) => {
-  const ventaId = campoTexto(cuerpoObjeto(req.body), "ventaId");
-  res.status(200).json({ fila: await enlazarVenta(parametroDeRuta(req, "id"), ventaId) });
+/**
+ * Convierte la cotización en una venta por línea, en una sola transacción.
+ * Los valores van crudos: la validación (con sus claves por línea) es del servicio.
+ */
+rutasCotizaciones.post("/:id/convertir", crearCotizaciones, async (req, res) => {
+  const datos = cuerpoObjeto(req.body);
+  if (!Array.isArray(datos.lineas)) {
+    throw new ErrorValidacion("Envía las líneas a facturar en «lineas».");
+  }
+  const resultado = await convertirCotizacion(parametroDeRuta(req, "id"), {
+    fecha: textoCrudo(datos.fecha),
+    numeroFactura: campoTextoOpcional(datos, "numeroFactura"),
+    lineas: datos.lineas.map((linea) => {
+      if (!esObjetoPlano(linea)) throw new ErrorValidacion("Cada línea debe ser un objeto.");
+      return {
+        lineaId: String(linea.lineaId ?? ""),
+        loteCompraId: textoCrudo(linea.loteCompraId),
+        cantidad: numeroCrudo(linea.cantidad),
+        precioUnitario: numeroCrudo(linea.precioUnitario),
+      };
+    }),
+  });
+  res.status(201).json(resultado);
+});
+
+/**
+ * Anula la conversión: quita los enlaces, anula las ventas (devuelve la
+ * existencia) y deja la cotización pendiente. Exige eliminar en Cotizaciones.
+ */
+rutasCotizaciones.post("/:id/anular-conversion", eliminarCotizaciones, async (req, res) => {
+  res.status(200).json({ fila: await anularConversion(parametroDeRuta(req, "id")) });
 });
 
 rutasCotizaciones.delete("/:id", eliminarCotizaciones, async (req, res) => {

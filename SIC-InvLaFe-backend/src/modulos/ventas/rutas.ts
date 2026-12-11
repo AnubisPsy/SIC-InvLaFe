@@ -13,7 +13,7 @@ import {
 } from "../../compartido/consultas.js";
 import { parametroDeRuta } from "../../compartido/http.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
-import { exigirAlgunoDe, exigirAlgunPermiso, exigirPermiso } from "../../middleware/autorizacion.js";
+import { exigirAlgunPermiso, exigirPermiso } from "../../middleware/autorizacion.js";
 import { MODULOS } from "../acceso/modulos.js";
 import {
   crearPagoCliente,
@@ -48,32 +48,19 @@ function listaDeIds(datos: Record<string, unknown>, nombre: string): string[] | 
 /** Ventas y abonos de clientes: las pantallas de Control de carga y Cobro a clientes. */
 const verVentas = exigirAlgunPermiso([MODULOS.CONTROL_CARGA, MODULOS.COBRO_CLIENTES], "ver");
 
-/**
- * Una venta por id: además la lee Cotizaciones, porque si la conversión falla a
- * medias deshace la venta creada y para eso primero la consulta.
- */
-const verVentaPorId = exigirAlgunPermiso(
-  [MODULOS.CONTROL_CARGA, MODULOS.COBRO_CLIENTES, MODULOS.COTIZACIONES],
-  "ver",
-);
-
 /** Ventas de ciertos lotes: además las lee Cuadre de galones para cuadrar cada lote. */
 const verVentasDeLotes = exigirAlgunPermiso(
   [MODULOS.CONTROL_CARGA, MODULOS.COBRO_CLIENTES, MODULOS.CUADRE_GALONES],
   "ver",
 );
 
-/** Registrar una venta: Control de carga, y Cotizaciones al convertir. */
-const puedeCrearVenta = exigirAlgunPermiso([MODULOS.CONTROL_CARGA, MODULOS.COTIZACIONES], "crear");
-
 /**
- * Anular una venta: eliminar en Control de carga, o crear en Cotizaciones para
- * deshacer las ventas de una conversión que falló a medias.
+ * Registrar y anular una venta suelta: solo Control de carga. Cotizaciones
+ * crea y anula sus ventas con sus propias operaciones (convertir y anular
+ * conversión), que no pasan por estas rutas.
  */
-const puedeAnularVenta = exigirAlgunoDe([
-  [MODULOS.CONTROL_CARGA, "eliminar"],
-  [MODULOS.COTIZACIONES, "crear"],
-]);
+const puedeCrearVenta = exigirPermiso(MODULOS.CONTROL_CARGA, "crear");
+const puedeAnularVenta = exigirPermiso(MODULOS.CONTROL_CARGA, "eliminar");
 
 const puedeCrearAbonoCliente = exigirPermiso(MODULOS.COBRO_CLIENTES, "crear");
 const puedeEliminarAbonoCliente = exigirPermiso(MODULOS.COBRO_CLIENTES, "eliminar");
@@ -99,7 +86,7 @@ rutasVentas.post("/por-lotes", verVentasDeLotes, async (req, res) => {
   res.status(200).json({ filas: await listarVentasPorLotes(ids) });
 });
 
-rutasVentas.get("/:id", verVentaPorId, async (req, res) => {
+rutasVentas.get("/:id", verVentas, async (req, res) => {
   res.status(200).json({ fila: await obtenerVenta(parametroDeRuta(req, "id")) });
 });
 

@@ -2,9 +2,11 @@ import type { ID } from "../../../shared/tipos";
 import type {
   Cotizacion,
   CotizacionDetalle,
+  DatosConversion,
   DatosCotizacion,
   EstadoCotizacion,
   FiltroCotizaciones,
+  ResultadoConversion,
 } from "./entidades";
 
 export interface RepositorioCotizaciones {
@@ -18,9 +20,15 @@ export interface RepositorioCotizaciones {
   /** Reemplaza la cotización y todas sus líneas. */
   actualizar(id: ID, datos: DatosCotizacion): Promise<Cotizacion>;
   cambiarEstado(id: ID, estado: EstadoCotizacion): Promise<Cotizacion>;
-  /** Marca la cotización como facturada, apuntando a la primera venta. */
-  enlazarVenta(id: ID, ventaId: ID): Promise<Cotizacion>;
-  /** Enlaza una línea concreta con la venta que salió de ella. */
-  enlazarVentaDeLinea(lineaId: ID, ventaId: ID): Promise<void>;
+  /**
+   * Una venta por línea, cada línea enlazada a su venta y la cotización
+   * aceptada y enlazada: todo en una transacción del servidor.
+   */
+  convertir(id: ID, datos: DatosConversion): Promise<ResultadoConversion>;
+  /**
+   * Quita los enlaces, anula las ventas (devuelve la existencia) y deja la
+   * cotización pendiente, en una transacción del servidor.
+   */
+  anularConversion(id: ID): Promise<Cotizacion>;
   eliminar(id: ID): Promise<void>;
 }

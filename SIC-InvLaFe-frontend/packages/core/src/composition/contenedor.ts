@@ -126,7 +126,6 @@ export function crearContenedor(config: ConfiguracionContenedor): ContenedorCore
 
   const cotizaciones = crearCasosUsoCotizaciones({
     cotizaciones: repoCotizaciones,
-    ventas,
   });
 
   const acceso = crearCasosUsoAcceso({
