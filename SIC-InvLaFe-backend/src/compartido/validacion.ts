@@ -51,6 +51,14 @@ export function textoONulo(valor: unknown): string | null {
   return limpio.length > 0 ? limpio : null;
 }
 
+/** `true` si la fecha AAAA-MM-DD existe en el calendario (no 2026-02-30). */
+export function esFechaValida(fecha: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
+  const [anio, mes, dia] = fecha.split("-").map(Number);
+  const d = new Date(Date.UTC(anio!, mes! - 1, dia!));
+  return d.getUTCFullYear() === anio && d.getUTCMonth() === mes! - 1 && d.getUTCDate() === dia;
+}
+
 export function esCorreoValido(correo: string): boolean {
   return PATRON_CORREO.test(correo);
 }

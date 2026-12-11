@@ -143,14 +143,17 @@ raíz y `GET`, `PATCH` y `DELETE` en `/:id`.
 
 | Método | Ruta |
 |---|---|
-| `GET` `POST` | `/compras` (filtros: `desde`, `hasta`, `proveedorId`, `limite`) |
+| `GET` `POST` | `/compras` (filtros: `desde`, `hasta`, `proveedorId`, `productoId`, `productoIds`, `estadoPago`, `busqueda`, `limite`) |
+| `GET` | `/compras/resumen` · `/compras/movimientos` (mismos filtros, sin tope) |
 | `GET` `DELETE` | `/compras/:id` |
 | `GET` | `/compras/:id/pagos` |
 | `GET` | `/lotes` (filtros: `desde`, `hasta`, `proveedorId`, `productoId`, `productoIds`, `soloDisponibles`, `limite`) |
 | `GET` | `/lotes/:id` |
-| `POST` | `/lotes/:id/descontar` · `/lotes/:id/devolver` |
-| `POST` | `/pagos-proveedor` · `/pagos-proveedor/consulta-rango` |
+| `POST` | `/pagos-proveedor` |
 | `DELETE` | `/pagos-proveedor/:id` |
+
+La existencia de los lotes solo cambia al registrar o anular una venta
+(`POST` y `DELETE` en `/ventas`), siempre en la misma transacción.
 
 ### Ventas
 
@@ -159,7 +162,6 @@ raíz y `GET`, `PATCH` y `DELETE` en `/:id`.
 | `GET` `POST` | `/ventas` (filtros: `desde`, `hasta`, `clienteId`, `loteCompraId`, `soloConSaldo`, `limite`) |
 | `POST` | `/ventas/por-lotes` |
 | `GET` `DELETE` | `/ventas/:id` |
-| `POST` | `/ventas/:id/descontar-saldo` · `/ventas/:id/restituir-saldo` |
 | `GET` | `/ventas/:id/pagos` |
 | `POST` | `/pagos-cliente` · `/pagos-cliente/consulta-rango` |
 | `DELETE` | `/pagos-cliente/:id` |

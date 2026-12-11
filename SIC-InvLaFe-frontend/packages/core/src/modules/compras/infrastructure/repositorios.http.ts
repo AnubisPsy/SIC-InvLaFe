@@ -318,27 +318,6 @@ export function crearRepositorioLotes(api: ClienteApi): RepositorioLotes {
       });
       return r.fila ? aLoteDetalleDesdeLinea(r.fila) : null;
     },
-
-    /**
-     * Bloqueo optimista: solo descuenta si la existencia sigue siendo la que se
-     * leyó. Si otra venta se coló en medio, devuelve `false`.
-     */
-    async descontarExistencia(loteId, cantidad, disponibleEsperada) {
-      const r = await api.solicitar<{ aplicado: boolean }>(`/api/lotes/${id(loteId)}/descontar`, {
-        metodo: "POST",
-        contexto: "descontar la existencia del lote",
-        cuerpo: { cantidad, disponibleEsperada },
-      });
-      return r.aplicado;
-    },
-
-    async devolverExistencia(loteId, cantidad) {
-      await api.solicitar<void>(`/api/lotes/${id(loteId)}/devolver`, {
-        metodo: "POST",
-        contexto: "devolver la existencia al lote",
-        cuerpo: { cantidad },
-      });
-    },
   };
 }
 

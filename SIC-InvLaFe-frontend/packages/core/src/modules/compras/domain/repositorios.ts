@@ -35,22 +35,6 @@ export interface RepositorioLotes {
   obtener(id: ID): Promise<LoteCompraDetalle | null>;
   /** Solo las líneas con existencia disponible, para el selector de ventas. */
   listarDisponibles(filtro?: FiltroLotes): Promise<LoteCompraDetalle[]>;
-
-  /**
-   * Descuenta existencia de la línea de forma condicional.
-   *
-   * Devuelve `false` si otra escritura cambió la disponibilidad entre la
-   * lectura y el descuento. El caso de uso lo traduce en un conflicto para que
-   * el usuario reintente con el dato fresco.
-   */
-  descontarExistencia(
-    id: ID,
-    cantidad: number,
-    disponibleEsperada: number,
-  ): Promise<boolean>;
-
-  /** Devuelve existencia. Se usa para compensar una venta fallida o anulada. */
-  devolverExistencia(id: ID, cantidad: number): Promise<void>;
 }
 
 export interface RepositorioPagosProveedor {

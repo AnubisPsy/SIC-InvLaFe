@@ -20,7 +20,8 @@ export interface RepositorioVentas {
    * Inserta la venta. No toca el lote: el descuento de existencia lo coordina
    * el caso de uso `registrarVenta` para poder compensarlo si algo falla.
    */
-  crear(datos: NuevaVenta, valorTotal: number): Promise<Venta>;
+  /** El servidor valida, calcula el valor total y descuenta la existencia. */
+  crear(datos: NuevaVenta): Promise<Venta>;
   eliminar(id: ID): Promise<void>;
 }
 

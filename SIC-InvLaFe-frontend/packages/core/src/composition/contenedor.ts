@@ -120,7 +120,6 @@ export function crearContenedor(config: ConfiguracionContenedor): ContenedorCore
   const ventas = crearCasosUsoVentas({
     ventas: repoVentas,
     pagos: repoPagosCliente,
-    lotes: repoLotes,
   });
 
   const inventario = crearCasosUsoInventario({ cuadre: crearRepositorioCuadre(api), ventas: repoVentas });
