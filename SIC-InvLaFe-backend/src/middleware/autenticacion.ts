@@ -21,7 +21,7 @@ export async function exigirAutenticacion(
   const [esquema, token] = cabecera.split(" ");
 
   if (esquema?.toLowerCase() !== "bearer" || !token?.trim()) {
-    throw new ErrorAutenticacion("Falta el token de sesión. Vuelve a iniciar sesión.");
+    throw new ErrorAutenticacion();
   }
 
   const { usuarioId, huella } = verificarToken(token.trim());

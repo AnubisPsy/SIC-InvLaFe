@@ -16,7 +16,7 @@ import { AvisoSinAcceso } from "../../../app/guardias";
 import { NAVEGACION } from "../../../app/navegacion";
 import { ModalNuevaCompra } from "../../compras/componentes/ModalNuevaCompra";
 import { ModalNuevaVenta } from "../../ventas/componentes/ModalNuevaVenta";
-import { Alerta, Boton, Cargador, EncabezadoPagina, useModal, usePuede } from "../../../shared/ui";
+import { Alerta, Boton, Cargador, EncabezadoPagina, useModal, usePuede, MensajeError } from "../../../shared/ui";
 
 /**
  * Lo que está abierto hoy: quién debe, a quién se le debe, qué hay en
@@ -80,7 +80,7 @@ export function Pendientes() {
         <Cargador etiqueta="Cargando los pendientes…" />
       ) : consulta.error ? (
         <Alerta tipo="error" titulo="No se pudieron cargar los pendientes">
-          {consulta.error instanceof Error ? consulta.error.message : "Vuelve a intentarlo en un momento."}
+          <MensajeError error={consulta.error} />
         </Alerta>
       ) : !haySecciones ? (
         <SinSecciones />

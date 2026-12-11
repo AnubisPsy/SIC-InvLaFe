@@ -3,6 +3,7 @@ export { Insignia, type ColorInsignia } from "./Insignia";
 export {
   AreaTexto,
   Campo,
+  CampoDecimal,
   Casilla,
   Entrada,
   Etiqueta,
@@ -37,6 +38,7 @@ export {
   ErrorConReintento,
   EstadoConsulta,
   EstadoVacio,
+  FilaEstadoTabla,
   VacioSinCoincidencias,
   type ConsultaObservable,
 } from "./Retroalimentacion";
@@ -51,5 +53,6 @@ export { ModalConfirmacion } from "./ModalConfirmacion";
 export { ProveedorAvisos, useAvisos } from "./Avisos";
 export { useAccion, type OpcionesAccion } from "./useAccion";
 export { useRetardo } from "./useRetardo";
+export { MensajeError } from "./MensajeError";
 export { EncabezadoPagina, useTituloDocumento } from "./EncabezadoPagina";
 export { Si, usePuede } from "./Permiso";

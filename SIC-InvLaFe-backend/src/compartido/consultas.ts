@@ -83,14 +83,19 @@ export function campoFecha(datos: Record<string, unknown>, nombre: string): stri
   return valor;
 }
 
-/** Número finito. `minimo` es inclusivo; con `estricto`, debe ser mayor. */
+/**
+ * Número finito redondeado a 2 decimales y dentro de `MAXIMO_IMPORTE`.
+ * `minimo` es inclusivo; con `estricto`, debe ser mayor. La comparación se
+ * hace después de redondear, así 0.004 no pasa como «mayor que cero» para
+ * guardarse como 0.
+ */
 export function campoNumero(
   datos: Record<string, unknown>,
   nombre: string,
   { minimo = 0, estricto = false }: { minimo?: number; estricto?: boolean } = {},
 ): number {
   const valor = datos[nombre];
-  const numero = typeof valor === "number" ? valor : Number.NaN;
+  const numero = redondear2(typeof valor === "number" ? valor : Number.NaN);
   const valido = Number.isFinite(numero) && (estricto ? numero > minimo : numero >= minimo);
   if (!valido) {
     const condicion = estricto ? `mayor que ${minimo}` : `mayor o igual a ${minimo}`;
@@ -98,7 +103,42 @@ export function campoNumero(
       [nombre]: `Debe ser un número ${condicion}.`,
     });
   }
+  if (numero > MAXIMO_IMPORTE) {
+    throw new ErrorValidacion(`El campo «${nombre}» pasa del máximo permitido.`, {
+      [nombre]: `No puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`,
+    });
+  }
   return numero;
+}
+
+/**
+ * Tope de cualquier cantidad, precio o monto que se escribe a mano: 10 cifras
+ * enteras. Las columnas guardan hasta 12 (DECIMAL(14,2)) o 14 (DECIMAL(18,4));
+ * el tope deja margen y evita que un valor desbordado termine en un 502.
+ */
+export const MAXIMO_IMPORTE = 9_999_999_999.99;
+export const TEXTO_MAXIMO_IMPORTE = "9,999,999,999.99";
+
+/**
+ * Revisa un número escrito a mano: lo redondea a 2 decimales y devuelve el
+ * mensaje de error para el campo, o `null` si es válido. `sujeto` empieza en
+ * mayúscula («La cantidad», «El precio unitario»).
+ */
+export function revisarImporte(
+  crudo: number,
+  sujeto: string,
+  { permitirCero = false }: { permitirCero?: boolean } = {},
+): { valor: number; error: string | null } {
+  const valor = redondear2(crudo);
+  if (!Number.isFinite(valor)) return { valor, error: `${sujeto} debe ser un número.` };
+  if (permitirCero ? valor < 0 : valor <= 0) {
+    const condicion = permitirCero ? "mayor o igual a cero" : "mayor que cero";
+    return { valor, error: `${sujeto} debe ser ${condicion}.` };
+  }
+  if (valor > MAXIMO_IMPORTE) {
+    return { valor, error: `${sujeto} no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.` };
+  }
+  return { valor, error: null };
 }
 
 /** Redondeo a 2 decimales, igual que `redondearCantidad` y `redondearMonto` del frontend. */

@@ -33,6 +33,7 @@ export interface CasosUsoAuth {
   comprobarEnlace(token: string): Promise<{ nombre: string }>;
   restablecerContrasena(token: string, nueva: string, confirmacion: string): Promise<void>;
   alCambiarSesion(escucha: (sesion: SesionAuth | null) => void): () => void;
+  consumirMotivoCierre(): Promise<string | null>;
 }
 
 export function crearCasosUsoAuth(deps: {
@@ -126,5 +127,6 @@ export function crearCasosUsoAuth(deps: {
     },
 
     alCambiarSesion: (escucha) => auth.alCambiarSesion(escucha),
+    consumirMotivoCierre: () => auth.consumirMotivoCierre(),
   };
 }

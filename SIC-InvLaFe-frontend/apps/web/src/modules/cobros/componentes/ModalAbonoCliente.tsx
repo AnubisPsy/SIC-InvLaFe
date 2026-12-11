@@ -2,7 +2,6 @@ import {
   formatearFecha,
   formatearMonto,
   hoyISO,
-  mensajeDeError,
   parsearNumero,
   type PagoCliente,
   type VentaDetalle,
@@ -19,12 +18,14 @@ import {
   Alerta,
   Boton,
   Campo,
+  CampoDecimal,
   Cargador,
   Entrada,
   Modal,
   ModalConfirmacion,
   useAccion,
   useAvisos,
+  MensajeError,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -55,7 +56,7 @@ export function ModalAbonoCliente({
   const campos = erroresDeCampo(registrar.error);
   const errorGeneral =
     registrar.error && Object.keys(campos).length === 0
-      ? mensajeDeError(registrar.error)
+      ? <MensajeError error={registrar.error} />
       : null;
 
   function cerrarYLimpiar() {
@@ -155,25 +156,14 @@ export function ModalAbonoCliente({
                     )}
                   </Campo>
 
-                  <Campo
+                  <CampoDecimal
                     etiqueta="Monto"
                     requerido
+                    valor={monto}
+                    alCambiar={setMonto}
                     error={campos.monto}
                     ayuda={`Máximo ${formatearMonto(venta.saldoPendiente)}.`}
-                  >
-                    {(props) => (
-                      <Entrada
-                        {...props}
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step="0.01"
-                        value={monto}
-                        error={Boolean(campos.monto)}
-                        onChange={(evento) => setMonto(evento.target.value)}
-                      />
-                    )}
-                  </Campo>
+                  />
                 </Box>
 
                 <Boton

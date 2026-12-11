@@ -41,16 +41,82 @@ export function esCero(monto: number): boolean {
   return montosIguales(monto, 0);
 }
 
-/** Convierte texto de un input a número, aceptando coma decimal y separadores. */
+/**
+ * Tope de cualquier cantidad, precio o monto que se escribe a mano: 10 cifras
+ * enteras, igual que el backend (`MAXIMO_IMPORTE` en `compartido/consultas`).
+ */
+export const MAXIMO_IMPORTE = 9_999_999_999.99;
+export const CIFRAS_ENTERAS_MAXIMAS = 10;
+export const TEXTO_MAXIMO_IMPORTE = "9,999,999,999.99";
+
+/**
+ * Lleva lo escrito o pegado en un campo numérico a la forma canónica
+ * `1234.5`. Devuelve `null` si no es un decimal positivo: letras, signos,
+ * notación científica («1e5»), varios puntos…
+ *
+ * Acepta la coma decimal (`12,5`, la del teclado de algunos celulares) y el
+ * separador de miles al pegar (`1,250.50`, como se muestran los montos).
+ */
+export function normalizarDecimal(texto: string): string | null {
+  const limpio = texto.trim().replace(/[\s\u00a0]/g, "");
+  if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(limpio)) return limpio.replace(/,/g, "");
+  if (/^\d*,\d*$/.test(limpio)) return limpio.replace(",", ".");
+  if (/^\d*\.?\d*$/.test(limpio)) return limpio;
+  return null;
+}
+
+export type EscrituraDecimal =
+  | { valida: true; texto: string }
+  | { valida: false; motivo: string };
+
+/**
+ * Decide si lo que queda en un campo numérico tras teclear o pegar se acepta.
+ * Lo usa la entrada decimal para no dejar pasar ni un carácter inválido.
+ */
+export function revisarEscrituraDecimal(texto: string, decimales: number): EscrituraDecimal {
+  const normal = normalizarDecimal(texto);
+  if (normal === null) {
+    return {
+      valida: false,
+      motivo: "Solo se admiten dígitos y un punto decimal: sin letras, signos ni «e».",
+    };
+  }
+  const [entera = "", fraccion] = normal.split(".");
+  if (fraccion !== undefined && fraccion.length > decimales) {
+    return { valida: false, motivo: `Admite hasta ${decimales} decimales.` };
+  }
+  if (entera.replace(/^0+(?=\d)/, "").length > CIFRAS_ENTERAS_MAXIMAS) {
+    return { valida: false, motivo: `No puede pasar de ${TEXTO_MAXIMO_IMPORTE}.` };
+  }
+  return { valida: true, texto: normal };
+}
+
+/**
+ * Convierte el texto de un campo numérico a número. Estricto: solo dígitos y
+ * un separador decimal; «1e5», «-5», «0x10» o «12abc» dan `null`.
+ */
 export function parsearNumero(entrada: string | number | null | undefined): number | null {
   if (typeof entrada === "number") return Number.isFinite(entrada) ? entrada : null;
   if (entrada === null || entrada === undefined) return null;
 
-  const limpio = entrada.trim().replace(/\s/g, "").replace(/,/g, ".");
-  if (limpio === "") return null;
+  const normal = normalizarDecimal(entrada);
+  if (normal === null || !/\d/.test(normal)) return null;
+  return Number(normal);
+}
 
-  const numero = Number(limpio);
-  return Number.isFinite(numero) ? numero : null;
+/**
+ * Revisa una cantidad, precio o monto ya convertido a número, con las mismas
+ * reglas que el backend: redondeado a 2 decimales debe ser mayor que cero y no
+ * pasar de `MAXIMO_IMPORTE`. `sujeto` va en mayúscula («La cantidad»).
+ * Devuelve el mensaje para el campo o `null`.
+ */
+export function revisarImporte(valor: number, sujeto: string): string | null {
+  if (!Number.isFinite(valor)) return `${sujeto} debe ser un número.`;
+  // El tope se mira antes de redondear: `redondear` da NaN con valores como
+  // 1e20, cuya notación no admite otro exponente.
+  if (valor >= MAXIMO_IMPORTE + 0.005) return `${sujeto} no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`;
+  if (redondearMonto(valor) <= 0) return `${sujeto} debe ser mayor que cero.`;
+  return null;
 }
 
 export function formatearMonto(valor: number): string {

@@ -17,7 +17,7 @@ export function parametroDeRuta(req: Request, nombre: string): string {
 /** Quien hace la petición. Solo existe en rutas con `exigirAutenticacion`. */
 export function solicitanteDe(req: Request): Solicitante {
   const solicitante = req.solicitante;
-  if (!solicitante) throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+  if (!solicitante) throw new ErrorAutenticacion();
   return solicitante;
 }
 

@@ -28,7 +28,10 @@ export class LimiteError extends Component<{ children: ReactNode }, Estado> {
     const { error } = this.state;
     if (!error) return this.props.children;
 
-    const esConfiguracion = error.message.includes("variable de entorno");
+    // La guía de configuración es para quien instala el sistema: solo en
+    // desarrollo. A la persona que lo usa nunca se le muestra el texto de la
+    // excepción.
+    const esConfiguracion = import.meta.env.DEV && error.message.includes("variable de entorno");
 
     /*
       Sin `sx` con tokens de tema: este límite de error puede renderizar antes
@@ -65,7 +68,9 @@ export class LimiteError extends Component<{ children: ReactNode }, Estado> {
           </Typography>
 
           <Typography sx={{ mt: 1, whiteSpace: "pre-wrap", fontSize: 14, color: neutro[600] }}>
-            {error.message}
+            {esConfiguracion
+              ? error.message
+              : "No pudimos mostrar esta pantalla. Recarga la página e inténtalo de nuevo. Si sigue pasando, avisa al administrador."}
           </Typography>
 
           {esConfiguracion && (

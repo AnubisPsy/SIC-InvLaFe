@@ -22,7 +22,7 @@ export function exigirPermiso(modulo: ClaveModulo, accion: Accion): RequestHandl
 
     if (!solicitante) {
       // Solo ocurre si se monta `exigirPermiso` sin `exigirAutenticacion`.
-      throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+      throw new ErrorAutenticacion();
     }
 
     if (!solicitante.usuario.rolId) {
@@ -34,9 +34,8 @@ export function exigirPermiso(modulo: ClaveModulo, accion: Accion): RequestHandl
     const permisos = await accionesPermitidas(solicitante.usuario.rolId, modulo);
 
     if (!puede(permisos, accion)) {
-      throw new ErrorPermisoDenegado(
-        `Tu rol no incluye el permiso de ${accion} en el módulo «${ETIQUETA_MODULO[modulo]}».`,
-      );
+      // El detalle (qué módulo y acción) solo sirve para diagnosticar.
+      throw new ErrorPermisoDenegado(undefined, `sin permiso de ${accion} en ${ETIQUETA_MODULO[modulo]}`);
     }
 
     next();
@@ -63,7 +62,7 @@ export function exigirPermisoOPropio(
     next: NextFunction,
   ): Promise<void> {
     if (!req.solicitante) {
-      throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+      throw new ErrorAutenticacion();
     }
     if (esPropio(req)) {
       next();
@@ -95,7 +94,7 @@ export function exigirAlgunoDe(pares: readonly ParPermiso[]): RequestHandler {
     const solicitante = req.solicitante;
 
     if (!solicitante) {
-      throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+      throw new ErrorAutenticacion();
     }
 
     const rolId = solicitante.usuario.rolId;
@@ -122,7 +121,7 @@ export function exigirAlgunoDe(pares: readonly ParPermiso[]): RequestHandler {
     const opciones = pares
       .map(([modulo, accion]) => `${accion} en «${ETIQUETA_MODULO[modulo]}»`)
       .join(", ");
-    throw new ErrorPermisoDenegado(`Tu rol no incluye ninguno de estos permisos: ${opciones}.`);
+    throw new ErrorPermisoDenegado(undefined, `sin ninguno de: ${opciones}`);
   };
 }
 

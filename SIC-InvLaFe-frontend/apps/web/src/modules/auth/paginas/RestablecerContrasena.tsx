@@ -1,4 +1,4 @@
-import { esErrorApp, mensajeDeError } from "@invlafe/core";
+import { esErrorApp } from "@invlafe/core";
 import {
   useCerrarSesion,
   useComprobarEnlace,
@@ -10,7 +10,7 @@ import { ArrowLeft, CircleCheck, KeyRound, LogIn, RotateCw } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { LayoutAuth } from "../../../layout/LayoutAuth";
-import { Alerta, Boton, Campo, Cargador } from "../../../shared/ui";
+import { Alerta, Boton, Campo, Cargador, MensajeError } from "../../../shared/ui";
 import { EnlaceAuth } from "../componentes/EnlaceAuth";
 import { EntradaContrasena } from "../componentes/EntradaContrasena";
 import { erroresDeCampo } from "../utiles/errores";
@@ -85,7 +85,7 @@ export function RestablecerContrasena() {
   const campos = erroresDeCampo(restablecer.error);
   const errorGeneral =
     restablecer.error && Object.keys(campos).length === 0
-      ? mensajeDeError(restablecer.error)
+      ? <MensajeError error={restablecer.error} />
       : null;
 
   function enviar(evento: FormEvent) {
@@ -157,7 +157,7 @@ export function RestablecerContrasena() {
         descripcion="El enlace puede seguir sirviendo: inténtalo otra vez en un momento."
       >
         <Stack spacing={2.5}>
-          <Alerta tipo="error">{mensajeDeError(enlace.error)}</Alerta>
+          <Alerta tipo="error"><MensajeError error={enlace.error} /></Alerta>
           <Boton
             anchoCompleto
             cargando={enlace.isFetching}

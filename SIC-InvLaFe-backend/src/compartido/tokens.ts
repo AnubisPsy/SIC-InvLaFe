@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { leerEntorno } from "../config/entorno.js";
-import { ErrorAutenticacion } from "./errores.js";
+import { ErrorAutenticacion, SESION_TERMINADA } from "./errores.js";
 
 /**
  * Tokens de sesión (JWT).
@@ -28,7 +28,7 @@ export interface CargaSesion {
   huella: string;
 }
 
-const SESION_INVALIDA = "Tu sesión expiró o no es válida. Vuelve a iniciar sesión.";
+const SESION_INVALIDA = SESION_TERMINADA;
 
 /**
  * Huella de la contraseña cifrada. Es un HMAC con `JWT_SECRETO`, no un hash

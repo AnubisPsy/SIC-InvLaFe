@@ -1,6 +1,13 @@
 import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
-import { esCero, redondearCantidad, redondearMonto } from "../../../shared/numeros";
+import {
+  MAXIMO_IMPORTE,
+  TEXTO_MAXIMO_IMPORTE,
+  esCero,
+  redondearCantidad,
+  redondearMonto,
+  revisarImporte,
+} from "../../../shared/numeros";
 import { textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
 import type { Cliente } from "../../catalogos/domain/entidades";
@@ -124,15 +131,19 @@ export function validarNuevaVenta(
   }
 
   const cantidad = redondearCantidad(datos.cantidad);
-  if (!Number.isFinite(cantidad) || cantidad <= 0) {
-    campos.cantidad = "La cantidad debe ser mayor que cero.";
+  const errorCantidad = revisarImporte(cantidad, "La cantidad");
+  if (errorCantidad) {
+    campos.cantidad = errorCantidad;
   } else if (cantidad > disponibleEnLote + 0.0001) {
     campos.cantidad = `El lote solo tiene ${disponibleEnLote} disponibles.`;
   }
 
   const precioUnitario = redondearMonto(datos.precioUnitario);
-  if (!Number.isFinite(precioUnitario) || precioUnitario <= 0) {
-    campos.precioUnitario = "El precio unitario debe ser mayor que cero.";
+  const errorPrecio = revisarImporte(precioUnitario, "El precio unitario");
+  if (errorPrecio) {
+    campos.precioUnitario = errorPrecio;
+  } else if (!errorCantidad && cantidad * precioUnitario >= MAXIMO_IMPORTE + 0.005) {
+    campos.precioUnitario = `El total de la venta no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`;
   }
 
   if (Object.keys(campos).length > 0) {
@@ -161,8 +172,9 @@ export function validarAbonoCliente(
   }
 
   const monto = redondearMonto(datos.monto);
-  if (!Number.isFinite(monto) || monto <= 0) {
-    campos.monto = "El monto del abono debe ser mayor que cero.";
+  const errorMonto = revisarImporte(monto, "El monto del abono");
+  if (errorMonto) {
+    campos.monto = errorMonto;
   } else if (monto > saldoActual + 0.005) {
     campos.monto = `El abono no puede superar el saldo pendiente de ${saldoActual.toFixed(2)}.`;
   }

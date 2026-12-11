@@ -2,6 +2,7 @@ import {
   Checkbox,
   FormControlLabel,
   FormHelperText,
+  InputAdornment,
   NativeSelect,
   OutlinedInput,
   Typography,
@@ -13,10 +14,12 @@ import {
 import type {
   InputHTMLAttributes,
   ReactNode,
+  Ref,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
-import { useId } from "react";
+import { revisarEscrituraDecimal } from "@invlafe/core";
+import { useId, useState } from "react";
 import { ALTURA_CONTROL } from "./medidas";
 
 export function Etiqueta({
@@ -102,17 +105,118 @@ export function Campo({
 export interface PropsEntrada extends InputHTMLAttributes<HTMLInputElement> {
   error?: boolean;
   sx?: SxProps<Theme>;
+  /** Texto o icono al final del campo, dentro del borde (p. ej. la unidad). */
+  endAdornment?: ReactNode;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
-export function Entrada({ error = false, className, sx, ...resto }: PropsEntrada) {
+export function Entrada({
+  error = false,
+  className,
+  sx,
+  inputMode,
+  enterKeyHint,
+  spellCheck,
+  ...resto
+}: PropsEntrada) {
   return (
     <OutlinedInput
       fullWidth
       error={error}
       className={className}
       sx={[{ height: ALTURA_CONTROL }, ...(Array.isArray(sx) ? sx : [sx])]}
+      // OutlinedInput deja en su contenedor lo que no conoce; estos atributos
+      // solo sirven en el <input>, donde el celular elige el teclado.
+      slotProps={{ input: { inputMode, enterKeyHint, spellCheck } }}
       {...(resto as InputBaseProps)}
     />
+  );
+}
+
+/**
+ * Campo para cantidades, precios y montos. Es de texto con teclado decimal
+ * (`inputMode="decimal"`), no `type="number"`: ese tipo deja escribir «e», «-»
+ * y «+», y el navegador entrega "" cuando el texto no es un número, así el
+ * formulario nunca se entera de lo que la persona ve escrito.
+ *
+ * Cada tecla o pegado se revisa antes de entrar: lo inválido no llega al
+ * campo y debajo aparece el motivo, que se va con la siguiente tecla válida.
+ * Acepta coma decimal y pegar montos con separador de miles («1,250.50»).
+ * El valor sale normalizado («1250.50»), listo para `parsearNumero`.
+ */
+export function CampoDecimal({
+  etiqueta,
+  valor,
+  alCambiar,
+  error,
+  ayuda,
+  requerido,
+  unidad,
+  decimales = 2,
+  disabled,
+  placeholder,
+  className,
+  inputRef,
+}: {
+  etiqueta: string;
+  valor: string;
+  alCambiar: (valor: string) => void;
+  error?: string;
+  ayuda?: string;
+  requerido?: boolean;
+  /** Se muestra dentro del campo, al final («gal», «LPS»). */
+  unidad?: string;
+  decimales?: number;
+  disabled?: boolean;
+  placeholder?: string;
+  className?: string;
+  inputRef?: Ref<HTMLInputElement>;
+}) {
+  const [rechazo, setRechazo] = useState<string | null>(null);
+
+  return (
+    <Campo
+      etiqueta={etiqueta}
+      error={rechazo ?? error}
+      ayuda={ayuda}
+      requerido={requerido}
+      className={className}
+    >
+      {(props) => (
+        <Entrada
+          {...props}
+          inputRef={inputRef}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          value={valor}
+          error={Boolean(rechazo ?? error)}
+          disabled={disabled}
+          placeholder={placeholder}
+          onChange={(evento) => {
+            const revision = revisarEscrituraDecimal(evento.target.value, decimales);
+            if (revision.valida) {
+              setRechazo(null);
+              alCambiar(revision.texto);
+            } else {
+              // El campo es controlado: al no actualizar el estado, React
+              // devuelve el texto anterior y el carácter inválido no aparece.
+              setRechazo(revision.motivo);
+            }
+          }}
+          onBlur={() => setRechazo(null)}
+          endAdornment={
+            unidad ? (
+              <InputAdornment position="end" sx={{ "& p": { fontSize: 13 } }}>
+                {unidad}
+              </InputAdornment>
+            ) : undefined
+          }
+          sx={{ "& input": { fontVariantNumeric: "tabular-nums" } }}
+        />
+      )}
+    </Campo>
   );
 }
 

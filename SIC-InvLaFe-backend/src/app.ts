@@ -71,9 +71,7 @@ export function crearApp(): Express {
       // Un `ErrorHttp` en vez de un `Error` pelado: así el rechazo sale como
       // 403 con cuerpo JSON y no como un 500 que parecería un fallo nuestro.
       callback(
-        new ErrorPermisoDenegado(
-          `El origen ${origen} no está autorizado. Añádelo a CORS_ORIGENES.`,
-        ),
+        new ErrorPermisoDenegado(undefined, `origen ${origen} fuera de CORS_ORIGENES`),
       );
     }),
   );

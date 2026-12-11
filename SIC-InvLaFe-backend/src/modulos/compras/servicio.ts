@@ -1,6 +1,6 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
-import { redondear2 } from "../../compartido/consultas.js";
+import { redondear2, revisarImporte } from "../../compartido/consultas.js";
 import { esFechaValida } from "../../compartido/validacion.js";
 import { aJsonONulo, aJsonOLista } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
@@ -468,17 +468,14 @@ export function validarNuevaCompra(datos: NuevaCompra): NuevaCompra {
     } else {
       productosVistos.add(linea.productoId);
     }
-    if (!Number.isFinite(linea.cantidadComprada) || linea.cantidadComprada <= 0) {
-      campos[`lineas.${indice}.cantidadComprada`] = "La cantidad debe ser mayor que cero.";
-    }
-    if (!Number.isFinite(linea.precioUnitario) || linea.precioUnitario <= 0) {
-      campos[`lineas.${indice}.precioUnitario`] = "El precio unitario debe ser mayor que cero.";
-    }
+    const cantidad = revisarImporte(linea.cantidadComprada, "La cantidad");
+    if (cantidad.error) campos[`lineas.${indice}.cantidadComprada`] = cantidad.error;
+    const precio = revisarImporte(linea.precioUnitario, "El precio unitario");
+    if (precio.error) campos[`lineas.${indice}.precioUnitario`] = precio.error;
   });
 
-  if (!Number.isFinite(datos.valorFactura) || datos.valorFactura <= 0) {
-    campos.valorFactura = "El valor de la factura debe ser mayor que cero.";
-  }
+  const valorFactura = revisarImporte(datos.valorFactura, "El valor de la factura");
+  if (valorFactura.error) campos.valorFactura = valorFactura.error;
 
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion("Revisa los datos de la compra.", campos);
@@ -488,7 +485,7 @@ export function validarNuevaCompra(datos: NuevaCompra): NuevaCompra {
     proveedorId: datos.proveedorId,
     fecha: datos.fecha,
     numeroFactura: datos.numeroFactura?.trim() || null,
-    valorFactura: redondear2(datos.valorFactura),
+    valorFactura: valorFactura.valor,
     lineas: lineas.map((linea) => ({
       productoId: linea.productoId,
       cantidadComprada: redondear2(linea.cantidadComprada),
@@ -634,12 +631,10 @@ export async function crearPagoProveedor(datos: {
   fecha: string;
   monto: number;
 }): Promise<unknown> {
-  const monto = redondear2(datos.monto);
+  const { valor: monto, error: errorMonto } = revisarImporte(datos.monto, "El monto del abono");
   const campos: Record<string, string> = {};
   if (!esFechaValida(datos.fecha)) campos.fecha = "Indica una fecha válida.";
-  if (!Number.isFinite(monto) || monto <= 0) {
-    campos.monto = "El monto del abono debe ser mayor que cero.";
-  }
+  if (errorMonto) campos.monto = errorMonto;
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion("Revisa los datos del abono.", campos);
   }

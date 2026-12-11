@@ -3,7 +3,6 @@ import {
   formatearFecha,
   formatearMonto,
   hoyISO,
-  mensajeDeError,
   parsearNumero,
   type CompraDetalle,
 } from "@invlafe/core";
@@ -15,6 +14,7 @@ import {
   Alerta,
   Boton,
   Campo,
+  CampoDecimal,
   Cargador,
   Entrada,
   Modal,
@@ -46,10 +46,6 @@ export function ModalAbonoProveedor({
 
   const avisos = useAvisos();
   const campos = erroresDeCampo(registrar.error);
-  const errorGeneral =
-    registrar.error && Object.keys(campos).length === 0
-      ? mensajeDeError(registrar.error)
-      : null;
 
   function cerrarYLimpiar() {
     setMonto("");
@@ -85,9 +81,10 @@ export function ModalAbonoProveedor({
     <Modal
       abierto={Boolean(compra)}
       alCerrar={cerrarYLimpiar}
+      // Un error sin campo (red, permisos) lo pinta el modal arriba y lo
+      // enfoca; los de campo quedan junto al monto o la fecha.
       error={registrar.error}
-      // El formulario pinta su alerta junto a los campos; aquí solo se enfoca.
-      mensajeError={null}
+      tituloError="No se pudo registrar el abono"
       ocupado={registrar.isPending}
       titulo="Abonos al proveedor"
       descripcion={
@@ -171,8 +168,6 @@ export function ModalAbonoProveedor({
             </Alerta>
           ) : puedeAbonar ? (
             <Stack component="form" onSubmit={enviar} spacing={2} noValidate>
-              {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
               <Box
                 sx={{
                   display: "grid",
@@ -192,25 +187,14 @@ export function ModalAbonoProveedor({
                   )}
                 </Campo>
 
-                <Campo
+                <CampoDecimal
                   etiqueta="Monto"
                   requerido
+                  valor={monto}
+                  alCambiar={setMonto}
                   error={campos.monto}
                   ayuda={`Máximo ${formatearMonto(compra.saldoPendiente)}.`}
-                >
-                  {(props) => (
-                    <Entrada
-                      {...props}
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="0.01"
-                      value={monto}
-                      error={Boolean(campos.monto)}
-                      onChange={(evento) => setMonto(evento.target.value)}
-                    />
-                  )}
-                </Campo>
+                />
               </Box>
 
               <Boton

@@ -1,6 +1,6 @@
 import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
-import { redondearCantidad, redondearMonto, sumarMontos } from "../../../shared/numeros";
+import { redondearCantidad, redondearMonto, revisarImporte, sumarMontos } from "../../../shared/numeros";
 import { normalizar, textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
 import type { Cliente, Producto } from "../../catalogos/domain/entidades";
@@ -207,14 +207,11 @@ export function validarCotizacion(datos: DatosCotizacion): DatosCotizacion {
       productosVistos.add(linea.productoId);
     }
 
-    if (!Number.isFinite(linea.cantidad) || linea.cantidad <= 0) {
-      campos[`lineas.${indice}.cantidad`] = "La cantidad debe ser mayor que cero.";
-    }
+    const errorCantidad = revisarImporte(linea.cantidad, "La cantidad");
+    if (errorCantidad) campos[`lineas.${indice}.cantidad`] = errorCantidad;
 
-    if (!Number.isFinite(linea.precioUnitario) || linea.precioUnitario <= 0) {
-      campos[`lineas.${indice}.precioUnitario`] =
-        "El precio unitario debe ser mayor que cero.";
-    }
+    const errorPrecio = revisarImporte(linea.precioUnitario, "El precio unitario");
+    if (errorPrecio) campos[`lineas.${indice}.precioUnitario`] = errorPrecio;
   });
 
   if (Object.keys(campos).length > 0) {
@@ -268,14 +265,11 @@ export function validarConversion(
       campos[`lineas.${indice}.loteCompraId`] = "Selecciona el lote de origen.";
     }
 
-    if (!Number.isFinite(conversion.cantidad) || conversion.cantidad <= 0) {
-      campos[`lineas.${indice}.cantidad`] = "La cantidad debe ser mayor que cero.";
-    }
+    const errorCantidad = revisarImporte(conversion.cantidad, "La cantidad");
+    if (errorCantidad) campos[`lineas.${indice}.cantidad`] = errorCantidad;
 
-    if (!Number.isFinite(conversion.precioUnitario) || conversion.precioUnitario <= 0) {
-      campos[`lineas.${indice}.precioUnitario`] =
-        "El precio unitario debe ser mayor que cero.";
-    }
+    const errorPrecio = revisarImporte(conversion.precioUnitario, "El precio unitario");
+    if (errorPrecio) campos[`lineas.${indice}.precioUnitario`] = errorPrecio;
   });
 
   if (Object.keys(campos).length > 0) {

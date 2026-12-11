@@ -120,5 +120,7 @@ export function crearServicioAutenticacion(
     alCambiarSesion(escucha) {
       return sesion.alCambiar((guardada) => escucha(guardada ? aSesionAuth(guardada) : null));
     },
+
+    consumirMotivoCierre: () => sesion.consumirMotivoCierre(),
   };
 }

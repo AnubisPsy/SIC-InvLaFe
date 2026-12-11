@@ -44,18 +44,23 @@ import {
   CeldaNumero,
   Cuerpo,
   EncabezadoPagina,
+  EsqueletoMetricas,
   EstadoConsulta,
   EstadoVacio,
   Etiqueta,
+  FilaEstadoTabla,
   Fila,
   ModalConfirmacion,
   Selector,
   Subtexto,
   Tabla,
   TarjetaMetrica,
+  VacioSinCoincidencias,
   useAccion,
   usePuede,
   useModal,
+  useRetardo,
+  type ColumnaEsqueleto,
 } from "../../../shared/ui";
 import {
   fechaISOaDate,
@@ -84,7 +89,19 @@ const OPCIONES_ESTADO: { valor: EstadoPago | ""; etiqueta: string }[] = [
   { valor: "pagado", etiqueta: "Saldado" },
 ];
 
-const COLUMNAS = 10;
+/** Columnas de la tabla, con la alineación de cada una para el esqueleto. */
+const COLUMNAS: ColumnaEsqueleto[] = [
+  { ancho: "16px" },
+  {},
+  {},
+  {},
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { ancho: "56px" },
+  { alineacion: "derecha", ancho: "96px" },
+];
 
 /** Resumen de productos para la fila plegada: «Diésel, Regular +1». */
 function resumirProductos(compra: CompraDetalle): string {
@@ -142,6 +159,14 @@ export function PantallaCompras({
     ...(soloProducto ? { soloProducto } : {}),
   };
 
+  // La búsqueda, el proveedor y el estado acotan; las fechas siempre están.
+  const hayFiltros = Boolean(filtros.busqueda.trim() || proveedorId || estadoPago);
+  function limpiarFiltros() {
+    reiniciar();
+    setProveedorId("");
+    setEstadoPago("");
+  }
+
   const consulta = useCompras({ ...filtroCompras, ...(estadoPago ? { estadoPago } : {}) });
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
   // suelto crearía un array nuevo por render.
@@ -150,6 +175,10 @@ export function PantallaCompras({
   // Totales de TODAS las compras del filtro, no solo de las que caben en la lista.
   const resumen = useResumenCompras({ ...filtroCompras, ...(estadoPago ? { estadoPago } : {}) });
   const totales = resumen.data ?? RESUMEN_COMPRAS_VACIO;
+  // Sin resumen todavía, las cifras serían «LPS 0.00»: un dato falso, no una
+  // carga. Se reserva su sitio y el esqueleto aparece si tarda.
+  const resumenPendiente = resumen.isPending;
+  const verEsqueletoResumen = useRetardo(resumenPendiente);
 
   // El reporte es un ledger (apertura + abonos) y no la lista de facturas de
   // arriba, así que se pide aparte con los mismos filtros visibles en pantalla.
@@ -247,44 +276,49 @@ export function PantallaCompras({
           gap: 2,
           gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", xl: "repeat(4, 1fr)" },
         }}
+        aria-busy={resumenPendiente}
       >
-        <TarjetaMetrica
-          icono={<Receipt size={20} aria-hidden />}
-          etiqueta="Total facturado"
-          valor={formatearMonto(totales.facturado)}
-          nota={`${totales.compras} compra(s) en el periodo`}
-        />
-        <TarjetaMetrica
-          icono={<Banknote size={20} aria-hidden />}
-          etiqueta="Total pagado"
-          valor={formatearMonto(totales.pagado)}
-          nota={`${totales.porcentajePagado}% de lo facturado`}
-          tono="exito"
-        />
-        <TarjetaMetrica
-          icono={<Wallet size={20} aria-hidden />}
-          etiqueta="Saldo pendiente"
-          valor={formatearMonto(totales.saldo)}
-          nota={`${totales.proveedoresConSaldo} proveedor(es) con saldo`}
-          tono={totales.saldo > 0 ? "error" : "exito"}
-        />
-        <TarjetaMetrica
-          icono={<FileWarning size={20} aria-hidden />}
-          etiqueta="Facturas por saldar"
-          valor={String(totales.porSaldar)}
-          tono={totales.porSaldar > 0 ? "advertencia" : "exito"}
-          nota={`De ${totales.compras} compra(s) en el periodo`}
-        />
+        {resumenPendiente ? (
+          <Box sx={{ display: "contents", "& > *": { visibility: verEsqueletoResumen ? "visible" : "hidden" } }}>
+            <EsqueletoMetricas cantidad={4} />
+          </Box>
+        ) : (
+          <>
+            <TarjetaMetrica
+              icono={<Receipt size={20} aria-hidden />}
+              etiqueta="Total facturado"
+              valor={formatearMonto(totales.facturado)}
+              nota={`${totales.compras} compra(s) en el periodo`}
+            />
+            <TarjetaMetrica
+              icono={<Banknote size={20} aria-hidden />}
+              etiqueta="Total pagado"
+              valor={formatearMonto(totales.pagado)}
+              nota={`${totales.porcentajePagado}% de lo facturado`}
+              tono="exito"
+            />
+            <TarjetaMetrica
+              icono={<Wallet size={20} aria-hidden />}
+              etiqueta="Saldo pendiente"
+              valor={formatearMonto(totales.saldo)}
+              nota={`${totales.proveedoresConSaldo} proveedor(es) con saldo`}
+              tono={totales.saldo > 0 ? "error" : "exito"}
+            />
+            <TarjetaMetrica
+              icono={<FileWarning size={20} aria-hidden />}
+              etiqueta="Facturas por saldar"
+              valor={String(totales.porSaldar)}
+              tono={totales.porSaldar > 0 ? "advertencia" : "exito"}
+              nota={`De ${totales.compras} compra(s) en el periodo`}
+            />
+          </>
+        )}
       </Box>
 
       <BarraFiltros
         filtros={filtros}
         alCambiar={cambiar}
-        alReiniciar={() => {
-          reiniciar();
-          setProveedorId("");
-          setEstadoPago("");
-        }}
+        alReiniciar={limpiarFiltros}
         marcadorBusqueda="Factura, proveedor o producto…"
       >
         <div>
@@ -340,8 +374,13 @@ export function PantallaCompras({
             columnas={COLUMNAS}
             datos={compras}
             vacio={
-              <Fila>
-                <Celda colSpan={COLUMNAS}>
+              <FilaEstadoTabla>
+                {hayFiltros ? (
+                  <VacioSinCoincidencias
+                    titulo="Ninguna compra coincide con los filtros"
+                    alLimpiar={limpiarFiltros}
+                  />
+                ) : (
                   <EstadoVacio
                     icono={<Package size={24} aria-hidden />}
                     titulo="No hay compras en este periodo"
@@ -357,8 +396,8 @@ export function PantallaCompras({
                       )
                     }
                   />
-                </Celda>
-              </Fila>
+                )}
+              </FilaEstadoTabla>
             }
           >
             {(items) =>
@@ -457,7 +496,7 @@ export function PantallaCompras({
                             tema.palette.mode === "light" ? "grey.50" : "rgba(255,255,255,0.02)",
                         }}
                       >
-                        <Celda colSpan={COLUMNAS} sx={{ px: 2, py: 1.5 }}>
+                        <Celda colSpan={COLUMNAS.length} sx={{ px: 2, py: 1.5 }}>
                           <DetalleLineas compra={compra} />
                         </Celda>
                       </Fila>

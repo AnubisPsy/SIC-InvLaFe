@@ -3,6 +3,7 @@ import { esFechaISOValida } from "../../../shared/fechas";
 import {
   redondearCantidad,
   redondearMonto,
+  revisarImporte,
   sumarMontos,
 } from "../../../shared/numeros";
 import { textoONulo } from "../../../shared/texto";
@@ -238,20 +239,15 @@ export function validarNuevaCompra(datos: NuevaCompra): NuevaCompra {
       productosVistos.add(linea.productoId);
     }
 
-    if (!Number.isFinite(linea.cantidadComprada) || linea.cantidadComprada <= 0) {
-      campos[`lineas.${indice}.cantidadComprada`] =
-        "La cantidad debe ser mayor que cero.";
-    }
+    const errorCantidad = revisarImporte(linea.cantidadComprada, "La cantidad");
+    if (errorCantidad) campos[`lineas.${indice}.cantidadComprada`] = errorCantidad;
 
-    if (!Number.isFinite(linea.precioUnitario) || linea.precioUnitario <= 0) {
-      campos[`lineas.${indice}.precioUnitario`] =
-        "El precio unitario debe ser mayor que cero.";
-    }
+    const errorPrecio = revisarImporte(linea.precioUnitario, "El precio unitario");
+    if (errorPrecio) campos[`lineas.${indice}.precioUnitario`] = errorPrecio;
   });
 
-  if (!Number.isFinite(datos.valorFactura) || datos.valorFactura <= 0) {
-    campos.valorFactura = "El valor de la factura debe ser mayor que cero.";
-  }
+  const errorValorFactura = revisarImporte(datos.valorFactura, "El valor de la factura");
+  if (errorValorFactura) campos.valorFactura = errorValorFactura;
 
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion("Revisa los datos de la compra.", campos);
@@ -324,8 +320,9 @@ export function validarAbonoProveedor(
   }
 
   const monto = redondearMonto(datos.monto);
-  if (!Number.isFinite(monto) || monto <= 0) {
-    campos.monto = "El monto del abono debe ser mayor que cero.";
+  const errorMonto = revisarImporte(monto, "El monto del abono");
+  if (errorMonto) {
+    campos.monto = errorMonto;
   } else if (monto > saldoActual + 0.005) {
     campos.monto = `El abono no puede superar el saldo pendiente de ${saldoActual.toFixed(2)}.`;
   }
