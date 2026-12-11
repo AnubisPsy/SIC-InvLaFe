@@ -1,5 +1,4 @@
 import {
-  CONFIG_REGIONAL,
   MAXIMO_LINEAS_COMPRA,
   formatearCantidad,
   formatearMonto,
@@ -12,8 +11,8 @@ import {
 } from "@invlafe/core";
 import { useProductos, useProveedores, useRegistrarCompra } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
-import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { LineasProducto } from "../../../shared/componentes/LineasProducto";
 import {
   Alerta,
   Boton,
@@ -247,139 +246,48 @@ export function ModalNuevaCompra({
           </Campo>
         </Box>
 
-        <Box>
-          <Stack
-            direction="row"
-            sx={{ mb: 1.5, alignItems: "center", justifyContent: "space-between" }}
-          >
-            <Typography component="h3" sx={{ fontSize: 14, fontWeight: 500, color: "text.secondary" }}>
-              Productos comprados
-              <Typography component="span" sx={{ ml: 0.25, color: "error.main" }}>
-                *
-              </Typography>
-            </Typography>
-            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-              {lineas.length} de {MAXIMO_LINEAS_COMPRA}
-            </Typography>
-          </Stack>
-
-          {campos.lineas && (
-            <Typography sx={{ mb: 1.5, fontSize: 12, color: "error.main" }}>
-              {campos.lineas}
-            </Typography>
-          )}
-
-          <Stack spacing={1.5}>
-            {lineas.map((linea, indice) => {
-              const numerica = lineasNumericas[indice];
-              const errorProducto = campos[`lineas.${indice}.productoId`];
-              const errorCantidad = campos[`lineas.${indice}.cantidadComprada`];
-              const errorPrecio = campos[`lineas.${indice}.precioUnitario`];
+        <LineasProducto
+          titulo="Productos comprados"
+          maximo={MAXIMO_LINEAS_COMPRA}
+          error={campos.lineas}
+          opcionesProducto={opcionesProducto}
+          cargandoProductos={productos.isPending}
+          lineas={lineas.map((linea, indice) => {
+            const numerica = lineasNumericas[indice];
+            return {
+              clave: linea.clave,
+              productoId: linea.productoId,
+              cantidad: linea.cantidadComprada,
+              precioUnitario: linea.precioUnitario,
+              subtotal: numerica
+                ? valorDeLinea(numerica.cantidadComprada, numerica.precioUnitario)
+                : 0,
+              errores: {
+                producto: campos[`lineas.${indice}.productoId`],
+                cantidad: campos[`lineas.${indice}.cantidadComprada`],
+                precio: campos[`lineas.${indice}.precioUnitario`],
+              },
               // Se compara el producto y no el índice: si el usuario borra la
               // primera línea, la que ocupe su sitio no debe heredar el
               // candado y mostrar un nombre que no es el suyo.
-              const fijado = Boolean(productoFijo) && linea.productoId === productoFijo;
-
-              return (
-                <Box
-                  key={linea.clave}
-                  sx={{ borderRadius: 3, border: 1, borderColor: "divider", p: 2 }}
-                >
-                  <Box
-                    sx={{
-                      display: "grid",
-                      gap: 2,
-                      gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr 1fr auto" },
-                    }}
-                  >
-                    <Campo etiqueta="Producto" error={errorProducto}>
-                      {(props) =>
-                        fijado ? (
-                          <Entrada
-                            {...props}
-                            value={tituloProducto ?? "Producto fijado"}
-                            disabled
-                          />
-                        ) : (
-                          <Selector
-                            {...props}
-                            opciones={opcionesProducto}
-                            marcador={
-                              productos.isPending ? "Cargando…" : "Selecciona"
-                            }
-                            value={linea.productoId}
-                            error={Boolean(errorProducto)}
-                            onChange={(evento) =>
-                              cambiarLinea(linea.clave, {
-                                productoId: evento.target.value,
-                              })
-                            }
-                          />
-                        )
-                      }
-                    </Campo>
-
-                    <CampoDecimal
-                      etiqueta="Cantidad"
-                      error={errorCantidad}
-                      unidad={CONFIG_REGIONAL.unidadCantidad}
-                      valor={linea.cantidadComprada}
-                      alCambiar={(valor) => cambiarLinea(linea.clave, { cantidadComprada: valor })}
-                    />
-
-                    <CampoDecimal
-                      etiqueta="Precio unitario"
-                      error={errorPrecio}
-                      ayuda={
-                        numerica
-                          ? formatearMonto(
-                              valorDeLinea(
-                                numerica.cantidadComprada,
-                                numerica.precioUnitario,
-                              ),
-                            )
-                          : undefined
-                      }
-                      valor={linea.precioUnitario}
-                      alCambiar={(valor) => cambiarLinea(linea.clave, { precioUnitario: valor })}
-                    />
-
-                    <Box sx={{ display: "flex", alignItems: "flex-end", pb: 0.5 }}>
-                      <Boton
-                        variante="contorno"
-                        tamano="sm"
-                        // Con una sola línea no hay nada que quitar: una compra
-                        // sin productos no existe.
-                        disabled={lineas.length === 1}
-                        onClick={() =>
-                          setLineas((actuales) =>
-                            actuales.filter((otra) => otra.clave !== linea.clave),
-                          )
-                        }
-                        iconoInicio={<Trash2 size={16} aria-hidden />}
-                      >
-                        <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
-                          Quitar línea
-                        </Box>
-                      </Boton>
-                    </Box>
-                  </Box>
-                </Box>
-              );
-            })}
-          </Stack>
-
-          <Boton
-            variante="contorno"
-            tamano="sm"
-            sx={{ mt: 1.5 }}
-            disabled={lineas.length >= MAXIMO_LINEAS_COMPRA}
-            onClick={() => setLineas((actuales) => [...actuales, nuevaLinea()])}
-            iconoInicio={<Plus size={16} aria-hidden />}
-          >
-            Añadir producto
-          </Boton>
-        </Box>
+              productoFijado:
+                productoFijo && linea.productoId === productoFijo
+                  ? (tituloProducto ?? "Producto fijado")
+                  : undefined,
+            };
+          })}
+          alCambiar={(clave, cambio) =>
+            cambiarLinea(clave, {
+              ...(cambio.productoId !== undefined && { productoId: cambio.productoId }),
+              ...(cambio.cantidad !== undefined && { cantidadComprada: cambio.cantidad }),
+              ...(cambio.precioUnitario !== undefined && { precioUnitario: cambio.precioUnitario }),
+            })
+          }
+          alAnadir={() => setLineas((actuales) => [...actuales, nuevaLinea()])}
+          // Con una sola línea no hay nada que quitar (el componente lo
+          // impide): una compra sin productos no existe.
+          alQuitar={(clave) => setLineas((actuales) => actuales.filter((otra) => otra.clave !== clave))}
+        />
 
         <Box
           sx={{

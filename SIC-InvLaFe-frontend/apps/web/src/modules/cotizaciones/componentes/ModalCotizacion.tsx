@@ -1,5 +1,4 @@
 import {
-  CONFIG_REGIONAL,
   ESTADOS_COTIZACION,
   ESTADOS_COTIZACION_LISTA,
   MAXIMO_LINEAS_COTIZACION,
@@ -20,14 +19,13 @@ import {
   useProductos,
 } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
-import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ETIQUETAS_ESTADO_COTIZACION } from "../../../shared/componentes/Estados";
+import { LineasProducto } from "../../../shared/componentes/LineasProducto";
 import {
   AreaTexto,
   Boton,
   Campo,
-  CampoDecimal,
   Entrada,
   Modal,
   Selector,
@@ -265,125 +263,33 @@ export function ModalCotizacion({
           </Campo>
         </Box>
 
-        <Box>
-          <Stack direction="row" sx={{ mb: 1.5, alignItems: "center", justifyContent: "space-between" }}>
-            <Typography component="h3" sx={{ fontSize: 14, fontWeight: 500, color: "text.secondary" }}>
-              Productos cotizados
-              <Typography component="span" sx={{ ml: 0.25, color: "error.500" }}>*</Typography>
-            </Typography>
-            <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
-              {lineas.length} de {MAXIMO_LINEAS_COTIZACION}
-            </Typography>
-          </Stack>
-
-          {campos.lineas && (
-            <Typography sx={{ mb: 1.5, fontSize: 12, color: "error.500" }}>{campos.lineas}</Typography>
-          )}
-
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-            {lineas.map((linea, indice) => {
-              const numerica = lineasNumericas[indice];
-              const errorProducto = campos[`lineas.${indice}.productoId`];
-              const errorCantidad = campos[`lineas.${indice}.cantidad`];
-              const errorPrecio = campos[`lineas.${indice}.precioUnitario`];
-
-              return (
-                <Box
-                  key={linea.clave}
-                  sx={{ borderRadius: 3, border: 1, borderColor: "divider", p: 2 }}
-                >
-                  <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { sm: "2fr 1fr 1fr auto" } }}>
-                    <Campo etiqueta="Producto" error={errorProducto}>
-                      {(props) => (
-                        <Selector
-                          {...props}
-                          opciones={opcionesProducto}
-                          marcador={productos.isPending ? "Cargando…" : "Selecciona"}
-                          value={linea.productoId}
-                          error={Boolean(errorProducto)}
-                          onChange={(evento) =>
-                            cambiarLinea(linea.clave, {
-                              productoId: evento.target.value,
-                            })
-                          }
-                        />
-                      )}
-                    </Campo>
-
-                    <CampoDecimal
-                      etiqueta="Cantidad"
-                      error={errorCantidad}
-                      unidad={CONFIG_REGIONAL.unidadCantidad}
-                      valor={linea.cantidad}
-                      alCambiar={(valor) => cambiarLinea(linea.clave, { cantidad: valor })}
-                    />
-
-                    <CampoDecimal
-                      etiqueta="Precio unitario"
-                      error={errorPrecio}
-                      ayuda={
-                        numerica
-                          ? formatearMonto(
-                              subtotalDeLinea(
-                                numerica.cantidad,
-                                numerica.precioUnitario,
-                              ),
-                            )
-                          : undefined
-                      }
-                      valor={linea.precioUnitario}
-                      alCambiar={(valor) => cambiarLinea(linea.clave, { precioUnitario: valor })}
-                    />
-
-                    <Box sx={{ display: "flex", alignItems: "flex-end", pb: 0.5 }}>
-                      <Boton
-                        variante="contorno"
-                        tamano="sm"
-                        // Con una sola línea no hay nada que quitar: una
-                        // cotización sin productos no cotiza nada.
-                        disabled={lineas.length === 1}
-                        onClick={() =>
-                          setLineas((actuales) =>
-                            actuales.filter((otra) => otra.clave !== linea.clave),
-                          )
-                        }
-                        iconoInicio={<Trash2 size={16} aria-hidden />}
-                      >
-                        <Box
-                          component="span"
-                          sx={{
-                            position: "absolute",
-                            width: 1,
-                            height: 1,
-                            padding: 0,
-                            margin: -1,
-                            overflow: "hidden",
-                            clip: "rect(0, 0, 0, 0)",
-                            whiteSpace: "nowrap",
-                            border: 0,
-                          }}
-                        >
-                          Quitar línea
-                        </Box>
-                      </Boton>
-                    </Box>
-                  </Box>
-                </Box>
-              );
-            })}
-          </Box>
-
-          <Boton
-            variante="contorno"
-            tamano="sm"
-            sx={{ mt: 1.5 }}
-            disabled={lineas.length >= MAXIMO_LINEAS_COTIZACION}
-            onClick={() => setLineas((actuales) => [...actuales, nuevaLinea()])}
-            iconoInicio={<Plus size={16} aria-hidden />}
-          >
-            Añadir producto
-          </Boton>
-        </Box>
+        <LineasProducto
+          titulo="Productos cotizados"
+          maximo={MAXIMO_LINEAS_COTIZACION}
+          error={campos.lineas}
+          opcionesProducto={opcionesProducto}
+          cargandoProductos={productos.isPending}
+          lineas={lineas.map((linea, indice) => {
+            const numerica = lineasNumericas[indice];
+            return {
+              clave: linea.clave,
+              productoId: linea.productoId,
+              cantidad: linea.cantidad,
+              precioUnitario: linea.precioUnitario,
+              subtotal: numerica ? subtotalDeLinea(numerica.cantidad, numerica.precioUnitario) : 0,
+              errores: {
+                producto: campos[`lineas.${indice}.productoId`],
+                cantidad: campos[`lineas.${indice}.cantidad`],
+                precio: campos[`lineas.${indice}.precioUnitario`],
+              },
+            };
+          })}
+          alCambiar={cambiarLinea}
+          alAnadir={() => setLineas((actuales) => [...actuales, nuevaLinea()])}
+          // Con una sola línea no hay nada que quitar (el componente lo
+          // impide): una cotización sin productos no cotiza nada.
+          alQuitar={(clave) => setLineas((actuales) => actuales.filter((otra) => otra.clave !== clave))}
+        />
 
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, borderRadius: 3, bgcolor: "action.selected", px: 2, py: 1.5 }}>
           <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
