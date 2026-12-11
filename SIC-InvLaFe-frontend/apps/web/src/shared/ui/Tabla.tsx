@@ -137,8 +137,11 @@ function estiloApilado(tema: Theme) {
       clip: "rect(0 0 0 0)",
       whiteSpace: "nowrap",
     },
+    // Columna flexible: la celda título sube a la cabeza de la tarjeta aunque
+    // en la tabla no sea la primera columna.
     "& tbody > tr": {
-      display: "block",
+      display: "flex",
+      flexDirection: "column",
       mb: 1.25,
       px: 1.75,
       py: 1,
@@ -149,6 +152,9 @@ function estiloApilado(tema: Theme) {
     },
     "& tbody > tr > td": {
       display: "flex",
+      // MUI invierte la fila en las celdas alineadas a la derecha; en la
+      // tarjeta la etiqueta va siempre a la izquierda y el valor a la derecha.
+      flexDirection: "row",
       alignItems: "baseline",
       justifyContent: "space-between",
       gap: 2,
@@ -158,7 +164,9 @@ function estiloApilado(tema: Theme) {
       textAlign: "right",
       minHeight: 32,
     },
-    "& tbody > tr > td + td": { borderTop: 1, borderColor: tema.superficie.bordeSuave },
+    // Una línea fina entre los pares etiqueta-valor; la primera, bajo el título.
+    "& tbody > tr > td[data-etiqueta]": { borderTop: 1, borderColor: tema.superficie.bordeSuave },
+    "& tbody > tr:not(:has(> td:not([data-etiqueta]))) > td[data-etiqueta]:first-of-type": { borderTop: 0 },
     "& tbody > tr > td[data-etiqueta]::before": {
       content: "attr(data-etiqueta)",
       flexShrink: 0,
@@ -169,14 +177,19 @@ function estiloApilado(tema: Theme) {
     },
     // La celda sin etiqueta es el título de la tarjeta.
     "& tbody > tr > td:not([data-etiqueta])": {
+      order: -1,
       display: "block",
       textAlign: "left",
       fontWeight: 600,
       pb: 1,
     },
+    // Esqueleto en tarjetas: etiqueta corta a la izquierda y valor a la derecha.
+    "& tbody > tr[data-estado] > td::before": { display: "none" },
+    "& [data-esqueleto-etiqueta]": { display: "flex" },
+    "& td[data-etiqueta] [data-esqueleto-valor] > *": { justifyContent: "flex-end" },
     // Las filas de estado (error, vacío, aviso) no son tarjetas.
-    "& tbody > tr:has(> td[colspan])": { border: 0, bgcolor: "transparent", p: 0 },
-    "& tbody > tr > td[colspan]": { display: "block", fontWeight: 400, p: 0 },
+    "& tbody > tr:has(> td[colspan])": { display: "block", border: 0, bgcolor: "transparent", p: 0 },
+    "& tbody > tr > td[colspan]": { display: "block", fontWeight: 400, p: 0, borderTop: 0 },
   } as const;
 }
 

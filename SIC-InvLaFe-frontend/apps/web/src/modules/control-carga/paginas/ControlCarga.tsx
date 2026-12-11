@@ -30,18 +30,23 @@ import {
   CeldaNumero,
   Cuerpo,
   EncabezadoPagina,
+  EsqueletoMetricas,
   EstadoConsulta,
   EstadoVacio,
   Etiqueta,
   Fila,
+  FilaEstadoTabla,
   ModalConfirmacion,
   Selector,
   Subtexto,
   Tabla,
   TarjetaMetrica,
+  VacioSinCoincidencias,
   useAccion,
   usePuede,
   useModal,
+  useRetardo,
+  type ColumnaEsqueleto,
 } from "../../../shared/ui";
 import {
   fechaISOaDate,
@@ -52,6 +57,19 @@ import { ModalNuevaVenta } from "../../ventas/componentes/ModalNuevaVenta";
 
 /** Identificador del reporte en el nombre del archivo exportado. */
 const SLUG_REPORTE = "control-carga";
+
+/** Forma del esqueleto de la tabla: la alineación y el ancho de cada columna. */
+const COLUMNAS: ColumnaEsqueleto[] = [
+  {},
+  {},
+  {},
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { ancho: "64px" },
+];
+const COLUMNA_ACCIONES: ColumnaEsqueleto = { alineacion: "derecha", ancho: "88px" };
 
 export function ControlCarga() {
   const { filtros, cambiar, reiniciar } = useFiltros();
@@ -80,9 +98,20 @@ export function ControlCarga() {
     }),
     [filtros.desde, filtros.hasta, filtros.busqueda, clienteId],
   );
+  // La búsqueda y el cliente acotan; las fechas siempre están.
+  const hayFiltros = Boolean(filtros.busqueda.trim() || clienteId);
+  function limpiarFiltros() {
+    reiniciar();
+    setClienteId("");
+  }
+
   const consulta = useVentas(filtroVentas);
   // Las tarjetas salen del backend, con todas las ventas del filtro (la lista tiene tope).
   const resumen = useResumenVentas(filtroVentas);
+  // Sin resumen todavía, las cifras serían «0 gal / LPS 0.00»: un dato falso,
+  // no una carga. Se reserva su sitio y el esqueleto aparece si tarda.
+  const resumenPendiente = resumen.isPending;
+  const verEsqueletoResumen = useRetardo(resumenPendiente);
 
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
   // suelto crearía un array nuevo por render.
@@ -190,36 +219,44 @@ export function ControlCarga() {
         }
       />
 
-      <Box sx={{ mb: 3, display: "grid", gap: 2, gridTemplateColumns: { sm: "repeat(3, 1fr)" } }}>
-        <TarjetaMetrica
-          icono={<Fuel size={20} aria-hidden />}
-          etiqueta="Galones despachados"
-          valor={formatearCantidad(totales?.galones ?? 0)}
-          nota={`${totales?.ventas ?? 0} venta(s) en el periodo`}
-        />
-        <TarjetaMetrica
-          icono={<TrendingUp size={20} aria-hidden />}
-          etiqueta="Total facturado"
-          valor={formatearMonto(totales?.facturado ?? 0)}
-          nota={`${totales?.clientesAtendidos ?? 0} cliente(s) atendido(s)`}
-          tono="exito"
-        />
-        <TarjetaMetrica
-          icono={<Coins size={20} aria-hidden />}
-          etiqueta="Por cobrar"
-          valor={formatearMonto(totales?.porCobrar ?? 0)}
-          nota={`${totales?.ventasConSaldo ?? 0} venta(s) con saldo`}
-          tono={(totales?.porCobrar ?? 0) > 0 ? "advertencia" : "exito"}
-        />
+      <Box
+        sx={{ mb: 3, display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" } }}
+        aria-busy={resumenPendiente}
+      >
+        {resumenPendiente || !totales ? (
+          <Box sx={{ display: "contents", "& > *": { visibility: verEsqueletoResumen ? "visible" : "hidden" } }}>
+            <EsqueletoMetricas cantidad={3} />
+          </Box>
+        ) : (
+          <>
+            <TarjetaMetrica
+              icono={<Fuel size={20} aria-hidden />}
+              etiqueta="Galones despachados"
+              valor={formatearCantidad(totales.galones)}
+              nota={`${totales.ventas} venta(s) en el periodo`}
+            />
+            <TarjetaMetrica
+              icono={<TrendingUp size={20} aria-hidden />}
+              etiqueta="Total facturado"
+              valor={formatearMonto(totales.facturado)}
+              nota={`${totales.clientesAtendidos} cliente(s) atendido(s)`}
+              tono="exito"
+            />
+            <TarjetaMetrica
+              icono={<Coins size={20} aria-hidden />}
+              etiqueta="Por cobrar"
+              valor={formatearMonto(totales.porCobrar)}
+              nota={`${totales.ventasConSaldo} venta(s) con saldo`}
+              tono={totales.porCobrar > 0 ? "advertencia" : "exito"}
+            />
+          </>
+        )}
       </Box>
 
       <BarraFiltros
         filtros={filtros}
         alCambiar={cambiar}
-        alReiniciar={() => {
-          reiniciar();
-          setClienteId("");
-        }}
+        alReiniciar={limpiarFiltros}
         marcadorBusqueda="Cliente, factura o producto…"
       >
         <Box>
@@ -237,7 +274,8 @@ export function ControlCarga() {
         </Box>
       </BarraFiltros>
 
-      <Tabla anchoMinimo="lg">
+      {/* En el teléfono, cada venta es una tarjeta con el cliente de título. */}
+      <Tabla anchoMinimo="lg" apilarEnMovil etiqueta="Ventas del periodo">
         <Cabecera>
           <Fila>
             <Celda cabecera>Fecha</Celda>
@@ -255,12 +293,17 @@ export function ControlCarga() {
           <EstadoConsulta
             enTabla
             consulta={consulta}
-            columnas={permisos.eliminar ? 9 : 8}
+            columnas={permisos.eliminar ? [...COLUMNAS, COLUMNA_ACCIONES] : COLUMNAS}
             anuncio={(n) => (n === 1 ? "1 venta" : `${n} ventas`)}
             datos={ventas}
             vacio={
-              <Fila>
-                <Celda colSpan={permisos.eliminar ? 9 : 8}>
+              <FilaEstadoTabla>
+                {hayFiltros ? (
+                  <VacioSinCoincidencias
+                    titulo="Ninguna venta coincide con los filtros"
+                    alLimpiar={limpiarFiltros}
+                  />
+                ) : (
                   <EstadoVacio
                     icono={<Fuel size={24} aria-hidden />}
                     titulo="No hay cargas registradas"
@@ -276,14 +319,14 @@ export function ControlCarga() {
                       )
                     }
                   />
-                </Celda>
-              </Fila>
+                )}
+              </FilaEstadoTabla>
             }
           >
             {(items) =>
               items.map((venta) => (
                 <Fila key={venta.id}>
-                  <Celda sx={{ whiteSpace: "nowrap" }}>
+                  <Celda etiqueta="Fecha" sx={{ whiteSpace: "nowrap" }}>
                     {formatearFecha(venta.fecha)}
                   </Celda>
                   {/*
@@ -299,29 +342,33 @@ export function ControlCarga() {
                         : "Sin nº de factura"}
                     </Subtexto>
                   </Celda>
-                  <Celda>
-                    {venta.lote?.producto?.nombre ?? "—"}
-                    {venta.lote && (
-                      <Subtexto>
-                        Lote {formatearFecha(venta.lote.fecha)}
-                        {venta.lote.numeroFactura
-                          ? ` · ${venta.lote.numeroFactura}`
-                          : ""}
-                      </Subtexto>
-                    )}
-                    {venta.detalle && <Subtexto>Barriles: {venta.detalle}</Subtexto>}
+                  <Celda etiqueta="Producto">
+                    {/* Un solo bloque: en la tarjeta va entero a la derecha de su etiqueta. */}
+                    <Box component="span" sx={{ display: "block" }}>
+                      {venta.lote?.producto?.nombre ?? "—"}
+                      {venta.lote && (
+                        <Subtexto>
+                          Lote {formatearFecha(venta.lote.fecha)}
+                          {venta.lote.numeroFactura
+                            ? ` · ${venta.lote.numeroFactura}`
+                            : ""}
+                        </Subtexto>
+                      )}
+                      {venta.detalle && <Subtexto>Barriles: {venta.detalle}</Subtexto>}
+                    </Box>
                   </Celda>
-                  <CeldaNumero>{formatearCantidad(venta.cantidad)}</CeldaNumero>
-                  <CeldaNumero>{formatearMonto(venta.precioUnitario)}</CeldaNumero>
-                  <CeldaNumero destacado>
+                  <CeldaNumero etiqueta="Cantidad">{formatearCantidad(venta.cantidad)}</CeldaNumero>
+                  <CeldaNumero etiqueta="Precio">{formatearMonto(venta.precioUnitario)}</CeldaNumero>
+                  <CeldaNumero etiqueta="Total" destacado>
                     {formatearMonto(venta.valorTotal)}
                   </CeldaNumero>
-                  <CeldaNumero>{formatearMonto(venta.saldoPendiente)}</CeldaNumero>
-                  <Celda>
+                  <CeldaNumero etiqueta="Saldo">{formatearMonto(venta.saldoPendiente)}</CeldaNumero>
+                  <Celda etiqueta="Cobro">
                     <InsigniaCobro estado={venta.estadoCobro} />
                   </Celda>
                   {permisos.eliminar && (
-                    <Celda alineacion="derecha">
+                    // Etiqueta vacía: en la tarjeta, el botón va solo, a la derecha.
+                    <Celda etiqueta="" alineacion="derecha">
                       <Boton
                         variante="fantasma"
                         tamano="sm"
