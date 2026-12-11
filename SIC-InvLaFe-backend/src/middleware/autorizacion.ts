@@ -72,3 +72,47 @@ export function exigirPermisoOPropio(
     await verificarPermiso(req, res, next);
   };
 }
+
+/**
+ * Como `exigirPermiso`, pero basta con tener `accion` en cualquiera de los
+ * módulos: para datos que varias pantallas necesitan (p. ej. los lotes, que
+ * leen Compras, Control de carga para vender, Cuadre y Cotizaciones al
+ * convertir). Revisa los módulos en orden y se detiene en el primero que pasa.
+ */
+export function exigirAlgunPermiso(
+  modulos: readonly ClaveModulo[],
+  accion: Accion,
+): RequestHandler {
+  if (modulos.length === 0) throw new Error("exigirAlgunPermiso necesita al menos un módulo.");
+
+  return async function verificarAlgunPermiso(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    const solicitante = req.solicitante;
+
+    if (!solicitante) {
+      throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+    }
+
+    if (!solicitante.usuario.rolId) {
+      throw new ErrorPermisoDenegado(
+        "Tu usuario no tiene un rol asignado. Pide a un administrador que te asigne uno.",
+      );
+    }
+
+    for (const modulo of modulos) {
+      const permisos = await accionesPermitidas(solicitante.usuario.rolId, modulo);
+      if (puede(permisos, accion)) {
+        next();
+        return;
+      }
+    }
+
+    const nombres = modulos.map((modulo) => `«${ETIQUETA_MODULO[modulo]}»`).join(", ");
+    throw new ErrorPermisoDenegado(
+      `Tu rol no incluye el permiso de ${accion} en ninguno de estos módulos: ${nombres}.`,
+    );
+  };
+}

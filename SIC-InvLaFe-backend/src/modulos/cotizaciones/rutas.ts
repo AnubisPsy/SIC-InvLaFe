@@ -12,6 +12,8 @@ import {
 import { parametroDeRuta } from "../../compartido/http.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
+import { exigirPermiso } from "../../middleware/autorizacion.js";
+import { MODULOS } from "../acceso/modulos.js";
 import {
   ESTADOS,
   actualizarCotizacion,
@@ -57,10 +59,12 @@ function validarCotizacion(cuerpo: unknown): DatosCotizacion {
   };
 }
 
+const verCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "ver");
+
 export const rutasCotizaciones: Router = Router();
 rutasCotizaciones.use(exigirAutenticacion);
 
-rutasCotizaciones.get("/", async (req, res) => {
+rutasCotizaciones.get("/", verCotizaciones, async (req, res) => {
   const filas = await listarCotizaciones({
     desde: filtroFecha(req, "desde"),
     hasta: filtroFecha(req, "hasta"),
@@ -79,7 +83,7 @@ rutasCotizaciones.patch("/lineas/:lineaId/venta", async (req, res) => {
   res.status(204).end();
 });
 
-rutasCotizaciones.get("/:id", async (req, res) => {
+rutasCotizaciones.get("/:id", verCotizaciones, async (req, res) => {
   res.status(200).json({ fila: await obtenerCotizacion(parametroDeRuta(req, "id")) });
 });
 

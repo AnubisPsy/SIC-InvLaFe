@@ -15,6 +15,8 @@ import {
 import { parametroDeRuta } from "../../compartido/http.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
+import { exigirAlgunPermiso } from "../../middleware/autorizacion.js";
+import { MODULOS } from "../acceso/modulos.js";
 import {
   crearCompra,
   crearPagoProveedor,
@@ -43,12 +45,30 @@ function idCompra(texto: string): number {
 
 const idCompraDeRuta = (req: Request) => idCompra(parametroDeRuta(req, "id"));
 
+/** Compras y abonos a proveedor: las pantallas de Pago a proveedor y Control de aceite. */
+const verCompras = exigirAlgunPermiso([MODULOS.PAGO_PROVEEDOR, MODULOS.CONTROL_ACEITE], "ver");
+
+/**
+ * Lotes: además de las pantallas de compras, los leen Cuadre de galones, Control de
+ * carga (elegir el lote al vender) y Cotizaciones (elegir el lote al convertir).
+ */
+const verLotes = exigirAlgunPermiso(
+  [
+    MODULOS.PAGO_PROVEEDOR,
+    MODULOS.CONTROL_ACEITE,
+    MODULOS.CUADRE_GALONES,
+    MODULOS.CONTROL_CARGA,
+    MODULOS.COTIZACIONES,
+  ],
+  "ver",
+);
+
 // --- /api/compras ----------------------------------------------------------------
 
 export const rutasCompras: Router = Router();
 rutasCompras.use(exigirAutenticacion);
 
-rutasCompras.get("/", async (req, res) => {
+rutasCompras.get("/", verCompras, async (req, res) => {
   const filas = await listarCompras({
     desde: filtroFecha(req, "desde"),
     hasta: filtroFecha(req, "hasta"),
@@ -58,7 +78,7 @@ rutasCompras.get("/", async (req, res) => {
   res.status(200).json({ filas });
 });
 
-rutasCompras.get("/:id", async (req, res) => {
+rutasCompras.get("/:id", verCompras, async (req, res) => {
   res.status(200).json({ fila: await obtenerCompra(idCompraDeRuta(req)) });
 });
 
@@ -92,7 +112,7 @@ rutasCompras.delete("/:id", async (req, res) => {
   res.status(204).end();
 });
 
-rutasCompras.get("/:id/pagos", async (req, res) => {
+rutasCompras.get("/:id/pagos", verCompras, async (req, res) => {
   res.status(200).json({ filas: await listarPagosDeCompra(idCompraDeRuta(req)) });
 });
 
@@ -101,7 +121,7 @@ rutasCompras.get("/:id/pagos", async (req, res) => {
 export const rutasLotes: Router = Router();
 rutasLotes.use(exigirAutenticacion);
 
-rutasLotes.get("/", async (req, res) => {
+rutasLotes.get("/", verLotes, async (req, res) => {
   const filas = await listarLotes({
     desde: filtroFecha(req, "desde"),
     hasta: filtroFecha(req, "hasta"),
@@ -114,7 +134,7 @@ rutasLotes.get("/", async (req, res) => {
   res.status(200).json({ filas });
 });
 
-rutasLotes.get("/:id", async (req, res) => {
+rutasLotes.get("/:id", verLotes, async (req, res) => {
   res.status(200).json({ fila: await obtenerLote(parametroDeRuta(req, "id")) });
 });
 
@@ -146,7 +166,7 @@ rutasPagosProveedor.use(exigirAutenticacion);
  * Abonos de un periodo. Es POST y no GET porque la lista de facturas puede ser
  * larga y no cabría en la dirección (URL).
  */
-rutasPagosProveedor.post("/consulta-rango", async (req, res) => {
+rutasPagosProveedor.post("/consulta-rango", verCompras, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   const fechaOpcional = (nombre: string) =>
     datos[nombre] === undefined || datos[nombre] === null ? undefined : campoFecha(datos, nombre);
