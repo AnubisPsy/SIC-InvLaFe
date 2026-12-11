@@ -1,9 +1,7 @@
 import { Router, type Request } from "express";
 import { ErrorValidacion } from "../../compartido/errores.js";
 import {
-  campoFecha,
   campoNumero,
-  campoTexto,
   campoTextoOpcional,
   cuerpoObjeto,
   filtroBooleano,
@@ -26,10 +24,13 @@ import {
   eliminarPagoProveedor,
   listarCompras,
   listarLotes,
+  movimientosProveedor,
+  resumirCompras,
   listarPagosDeCompra,
-  listarPagosEnRango,
   obtenerCompra,
   obtenerLote,
+  type EstadoPago,
+  type FiltroCompras,
   type NuevaLinea,
 } from "./servicio.js";
 
@@ -96,6 +97,28 @@ const verLotes = exigirAlgunPermiso(
   "ver",
 );
 
+const ESTADOS_PAGO: readonly EstadoPago[] = ["pendiente", "parcial", "pagado"];
+
+/** Filtros del listado, del resumen y de los movimientos: los mismos tres. */
+function filtroCompras(req: Request): FiltroCompras {
+  const estado = filtroTexto(req, "estadoPago");
+  if (estado !== undefined && !ESTADOS_PAGO.includes(estado as EstadoPago)) {
+    throw new ErrorValidacion("El filtro «estadoPago» debe ser pendiente, parcial o pagado.");
+  }
+  return {
+    desde: filtroFecha(req, "desde"),
+    hasta: filtroFecha(req, "hasta"),
+    proveedorId: filtroTexto(req, "proveedorId"),
+    productoId: filtroTexto(req, "productoId"),
+    productoIds: filtroLista(req, "productoIds"),
+    estadoPago: estado as EstadoPago | undefined,
+    busqueda: filtroTexto(req, "busqueda"),
+  };
+}
+
+/** Número tal como vino; si no es número, NaN y lo rechaza la validación. */
+const numeroCrudo = (valor: unknown): number => (typeof valor === "number" ? valor : Number.NaN);
+
 // --- /api/compras ----------------------------------------------------------------
 
 export const rutasCompras: Router = Router();
@@ -103,12 +126,21 @@ rutasCompras.use(exigirAutenticacion);
 
 rutasCompras.get("/", verCompras, async (req, res) => {
   const filas = await listarCompras({
-    desde: filtroFecha(req, "desde"),
-    hasta: filtroFecha(req, "hasta"),
-    proveedorId: filtroTexto(req, "proveedorId"),
+    ...filtroCompras(req),
     limite: filtroLimite(req, LIMITE_POR_DEFECTO),
   });
   res.status(200).json({ filas });
+});
+
+/** Totales de todas las compras del filtro, sin el tope del listado. */
+rutasCompras.get("/resumen", verCompras, async (req, res) => {
+  res.status(200).json({ resumen: await resumirCompras(filtroCompras(req)) });
+});
+
+/** Reporte de pago a proveedor: aperturas y abonos con su saldo, más los totales. */
+rutasCompras.get("/movimientos", verCompras, async (req, res) => {
+  const { estadoPago: _, ...filtro } = filtroCompras(req);
+  res.status(200).json(await movimientosProveedor(filtro));
 });
 
 rutasCompras.get("/:id", verCompras, async (req, res) => {
@@ -121,20 +153,22 @@ rutasCompras.post("/", crearCompras, async (req, res) => {
     throw new ErrorValidacion("Envía los productos de la compra en «lineas».");
   }
 
+  // Los valores se pasan tal como vienen: `crearCompra` valida todo junto y
+  // devuelve cada error en su campo (`lineas.<índice>.<campo>`).
   const lineas: NuevaLinea[] = datos.lineas.map((linea) => {
     if (!esObjetoPlano(linea)) throw new ErrorValidacion("Cada línea debe ser un objeto.");
     return {
-      productoId: campoTexto(linea, "productoId"),
-      cantidadComprada: campoNumero(linea, "cantidadComprada", { estricto: true }),
-      precioUnitario: campoNumero(linea, "precioUnitario"),
+      productoId: typeof linea.productoId === "string" ? linea.productoId.trim() : "",
+      cantidadComprada: numeroCrudo(linea.cantidadComprada),
+      precioUnitario: numeroCrudo(linea.precioUnitario),
     };
   });
 
   const fila = await crearCompra({
-    proveedorId: campoTexto(datos, "proveedorId"),
-    fecha: campoFecha(datos, "fecha"),
+    proveedorId: typeof datos.proveedorId === "string" ? datos.proveedorId.trim() : "",
+    fecha: typeof datos.fecha === "string" ? datos.fecha.trim() : "",
     numeroFactura: campoTextoOpcional(datos, "numeroFactura"),
-    valorFactura: campoNumero(datos, "valorFactura"),
+    valorFactura: numeroCrudo(datos.valorFactura),
     lineas,
   });
   res.status(201).json({ fila });
@@ -195,35 +229,12 @@ rutasLotes.post("/:id/devolver", devolverALote, async (req, res) => {
 export const rutasPagosProveedor: Router = Router();
 rutasPagosProveedor.use(exigirAutenticacion);
 
-/**
- * Abonos de un periodo. Es POST y no GET porque la lista de facturas puede ser
- * larga y no cabría en la dirección (URL).
- */
-rutasPagosProveedor.post("/consulta-rango", verCompras, async (req, res) => {
-  const datos = cuerpoObjeto(req.body);
-  const fechaOpcional = (nombre: string) =>
-    datos[nombre] === undefined || datos[nombre] === null ? undefined : campoFecha(datos, nombre);
-
-  let compraIds: number[] | undefined;
-  if (datos.compraIds !== undefined && datos.compraIds !== null) {
-    if (!Array.isArray(datos.compraIds)) throw new ErrorValidacion("«compraIds» debe ser una lista.");
-    compraIds = datos.compraIds.map((id) => idCompra(String(id)));
-  }
-
-  const filas = await listarPagosEnRango({
-    desde: fechaOpcional("desde"),
-    hasta: fechaOpcional("hasta"),
-    compraIds,
-  });
-  res.status(200).json({ filas });
-});
-
 rutasPagosProveedor.post("/", crearCompras, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   const fila = await crearPagoProveedor({
     compraId: idCompra(String(datos.compraId ?? "")),
-    fecha: campoFecha(datos, "fecha"),
-    monto: campoNumero(datos, "monto", { estricto: true }),
+    fecha: typeof datos.fecha === "string" ? datos.fecha.trim() : "",
+    monto: numeroCrudo(datos.monto),
   });
   res.status(201).json({ fila });
 });

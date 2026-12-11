@@ -26,6 +26,7 @@ export const claves = {
   compras: {
     todo: ["compras"] as const,
     lista: (filtro?: FiltroCompras) => ["compras", "lista", filtro ?? {}] as const,
+    resumen: (filtro?: FiltroCompras) => ["compras", "resumen", filtro ?? {}] as const,
     compra: (id: ID) => ["compras", "compra", id] as const,
     lotes: (filtro?: FiltroLotes) => ["compras", "lotes", filtro ?? {}] as const,
     disponibles: (filtro?: FiltroLotes) =>

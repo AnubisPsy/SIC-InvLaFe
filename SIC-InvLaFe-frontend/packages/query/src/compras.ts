@@ -63,7 +63,19 @@ export function useAbonosProveedor(compraId: ID | null | undefined) {
   });
 }
 
-/** Ledger histórico (facturas + abonos) para el reporte de pago a proveedor. */
+/**
+ * Totales de todas las compras del filtro, calculados por el backend: las
+ * tarjetas ya no suman la lista visible (que tiene tope).
+ */
+export function useResumenCompras(filtro?: FiltroCompras) {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.compras.resumen(filtro),
+    queryFn: () => core.compras.resumenCompras(filtro),
+  });
+}
+
+/** Reporte de pago a proveedor (facturas + abonos con su saldo) y sus totales, del backend. */
 export function useMovimientosProveedor(filtro?: FiltroCompras) {
   const core = useCore();
   return useQuery({

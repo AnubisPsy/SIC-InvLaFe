@@ -1,28 +1,31 @@
-import type { ID, RangoFechas } from "../../../shared/tipos";
+import type { ID } from "../../../shared/tipos";
 import type {
   Compra,
   CompraDetalle,
   FiltroCompras,
   FiltroLotes,
   LoteCompraDetalle,
+  MovimientosProveedor,
   NuevaCompra,
   NuevoPagoProveedor,
   PagoProveedor,
+  ResumenCompras,
 } from "./entidades";
 
 export interface RepositorioCompras {
-  /** Compras con su proveedor, sus líneas y el saldo calculado. */
+  /** Compras con su proveedor, sus líneas y sus cifras, ya filtradas por el backend. */
   listar(filtro?: FiltroCompras): Promise<CompraDetalle[]>;
   obtener(id: ID): Promise<CompraDetalle | null>;
-  /**
-   * Inserta la cabecera y sus líneas.
-   *
-   * El navegador no tiene transacciones, así que la implementación compensa:
-   * si el detalle falla, borra la cabecera recién creada en vez de dejar una
-   * factura sin productos.
-   */
+  /** Totales de todas las compras del filtro, sin el tope del listado. */
+  resumen(filtro?: FiltroCompras): Promise<ResumenCompras>;
+  /** Reporte de pago a proveedor (aperturas y abonos con su saldo) y sus totales. */
+  movimientos(filtro?: FiltroCompras): Promise<MovimientosProveedor>;
+  /** Inserta la cabecera y sus líneas; el backend lo hace en una sola transacción. */
   crear(datos: NuevaCompra): Promise<Compra>;
-  /** Borra la compra y, en cascada, sus líneas y sus abonos. */
+  /**
+   * Borra la compra y, en cascada, sus líneas y sus abonos. El backend lo
+   * rechaza si alguna línea ya tiene galones despachados.
+   */
   eliminar(id: ID): Promise<void>;
 }
 
@@ -52,15 +55,7 @@ export interface RepositorioLotes {
 
 export interface RepositorioPagosProveedor {
   listarPorCompra(compraId: ID): Promise<PagoProveedor[]>;
-  /**
-   * Abonos por fecha de pago (no de factura), acotados a un set de facturas.
-   *
-   * Lo usa el reporte histórico: necesita todos los abonos que cayeron en un
-   * rango sin importar cuándo se abrió la factura a la que pertenecen.
-   */
-  listarEnRango(
-    filtro: RangoFechas & { compraIds?: readonly ID[] },
-  ): Promise<PagoProveedor[]>;
+  /** El backend valida que el abono no supere el saldo de la factura. */
   crear(datos: NuevoPagoProveedor): Promise<PagoProveedor>;
   eliminar(id: ID): Promise<void>;
 }

@@ -67,6 +67,9 @@ export interface FilaLoteCompra {
   precio_unitario: number | string;
   cantidad_disponible: number | string;
   creado_en: string;
+  /** Calculadas por el backend: comprada − disponible (sin bajar de 0) y cantidad × precio. */
+  cantidad_despachada: number | string;
+  valor_linea: number | string;
 }
 
 export interface FilaPagoProveedor {

@@ -1,7 +1,6 @@
 import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
 import {
-  esCero,
   redondearCantidad,
   redondearMonto,
   sumarMontos,
@@ -72,9 +71,9 @@ export interface LoteCompraDetalle extends LoteCompra {
 }
 
 /**
- * Compra con todo lo que la pantalla necesita mostrar. El saldo no está en la
- * base: se deriva de `valorFactura` menos la suma de sus abonos, tal como pide
- * la regla del negocio.
+ * Compra con todo lo que la pantalla necesita mostrar. Las cifras las calcula
+ * el backend (el saldo es `valorFactura` menos la suma de sus abonos, sin bajar
+ * de cero); aquí solo se muestran.
  */
 export interface CompraDetalle extends Compra {
   proveedor: Proveedor | null;
@@ -82,11 +81,36 @@ export interface CompraDetalle extends Compra {
   totalPagado: number;
   saldoPendiente: number;
   estadoPago: EstadoPago;
-  /** Suma de las líneas; se compara con `valorFactura` para avisar de desajustes. */
+  /** Suma de las líneas. */
   totalLineas: number;
   totalComprado: number;
   totalDisponible: number;
+  /** `true` si la factura difiere de la suma de las líneas (más de medio centavo). */
+  difiereDeFactura: boolean;
 }
+
+/** Totales de todas las compras de un filtro, sin el tope del listado. */
+export interface ResumenCompras {
+  compras: number;
+  facturado: number;
+  pagado: number;
+  saldo: number;
+  /** Facturas sin saldar: pendientes o con abono parcial. */
+  porSaldar: number;
+  /** Porcentaje de lo facturado que ya se pagó, entero. */
+  porcentajePagado: number;
+  proveedoresConSaldo: number;
+}
+
+export const RESUMEN_COMPRAS_VACIO: ResumenCompras = {
+  compras: 0,
+  facturado: 0,
+  pagado: 0,
+  saldo: 0,
+  porSaldar: 0,
+  porcentajePagado: 0,
+  proveedoresConSaldo: 0,
+};
 
 export interface NuevaLineaCompra {
   productoId: ID;
@@ -109,12 +133,10 @@ export interface NuevoPagoProveedor {
 }
 
 /**
- * Filtro de listado de compras.
+ * Filtro de compras: el listado, el resumen y los movimientos.
  *
- * Los campos que Postgres puede resolver (`desde`, `hasta`, `proveedorId`,
- * `productoIds`, `limite`) los aplica el repositorio. Los derivados
- * (`soloProducto`, `estadoPago`, `busqueda`) los resuelve el caso de uso sobre
- * el resultado, porque dependen de datos calculados que no existen como columna.
+ * Todos se aplican en el backend. El caso de uso solo traduce `soloProducto`
+ * (clave de negocio) a `productoIds` con el catálogo.
  */
 export interface FiltroCompras extends RangoFechas {
   proveedorId?: ID;
@@ -142,6 +164,7 @@ export interface FiltroLotes extends RangoFechas {
   soloProducto?: "aceite" | "combustible";
   /** Solo líneas con existencia > 0, para el selector de ventas. */
   soloDisponibles?: boolean;
+  /** Factura, proveedor o producto. La aplica el backend del cuadre (`/api/cuadre`). */
   busqueda?: string;
   limite?: number;
 }
@@ -163,16 +186,6 @@ export function valorFacturaSugerido(lineas: readonly NuevaLineaCompra[]): numbe
 
 export function valorDeLinea(cantidad: number, precio: number): number {
   return redondearMonto(cantidad * precio);
-}
-
-export function saldoDeCompra(valorFactura: number, totalPagado: number): number {
-  return redondearMonto(Math.max(valorFactura - totalPagado, 0));
-}
-
-export function estadoDePago(valorFactura: number, totalPagado: number): EstadoPago {
-  if (esCero(totalPagado)) return "pendiente";
-  if (totalPagado >= valorFactura - 0.005) return "pagado";
-  return "parcial";
 }
 
 /** Cantidad ya despachada de la línea a través de ventas. */
@@ -262,7 +275,8 @@ export function validarNuevaCompra(datos: NuevaCompra): NuevaCompra {
  *
  * Reproduce cómo se anota en el cuaderno físico: una fila de "apertura" con la
  * factura completa, seguida de una fila por cada abono con su propia fecha,
- * cada una con el saldo que queda después de ese movimiento.
+ * cada una con el saldo que queda después de ese movimiento. La arma el
+ * backend, con el saldo calculado sobre todo el historial de la factura.
  */
 export interface FilaLedgerProveedor {
   fecha: FechaISO;
@@ -282,72 +296,16 @@ export interface FilaLedgerProveedor {
   saldo: number;
 }
 
-/**
- * Combina las facturas con sus abonos en un solo ledger cronológico.
- *
- * `aperturas` puede traer facturas fuera del rango de fechas que se está
- * reportando (se necesitan para saber el saldo de arrastre de un abono que sí
- * cae en el rango); el saldo se calcula igual, y luego el caso de uso decide
- * qué filas mostrar.
- */
-export function construirLedgerProveedor(
-  aperturas: readonly CompraDetalle[],
-  pagos: readonly PagoProveedor[],
-): FilaLedgerProveedor[] {
-  const pagosPorCompra = new Map<ID, PagoProveedor[]>();
-  for (const pago of pagos) {
-    const lista = pagosPorCompra.get(pago.compraId) ?? [];
-    lista.push(pago);
-    pagosPorCompra.set(pago.compraId, lista);
-  }
-
-  const filas: FilaLedgerProveedor[] = [];
-
-  for (const compra of aperturas) {
-    const cantidad = redondearCantidad(
-      compra.lineas.reduce((total, linea) => total + linea.cantidadComprada, 0),
-    );
-    let saldo = compra.valorFactura;
-
-    filas.push({
-      fecha: compra.fecha,
-      tipo: "apertura",
-      compraId: compra.id,
-      numeroFactura: compra.numeroFactura,
-      proveedor: compra.proveedor,
-      cantidad,
-      precioUnitario:
-        cantidad > 0 ? redondearMonto(compra.valorFactura / cantidad) : null,
-      cargo: compra.valorFactura,
-      abono: null,
-      saldo,
-    });
-
-    const pagosDeCompra = [...(pagosPorCompra.get(compra.id) ?? [])].sort((a, b) =>
-      a.fecha === b.fecha
-        ? a.creadoEn.localeCompare(b.creadoEn)
-        : a.fecha.localeCompare(b.fecha),
-    );
-
-    for (const pago of pagosDeCompra) {
-      saldo = redondearMonto(Math.max(saldo - pago.monto, 0));
-      filas.push({
-        fecha: pago.fecha,
-        tipo: "abono",
-        compraId: compra.id,
-        numeroFactura: compra.numeroFactura,
-        proveedor: compra.proveedor,
-        cantidad: null,
-        precioUnitario: null,
-        cargo: null,
-        abono: pago.monto,
-        saldo,
-      });
-    }
-  }
-
-  return filas.sort((a, b) => a.fecha.localeCompare(b.fecha));
+/** Reporte de pago a proveedor tal como lo arma el backend, con sus totales. */
+export interface MovimientosProveedor {
+  filas: FilaLedgerProveedor[];
+  totales: { cargos: number; abonos: number };
 }
+
+export const MOVIMIENTOS_PROVEEDOR_VACIOS: MovimientosProveedor = {
+  filas: [],
+  totales: { cargos: 0, abonos: 0 },
+};
 
 /**
  * Un abono nunca puede exceder el saldo de la factura: si lo permitiéramos, el
