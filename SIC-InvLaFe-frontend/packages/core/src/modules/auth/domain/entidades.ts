@@ -8,6 +8,13 @@ import type { MapaPermisos } from "../../acceso/domain/permisos";
 export interface SesionAuth {
   authUserId: string;
   correo: string;
+  /**
+   * Identifica este inicio de sesión en concreto (no al usuario): cambia con
+   * cada login. Lo que se lleve por sesión en el dispositivo, como la última
+   * actividad, se ata a él para que una sesión nueva no herede nada de otra.
+   * No es secreto ni sirve para autenticarse.
+   */
+  sesionId: string;
 }
 
 /**
