@@ -82,6 +82,11 @@ const CambiarContrasenaInicial = lazy(() =>
   })),
 );
 
+// Solo en `vite dev`: en el build la condición es falsa y el código se descarta.
+const MuestraEstructura = import.meta.env.DEV
+  ? lazy(() => import("./MuestraEstructura").then((m) => ({ default: m.MuestraEstructura })))
+  : null;
+
 export function Rutas() {
   return (
     <Suspense fallback={<Cargador etiqueta="Cargando el módulo…" />}>
@@ -190,6 +195,8 @@ export function Rutas() {
               </RutaModulo>
             }
           />
+
+          {MuestraEstructura && <Route path="/muestra" element={<MuestraEstructura />} />}
 
           <Route path="*" element={<NoEncontrado />} />
         </Route>

@@ -193,7 +193,7 @@ export function Cuadre() {
   return (
     <>
       <EncabezadoPagina
-        titulo="Cuadre de galones cargados"
+        titulo="Cuadre de galones"
         descripcion="Entradas por lote y salidas por venta. La diferencia debe ser cero: si no lo es, el lote se movió fuera del registro de ventas."
         acciones={
           <MenuExportar

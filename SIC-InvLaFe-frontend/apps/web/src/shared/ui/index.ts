@@ -21,6 +21,15 @@ export {
   type AnchoMinimoTabla,
 } from "./Tabla";
 export { Modal, useModal, type PropsModal } from "./Modal";
+export { PanelLateral, type PropsPanelLateral } from "./PanelLateral";
+export {
+  ContenedorLista,
+  ElementoLista,
+  ListaDetalle,
+  type PropsElementoLista,
+  type PropsListaDetalle,
+} from "./ListaDetalle";
+export { useSeleccionEnUrl } from "./useSeleccionEnUrl";
 export { Tarjeta, TarjetaMetrica } from "./Tarjeta";
 export {
   Alerta,

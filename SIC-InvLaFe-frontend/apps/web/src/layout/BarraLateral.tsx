@@ -1,35 +1,34 @@
 import { usePermisos } from "@invlafe/query";
 import { alpha, Box, Stack, Typography } from "@mui/material";
-import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { NavLink } from "react-router";
-import { NAVEGACION, RUTA_INICIO } from "../app/navegacion";
+import { agruparPorGrupo, NAVEGACION, RUTA_INICIO } from "../app/navegacion";
 import { useBarraLateral } from "../contextos/BarraLateralContexto";
 import { Marca } from "./Marca";
-import { ANCHO_COLAPSADA, ANCHO_EXPANDIDA } from "./medidas";
+import { ALTURA_ENCABEZADO, ANCHO_COLAPSADA, ANCHO_EXPANDIDA } from "./medidas";
 
+/** Oculto a la vista pero presente para el lector de pantalla. */
+const VISUALMENTE_OCULTO = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+} as const;
 
+/**
+ * Menú de escritorio y tableta. En el teléfono no se muestra: lo sustituye la
+ * barra inferior (ver `BarraInferior`).
+ */
 export function BarraLateral() {
-  const { expandida, abiertaMovil, sobrevolada, setSobrevolada, cerrarMovil } =
-    useBarraLateral();
+  const { expandida, sobrevolada, setSobrevolada } = useBarraLateral();
   const { puedeVer } = usePermisos();
-  const navegacion = useRef<HTMLElement>(null);
 
   // El menú solo lista lo que el rol puede ver: esconder la entrada evita que
   // el usuario navegue a una pantalla que el backend le va a negar.
-  const visibles = NAVEGACION.filter((entrada) => puedeVer(entrada.modulo));
-  const mostrarTexto = expandida || sobrevolada || abiertaMovil;
-
-  // En el teléfono el menú se abre encima del contenido: el foco entra en él
-  // y Escape lo cierra, como cualquier otro panel superpuesto.
-  useEffect(() => {
-    if (!abiertaMovil) return;
-    navegacion.current?.querySelector<HTMLElement>("a")?.focus();
-    const alPulsar = (evento: KeyboardEvent) => {
-      if (evento.key === "Escape") cerrarMovil();
-    };
-    document.addEventListener("keydown", alPulsar);
-    return () => document.removeEventListener("keydown", alPulsar);
-  }, [abiertaMovil, cerrarMovil]);
+  const grupos = agruparPorGrupo(NAVEGACION.filter((entrada) => puedeVer(entrada.modulo)));
+  const mostrarTexto = expandida || sobrevolada;
 
   return (
     <Box
@@ -37,12 +36,17 @@ export function BarraLateral() {
       aria-label="Menú principal"
       onMouseEnter={() => !expandida && setSobrevolada(true)}
       onMouseLeave={() => setSobrevolada(false)}
+      // Con el teclado el riel también se abre, para que se lean los nombres.
+      onFocus={() => !expandida && setSobrevolada(true)}
+      onBlur={(evento) => {
+        if (!evento.currentTarget.contains(evento.relatedTarget)) setSobrevolada(false);
+      }}
       sx={(tema) => ({
         position: "fixed",
         left: 0,
         top: 0,
         zIndex: 50,
-        display: "flex",
+        display: { xs: "none", md: "flex" },
         height: "100dvh",
         flexDirection: "column",
         borderRight: 1,
@@ -50,62 +54,86 @@ export function BarraLateral() {
         bgcolor: tema.superficie.lateral,
         width: mostrarTexto ? ANCHO_EXPANDIDA : ANCHO_COLAPSADA,
         boxShadow: sobrevolada && !expandida ? "8px 0 24px -12px rgba(12, 18, 21, 0.25)" : "none",
-        transition: tema.transitions.create(["width", "transform", "visibility", "box-shadow"], {
-          duration: 180,
-        }),
-        transform: { xs: abiertaMovil ? "translateX(0)" : "translateX(-100%)", lg: "translateX(0)" },
-        // Fuera de la pantalla también debe quedar fuera del recorrido con Tab.
-        visibility: { xs: abiertaMovil ? "visible" : "hidden", lg: "visible" },
+        transition: tema.transitions.create(["width", "box-shadow"], { duration: 180 }),
       })}
     >
       <Box
         sx={{
           display: "flex",
-          height: 60,
+          height: ALTURA_ENCABEZADO,
           flexShrink: 0,
           alignItems: "center",
           px: mostrarTexto ? 2 : 0,
           justifyContent: mostrarTexto ? "flex-start" : "center",
         }}
       >
-        <NavLink to="/" onClick={cerrarMovil} aria-label="Ir al inicio">
+        <NavLink to="/" aria-label="Ir al inicio">
           <Marca soloIsotipo={!mostrarTexto} />
         </NavLink>
       </Box>
 
       <Stack
         component="nav"
-        ref={navegacion}
         aria-label="Módulos"
         className="no-scrollbar"
-        sx={{ flex: 1, gap: 0.25, overflowY: "auto", px: mostrarTexto ? 1.5 : 1, pt: 1.5, pb: 3 }}
+        sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", px: mostrarTexto ? 1.5 : 1, pt: 1, pb: 3 }}
       >
         <EnlaceMenu
           to={RUTA_INICIO.ruta}
           icono={<RUTA_INICIO.icono size={18} aria-hidden />}
           etiqueta={RUTA_INICIO.etiqueta}
           mostrarTexto={mostrarTexto}
-          alNavegar={cerrarMovil}
           exacta
         />
 
-        {visibles.length > 0 && (
-          <Box sx={{ my: 1.25, mx: 1, borderTop: 1, borderColor: "divider" }} role="presentation" />
-        )}
-
-        {visibles.map((entrada) => (
-          <EnlaceMenu
-            key={entrada.modulo}
-            to={entrada.ruta}
-            icono={<entrada.icono size={18} aria-hidden />}
-            etiqueta={entrada.etiqueta}
-            mostrarTexto={mostrarTexto}
-            alNavegar={cerrarMovil}
-          />
+        {grupos.map((grupo) => (
+          <Box
+            key={grupo.clave}
+            component="section"
+            aria-labelledby={`grupo-menu-${grupo.clave}`}
+            sx={{ mt: mostrarTexto ? 2 : 1.25 }}
+          >
+            {/*
+              Con el riel cerrado el nombre del grupo no cabe: queda una línea
+              que separa los bloques y el nombre sigue ahí para el lector.
+            */}
+            <Typography
+              id={`grupo-menu-${grupo.clave}`}
+              sx={
+                mostrarTexto
+                  ? {
+                      px: 1.25,
+                      pb: 0.75,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      lineHeight: 1.4,
+                      color: "text.secondary",
+                      whiteSpace: "nowrap",
+                    }
+                  : VISUALMENTE_OCULTO
+              }
+            >
+              {grupo.etiqueta}
+            </Typography>
+            {!mostrarTexto && (
+              <Box role="presentation" sx={{ mx: 1.5, mb: 1.25, borderTop: 1, borderColor: "divider" }} />
+            )}
+            <Stack sx={{ gap: 0.25 }}>
+              {grupo.entradas.map((entrada) => (
+                <EnlaceMenu
+                  key={entrada.modulo}
+                  to={entrada.ruta}
+                  icono={<entrada.icono size={18} aria-hidden />}
+                  etiqueta={entrada.etiqueta}
+                  mostrarTexto={mostrarTexto}
+                />
+              ))}
+            </Stack>
+          </Box>
         ))}
 
-        {visibles.length === 0 && mostrarTexto && (
-          <Typography sx={{ px: 1.5, py: 2, fontSize: 13, lineHeight: 1.6, color: "text.secondary" }}>
+        {grupos.length === 0 && mostrarTexto && (
+          <Typography sx={{ px: 1.25, py: 2, fontSize: 13, lineHeight: 1.6, color: "text.secondary" }}>
             Tu rol todavía no tiene módulos asignados. Pide al administrador que
             configure tus permisos.
           </Typography>
@@ -120,14 +148,12 @@ function EnlaceMenu({
   icono,
   etiqueta,
   mostrarTexto,
-  alNavegar,
   exacta = false,
 }: {
   to: string;
-  icono: React.ReactNode;
+  icono: ReactNode;
   etiqueta: string;
   mostrarTexto: boolean;
-  alNavegar: () => void;
   exacta?: boolean;
 }) {
   return (
@@ -135,7 +161,6 @@ function EnlaceMenu({
       component={NavLink}
       to={to}
       end={exacta}
-      onClick={alNavegar}
       // Colapsada solo queda el icono: el nombre sigue disponible para el
       // lector de pantalla y como globo al pasar el cursor.
       aria-label={mostrarTexto ? undefined : etiqueta}
@@ -143,7 +168,7 @@ function EnlaceMenu({
       sx={{
         display: "flex",
         width: "100%",
-        minHeight: { xs: 44, lg: 38 },
+        minHeight: 38,
         alignItems: "center",
         justifyContent: mostrarTexto ? "flex-start" : "center",
         gap: 1.25,

@@ -4,9 +4,10 @@ import {
   ProveedorBarraLateral,
   useBarraLateral,
 } from "../contextos/BarraLateralContexto";
+import { BarraInferior } from "./BarraInferior";
 import { BarraLateral } from "./BarraLateral";
-import { ANCHO_COLAPSADA, ANCHO_EXPANDIDA } from "./medidas";
-import { Cortina, Encabezado } from "./Encabezado";
+import { Encabezado } from "./Encabezado";
+import { ALTURA_BARRA_INFERIOR, ANCHO_COLAPSADA, ANCHO_EXPANDIDA } from "./medidas";
 
 function Contenido() {
   // Solo `expandida` mueve el contenido: al pasar el cursor sobre la barra
@@ -38,7 +39,6 @@ function Contenido() {
       </Box>
 
       <BarraLateral />
-      <Cortina />
 
       <Box
         sx={{
@@ -46,8 +46,12 @@ function Contenido() {
           minHeight: "100dvh",
           flexDirection: "column",
           transition: (tema) => tema.transitions.create("margin-left", { duration: 180 }),
-          // El margen solo existe en escritorio: en el teléfono la barra flota encima.
-          ml: { xs: 0, lg: `${expandida ? ANCHO_EXPANDIDA : ANCHO_COLAPSADA}px` },
+          // En el teléfono no hay barra lateral; en tableta queda el riel de iconos.
+          ml: {
+            xs: 0,
+            md: `${ANCHO_COLAPSADA}px`,
+            lg: `${expandida ? ANCHO_EXPANDIDA : ANCHO_COLAPSADA}px`,
+          },
         }}
       >
         <Encabezado />
@@ -62,13 +66,19 @@ function Contenido() {
             flex: 1,
             px: { xs: 2, sm: 3, xl: 4 },
             pt: { xs: 2.5, md: 3 },
-            pb: { xs: 6, md: 5 },
+            // En el teléfono el final de la página no debe quedar bajo la barra inferior.
+            pb: {
+              xs: `calc(${ALTURA_BARRA_INFERIOR}px + env(safe-area-inset-bottom) + 32px)`,
+              md: 5,
+            },
             "&:focus": { outline: "none" },
           }}
         >
           <Outlet />
         </Box>
       </Box>
+
+      <BarraInferior />
     </Box>
   );
 }
