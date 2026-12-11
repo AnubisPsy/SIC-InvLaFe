@@ -13,6 +13,8 @@ import { ALTO_ELEMENTO_LISTA } from "./medidas";
 /** Anchos fijos y variados: un esqueleto con barras idénticas se lee como un patrón, no como texto. */
 const ANCHOS = ["72%", "56%", "84%", "64%", "48%", "78%", "60%", "68%"];
 const anchoDe = (fila: number, columna: number) => ANCHOS[(fila * 3 + columna * 5) % ANCHOS.length];
+/** Etiquetas de las tarjetas: palabras cortas («Fecha», «Total»). */
+const ANCHOS_ETIQUETA = ["64%", "48%", "80%", "56%"];
 
 /** Una línea de texto de mentira, con la altura exacta de la línea real. */
 function Linea({
@@ -110,12 +112,20 @@ export function EsqueletoTabla({
               sx={{ py: 1.125, px: 1.5, fontSize: 14, lineHeight: 1.45 }}
             >
               {fila === 0 && indice === 0 && <TextoOculto>{etiqueta}</TextoOculto>}
-              <Linea
-                ancho={columna.ancho ?? anchoDe(fila, indice)}
-                tamano={14}
-                interlineado={1.45}
-                alinear={columna.alineacion === "derecha" ? "fin" : "inicio"}
-              />
+              {/* La etiqueta del par solo aparece en la vista de tarjetas (la tabla la muestra). */}
+              {indice > 0 && (
+                <Box data-esqueleto-etiqueta="" sx={{ display: "none", width: "32%", flexShrink: 0 }}>
+                  <Linea ancho={ANCHOS_ETIQUETA[(fila + indice) % ANCHOS_ETIQUETA.length]} tamano={13} interlineado={1.45} />
+                </Box>
+              )}
+              <Box data-esqueleto-valor="" sx={{ flex: 1, minWidth: 0 }}>
+                <Linea
+                  ancho={columna.ancho ?? anchoDe(fila, indice)}
+                  tamano={14}
+                  interlineado={1.45}
+                  alinear={columna.alineacion === "derecha" ? "fin" : "inicio"}
+                />
+              </Box>
             </TableCell>
           ))}
         </TableRow>

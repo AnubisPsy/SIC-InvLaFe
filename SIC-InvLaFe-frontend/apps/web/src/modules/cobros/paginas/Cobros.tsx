@@ -29,6 +29,7 @@ import {
   EstadoVacio,
   Etiqueta,
   Fila,
+  FilaEstadoTabla,
   Selector,
   Subtexto,
   Tabla,
@@ -340,15 +341,13 @@ export function Cobros() {
             anuncio={(n) => (n === 1 ? "1 venta con saldo" : `${n} ventas con saldo`)}
             datos={ventas}
             vacio={
-              <Fila>
-                <Celda colSpan={8}>
-                  <EstadoVacio
-                    icono={<CheckCircle2 size={24} aria-hidden />}
-                    titulo="No hay saldos pendientes"
-                    descripcion="Todas las ventas del periodo están cobradas, o no hay ventas registradas."
-                  />
-                </Celda>
-              </Fila>
+              <FilaEstadoTabla>
+                <EstadoVacio
+                  icono={<CheckCircle2 size={24} aria-hidden />}
+                  titulo="No hay saldos pendientes"
+                  descripcion="Todas las ventas del periodo están cobradas, o no hay ventas registradas."
+                />
+              </FilaEstadoTabla>
             }
           >
             {(items) =>

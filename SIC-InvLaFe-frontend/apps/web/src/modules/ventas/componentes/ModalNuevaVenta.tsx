@@ -89,6 +89,7 @@ export function ModalNuevaVenta({
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
       error={registrar.error}
+      tituloError="No se pudo registrar la venta"
       ocupado={registrar.isPending}
       titulo="Registrar carga"
       descripcion="Al guardar se descuenta la cantidad del lote y el cliente queda debiendo el total."
