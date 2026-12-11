@@ -1,6 +1,5 @@
 import {
   formatearFecha,
-  mensajeDeError,
   type ClaveModulo,
   type DatosContacto,
 } from "@invlafe/core";
@@ -9,7 +8,6 @@ import { Box, Stack, Typography } from "@mui/material";
 import { Pencil, Plus, Trash2, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
-  Alerta,
   Boton,
   Cabecera,
   Celda,
@@ -18,8 +16,9 @@ import {
   EstadoConsulta,
   EstadoVacio,
   Fila,
-  Modal,
+  ModalConfirmacion,
   Tabla,
+  useAccion,
   useModal,
   usePuede,
 } from "../../../shared/ui";
@@ -70,7 +69,11 @@ export function PanelContactos({
   const consulta = usarLista();
   const crear = usarCrear();
   const actualizar = usarActualizar();
-  const eliminar = usarEliminar();
+  const eliminar = useAccion(usarEliminar(), { exito: `${singular.charAt(0).toUpperCase()}${singular.slice(1)} eliminado` });
+  const cerrarEliminar = () => {
+    setAEliminar(null);
+    eliminar.reiniciar();
+  };
 
   /**
    * El catálogo se filtra en memoria y no en la base: son listas de decenas de
@@ -117,12 +120,6 @@ export function PanelContactos({
         )}
       </Stack>
 
-      {eliminar.error && (
-        <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo eliminar">
-          {mensajeDeError(eliminar.error)}
-        </Alerta>
-      )}
-
       <Tabla>
         <Cabecera>
           <Fila>
@@ -135,8 +132,9 @@ export function PanelContactos({
         <Cuerpo>
           <EstadoConsulta
             enTabla
-            cargando={consulta.isPending}
-            error={consulta.error}
+            consulta={consulta}
+            columnas={4}
+            anuncio={(n) => `${n} ${n === 1 ? singular : plural}`}
             datos={visibles}
             vacio={
               <Fila>
@@ -226,37 +224,24 @@ export function PanelContactos({
         }}
       />
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(aEliminar)}
-        alCerrar={() => setAEliminar(null)}
+        alCerrar={cerrarEliminar}
         titulo={`Eliminar ${singular}`}
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setAEliminar(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={eliminar.isPending}
-              onClick={() => {
-                if (!aEliminar) return;
-                eliminar.mutate(aEliminar.id, {
-                  onSuccess: () => setAEliminar(null),
-                });
-              }}
-            >
-              Eliminar
-            </Boton>
-          </>
-        }
+        tituloError={`No se pudo eliminar el ${singular}`}
+        textoConfirmar="Eliminar"
+        guardando={eliminar.guardando}
+        error={eliminar.error}
+        alConfirmar={() => {
+          if (aEliminar) eliminar.ejecutar(aEliminar.id, { alExito: cerrarEliminar });
+        }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se eliminará <strong>{aEliminar?.nombre}</strong> del catálogo. Los
           movimientos ya registrados a su nombre no se borran, pero la base puede
           rechazar el borrado si todavía hay alguno que lo referencia.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
     </>
   );
 }

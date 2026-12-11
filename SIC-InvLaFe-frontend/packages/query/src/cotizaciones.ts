@@ -5,7 +5,7 @@ import type {
   FiltroCotizaciones,
   ID,
 } from "@invlafe/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
 
@@ -13,6 +13,9 @@ export function useCotizaciones(filtro?: FiltroCotizaciones) {
   const core = useCore();
   return useQuery({
     queryKey: claves.cotizaciones.lista(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.cotizaciones.listar(filtro),
   });
 }

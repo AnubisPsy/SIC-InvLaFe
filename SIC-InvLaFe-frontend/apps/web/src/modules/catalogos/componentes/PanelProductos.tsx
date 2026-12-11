@@ -1,4 +1,7 @@
-import { MODULOS, mensajeDeError, type Producto } from "@invlafe/core";
+import {
+  MODULOS,
+  type Producto,
+} from "@invlafe/core";
 import {
   useCrearProducto,
   useActualizarProducto,
@@ -9,7 +12,6 @@ import { Box, Stack, Typography } from "@mui/material";
 import { Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
-  Alerta,
   Boton,
   Cabecera,
   Celda,
@@ -18,8 +20,9 @@ import {
   EstadoConsulta,
   EstadoVacio,
   Fila,
-  Modal,
+  ModalConfirmacion,
   Tabla,
+  useAccion,
   useModal,
   usePuede,
 } from "../../../shared/ui";
@@ -37,7 +40,11 @@ export function PanelProductos() {
   const consulta = useProductos();
   const crear = useCrearProducto();
   const actualizar = useActualizarProducto();
-  const eliminar = useEliminarProducto();
+  const eliminar = useAccion(useEliminarProducto(), { exito: "Producto eliminado" });
+  const cerrarEliminar = () => {
+    setAEliminar(null);
+    eliminar.reiniciar();
+  };
 
   const visibles = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
@@ -74,12 +81,6 @@ export function PanelProductos() {
         )}
       </Stack>
 
-      {eliminar.error && (
-        <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo eliminar">
-          {mensajeDeError(eliminar.error)}
-        </Alerta>
-      )}
-
       <Tabla>
         <Cabecera>
           <Fila>
@@ -90,8 +91,9 @@ export function PanelProductos() {
         <Cuerpo>
           <EstadoConsulta
             enTabla
-            cargando={consulta.isPending}
-            error={consulta.error}
+            consulta={consulta}
+            columnas={2}
+            anuncio={(n) => (n === 1 ? "1 producto" : `${n} productos`)}
             datos={visibles}
             vacio={
               <Fila>
@@ -176,30 +178,17 @@ export function PanelProductos() {
         }}
       />
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(aEliminar)}
-        alCerrar={() => setAEliminar(null)}
+        alCerrar={cerrarEliminar}
         titulo="Eliminar producto"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setAEliminar(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={eliminar.isPending}
-              onClick={() => {
-                if (!aEliminar) return;
-                eliminar.mutate(aEliminar.id, {
-                  onSuccess: () => setAEliminar(null),
-                });
-              }}
-            >
-              Eliminar
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo eliminar el producto"
+        textoConfirmar="Eliminar"
+        guardando={eliminar.guardando}
+        error={eliminar.error}
+        alConfirmar={() => {
+          if (aEliminar) eliminar.ejecutar(aEliminar.id, { alExito: cerrarEliminar });
+        }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se eliminará <strong>{aEliminar?.nombre}</strong> del catálogo. Los
@@ -207,7 +196,7 @@ export function PanelProductos() {
           base puede rechazar el borrado si todavía hay algún lote o venta que
           lo referencia.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
     </>
   );
 }

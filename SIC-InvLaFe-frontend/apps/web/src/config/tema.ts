@@ -127,6 +127,8 @@ export function construirTema(modo: PaletteMode) {
     bordeSuave: claro ? neutro[100] : "rgba(255, 255, 255, 0.06)",
     // Contraste ≥ 3:1 con el fondo: el borde es lo que dice «aquí se escribe».
     bordeCampo: claro ? "#808d93" : "#64737a",
+    /** Sombra de lo que flota sobre la página (menús, diálogos, avisos). */
+    sombra: sombraFlotante(claro),
   };
 
   // En modo oscuro el acento y los estados suben de tono: el 600 de petróleo
@@ -207,7 +209,10 @@ export function construirTema(modo: PaletteMode) {
           "@media (prefers-reduced-motion: reduce)": {
             "*, *::before, *::after": {
               animationDuration: "0.01ms !important",
+              // Sin esto, una animación infinita de 0,01 ms parpadea sin parar.
+              animationIterationCount: "1 !important",
               transitionDuration: "0.01ms !important",
+              scrollBehavior: "auto !important",
             },
           },
         },
@@ -411,6 +416,7 @@ declare module "@mui/material/styles" {
       borde: string;
       bordeSuave: string;
       bordeCampo: string;
+      sombra: string;
     };
   }
 }

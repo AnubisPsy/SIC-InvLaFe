@@ -5,7 +5,6 @@ import {
   formatearCantidad,
   formatearMonto,
   hoyISO,
-  mensajeDeError,
   parsearNumero,
   subtotalDeLinea,
   totalCotizado,
@@ -24,13 +23,13 @@ import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ETIQUETAS_ESTADO_COTIZACION } from "../../../shared/componentes/Estados";
 import {
-  Alerta,
   AreaTexto,
   Boton,
   Campo,
   Entrada,
   Modal,
   Selector,
+  useAvisos,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -81,11 +80,8 @@ export function ModalCotizacion({
   const actualizar = useActualizarCotizacion();
 
   const mutacion = cotizacion ? actualizar : crear;
+  const avisos = useAvisos();
   const campos = erroresDeCampo(mutacion.error);
-  const errorGeneral =
-    mutacion.error && Object.keys(campos).length === 0
-      ? mensajeDeError(mutacion.error)
-      : null;
 
   // Al abrir en modo edición se precarga la cotización; al abrir en modo alta
   // se limpia, para no arrastrar lo que quedó de la vez anterior.
@@ -148,6 +144,11 @@ export function ModalCotizacion({
     );
   }
 
+  function alGuardar() {
+    avisos.exito(cotizacion ? "Cotización actualizada" : "Cotización creada");
+    cerrarYLimpiar();
+  }
+
   function cerrarYLimpiar() {
     crear.reset();
     actualizar.reset();
@@ -156,6 +157,8 @@ export function ModalCotizacion({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    // Un Enter repetido mientras se guarda no envía otra vez.
+    if (mutacion.isPending) return;
 
     const datos = {
       clienteId: cabecera.clienteId,
@@ -168,10 +171,10 @@ export function ModalCotizacion({
     if (cotizacion) {
       actualizar.mutate(
         { id: cotizacion.id, datos },
-        { onSuccess: cerrarYLimpiar },
+        { onSuccess: alGuardar },
       );
     } else {
-      crear.mutate(datos, { onSuccess: cerrarYLimpiar });
+      crear.mutate(datos, { onSuccess: alGuardar });
     }
   }
 
@@ -179,6 +182,8 @@ export function ModalCotizacion({
     <Modal
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
+      error={mutacion.error}
+      ocupado={mutacion.isPending}
       titulo={cotizacion ? "Editar cotización" : "Nueva cotización"}
       descripcion="Una línea por producto cotizado. El total se calcula solo."
       ancho="xl"
@@ -204,8 +209,6 @@ export function ModalCotizacion({
         sx={{ display: "flex", flexDirection: "column", gap: 3 }}
         noValidate
       >
-        {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
         <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { sm: "repeat(3, 1fr)" } }}>
           <Campo etiqueta="Cliente" requerido error={campos.clienteId}>
             {(props) => (

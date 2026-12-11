@@ -36,8 +36,6 @@ import {
   TarjetaMetrica,
   usePuede,
 } from "../../../shared/ui";
-import { exportarReporteExcel } from "../../../shared/utiles/exportarExcel";
-import { construirDocumentoPdf } from "../../../shared/utiles/exportarPdf";
 import {
   fechaISOaDate,
   nombreArchivoReporte,
@@ -158,10 +156,17 @@ export function Cobros() {
               previsualizar.abrir({
                 titulo: reporte.titulo,
                 nombreArchivo: nombreArchivoReporte(reporte),
-                construir: () => construirDocumentoPdf(reporte),
+                // jspdf solo se descarga cuando alguien exporta.
+                construir: async () => {
+                  const { construirDocumentoPdf } = await import("../../../shared/utiles/exportarPdf");
+                  return construirDocumentoPdf(reporte);
+                },
               });
             }}
-            alElegirExcel={() => exportarReporteExcel(construirReporte())}
+            alElegirExcel={async () => {
+              const { exportarReporteExcel } = await import("../../../shared/utiles/exportarExcel");
+              await exportarReporteExcel(construirReporte());
+            }}
           />
         }
       />
@@ -330,8 +335,9 @@ export function Cobros() {
         <Cuerpo>
           <EstadoConsulta
             enTabla
-            cargando={consulta.isPending}
-            error={consulta.error}
+            consulta={consulta}
+            columnas={8}
+            anuncio={(n) => (n === 1 ? "1 venta con saldo" : `${n} ventas con saldo`)}
             datos={ventas}
             vacio={
               <Fila>

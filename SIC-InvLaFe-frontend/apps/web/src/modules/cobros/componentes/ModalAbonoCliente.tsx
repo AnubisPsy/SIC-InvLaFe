@@ -22,6 +22,9 @@ import {
   Cargador,
   Entrada,
   Modal,
+  ModalConfirmacion,
+  useAccion,
+  useAvisos,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -42,8 +45,13 @@ export function ModalAbonoCliente({
 
   const abonos = useAbonosCliente(venta?.id);
   const registrar = useRegistrarAbonoCliente();
-  const eliminar = useEliminarAbonoCliente();
+  const eliminar = useAccion(useEliminarAbonoCliente(), { exito: "Abono eliminado" });
+  const cerrarEliminar = () => {
+    setAbonoAEliminar(null);
+    eliminar.reiniciar();
+  };
 
+  const avisos = useAvisos();
   const campos = erroresDeCampo(registrar.error);
   const errorGeneral =
     registrar.error && Object.keys(campos).length === 0
@@ -59,12 +67,14 @@ export function ModalAbonoCliente({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    if (registrar.isPending) return;
     if (!venta) return;
 
     registrar.mutate(
       { ventaId: venta.id, fecha, monto: parsearNumero(monto) ?? 0 },
       {
         onSuccess: () => {
+          avisos.exito("Abono registrado");
           setMonto("");
           registrar.reset();
         },
@@ -79,6 +89,10 @@ export function ModalAbonoCliente({
       <Modal
         abierto={Boolean(venta)}
         alCerrar={cerrarYLimpiar}
+        error={registrar.error}
+        // El formulario pinta su alerta junto a los campos; aquí solo se enfoca.
+        mensajeError={null}
+        ocupado={registrar.isPending}
         titulo="Cobro al cliente"
         descripcion={
           venta
@@ -216,7 +230,7 @@ export function ModalAbonoCliente({
                             tamano="sm"
                             aria-label={`Eliminar abono del ${formatearFecha(abono.fecha)} por ${formatearMonto(abono.monto)}`}
                             onClick={() => {
-                              eliminar.reset();
+                              eliminar.reiniciar();
                               setAbonoAEliminar(abono);
                             }}
                             iconoInicio={
@@ -252,44 +266,25 @@ export function ModalAbonoCliente({
         )}
       </Modal>
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(abonoAEliminar)}
-        alCerrar={() => setAbonoAEliminar(null)}
+        alCerrar={cerrarEliminar}
         titulo="Eliminar abono"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setAbonoAEliminar(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={eliminar.isPending}
-              onClick={() => {
-                if (!abonoAEliminar) return;
-                eliminar.mutate(abonoAEliminar.id, {
-                  onSuccess: () => setAbonoAEliminar(null),
-                });
-              }}
-            >
-              Eliminar abono
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo eliminar el abono"
+        textoConfirmar="Eliminar abono"
+        guardando={eliminar.guardando}
+        error={eliminar.error}
+        alConfirmar={() => {
+          if (abonoAEliminar) eliminar.ejecutar(abonoAEliminar.id, { alExito: cerrarEliminar });
+        }}
       >
-        {eliminar.error && (
-          <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo eliminar el abono">
-            {mensajeDeError(eliminar.error)}
-          </Alerta>
-        )}
-
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se eliminará el abono del{" "}
           <strong>{abonoAEliminar ? formatearFecha(abonoAEliminar.fecha) : ""}</strong> por{" "}
           <strong>{abonoAEliminar ? formatearMonto(abonoAEliminar.monto) : ""}</strong>, y su
           monto volverá a sumarse al saldo pendiente de esta venta.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
     </>
   );
 }

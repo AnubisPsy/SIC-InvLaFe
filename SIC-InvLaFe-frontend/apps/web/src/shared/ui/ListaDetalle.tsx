@@ -1,7 +1,7 @@
 import { Box, Stack, Typography, useMediaQuery, type Theme } from "@mui/material";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { ALTURA_ENCABEZADO } from "./medidas";
+import { ALTO_ELEMENTO_LISTA, ALTURA_ENCABEZADO } from "./medidas";
 
 export interface PropsListaDetalle {
   /** Nombre de la lista, para el botón «Volver a …» del teléfono. */
@@ -165,7 +165,7 @@ export function ElementoLista({ seleccionado, alElegir, titulo, subtitulo, valor
           alignItems: "flex-start",
           justifyContent: "space-between",
           gap: 2,
-          minHeight: { xs: 64, md: 60 },
+          minHeight: ALTO_ELEMENTO_LISTA,
           px: 1.75,
           py: 1.25,
           border: 0,

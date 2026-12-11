@@ -5,7 +5,7 @@ import type {
   NuevaCompra,
   NuevoPagoProveedor,
 } from "@invlafe/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
 
@@ -14,6 +14,9 @@ export function useCompras(filtro?: FiltroCompras) {
   const core = useCore();
   return useQuery({
     queryKey: claves.compras.lista(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.compras.listarCompras(filtro),
   });
 }
@@ -71,6 +74,9 @@ export function useResumenCompras(filtro?: FiltroCompras) {
   const core = useCore();
   return useQuery({
     queryKey: claves.compras.resumen(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.compras.resumenCompras(filtro),
   });
 }
@@ -80,6 +86,9 @@ export function useMovimientosProveedor(filtro?: FiltroCompras) {
   const core = useCore();
   return useQuery({
     queryKey: claves.compras.movimientos(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.compras.listarMovimientosProveedor(filtro),
   });
 }

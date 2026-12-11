@@ -2,7 +2,6 @@ import {
   MODULOS,
   formatearFecha,
   iniciales,
-  mensajeDeError,
   type UsuarioDetalle,
 } from "@invlafe/core";
 import {
@@ -14,7 +13,6 @@ import { alpha, Box, Stack, Typography } from "@mui/material";
 import { Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import {
-  Alerta,
   Boton,
   Cabecera,
   Celda,
@@ -23,8 +21,9 @@ import {
   EstadoVacio,
   Fila,
   Insignia,
-  Modal,
+  ModalConfirmacion,
   Tabla,
+  useAccion,
   usePuede,
   useModal,
 } from "../../../shared/ui";
@@ -37,8 +36,12 @@ export function PanelUsuarios() {
   const permisos = usePuede(MODULOS.USUARIOS_ROLES);
   const modalUsuario = useModal();
   const consulta = useUsuarios();
-  const cambiarActivo = useCambiarActivoUsuario();
-  const eliminar = useEliminarUsuario();
+  const cambiarActivo = useAccion(useCambiarActivoUsuario(), { errorEnAviso: true });
+  const eliminar = useAccion(useEliminarUsuario(), { exito: "Usuario eliminado" });
+  const cerrarEliminar = () => {
+    setAEliminar(null);
+    eliminar.reiniciar();
+  };
 
   function abrirNuevo() {
     setEnEdicion(null);
@@ -55,18 +58,6 @@ export function PanelUsuarios() {
         )}
       </Box>
 
-      {eliminar.error && (
-        <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo eliminar">
-          {mensajeDeError(eliminar.error)}
-        </Alerta>
-      )}
-
-      {cambiarActivo.error && (
-        <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo cambiar el estado">
-          {mensajeDeError(cambiarActivo.error)}
-        </Alerta>
-      )}
-
       <Tabla anchoMinimo="md">
         <Cabecera>
           <Fila>
@@ -82,8 +73,9 @@ export function PanelUsuarios() {
         <Cuerpo>
           <EstadoConsulta
             enTabla
-            cargando={consulta.isPending}
-            error={consulta.error}
+            consulta={consulta}
+            columnas={7}
+            anuncio={(n) => (n === 1 ? "1 usuario" : `${n} usuarios`)}
             datos={consulta.data}
             vacio={
               <Fila>
@@ -182,10 +174,12 @@ export function PanelUsuarios() {
                             variante="fantasma"
                             tamano="sm"
                             onClick={() =>
-                              cambiarActivo.mutate({
-                                id: usuario.id,
-                                activo: !usuario.activo,
-                              })
+                              cambiarActivo.ejecutar(
+                                { id: usuario.id, activo: !usuario.activo },
+                                {
+                                  exito: `${usuario.nombre} quedó ${usuario.activo ? "desactivado" : "activado"}`,
+                                },
+                              )
                             }
                           >
                             {usuario.activo ? "Desactivar" : "Activar"}
@@ -233,30 +227,17 @@ export function PanelUsuarios() {
         }}
       />
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(aEliminar)}
-        alCerrar={() => setAEliminar(null)}
+        alCerrar={cerrarEliminar}
         titulo="Eliminar usuario"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setAEliminar(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={eliminar.isPending}
-              onClick={() => {
-                if (!aEliminar) return;
-                eliminar.mutate(aEliminar.id, {
-                  onSuccess: () => setAEliminar(null),
-                });
-              }}
-            >
-              Eliminar
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo eliminar el usuario"
+        textoConfirmar="Eliminar"
+        guardando={eliminar.guardando}
+        error={eliminar.error}
+        alConfirmar={() => {
+          if (aEliminar) eliminar.ejecutar(aEliminar.id, { alExito: cerrarEliminar });
+        }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se eliminará <strong>{aEliminar?.nombre}</strong> del sistema junto con
@@ -268,7 +249,7 @@ export function PanelUsuarios() {
           <strong>desactívalo</strong> en lugar de eliminarlo: conserva su
           historial y puedes reactivarlo cuando haga falta.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
     </>
   );
 }

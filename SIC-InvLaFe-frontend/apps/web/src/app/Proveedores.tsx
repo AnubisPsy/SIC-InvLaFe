@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { leerEntorno } from "../config/entorno";
 import { ProveedorTema } from "../contextos/TemaContexto";
+import { ProveedorAvisos } from "../shared/ui/Avisos";
 
 let contenedor: ContenedorCore | null = null;
 
@@ -51,7 +52,9 @@ export function Proveedores({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={clienteQuery}>
       <ProveedorCore contenedor={obtenerContenedor()}>
-        <ProveedorTema>{children}</ProveedorTema>
+        <ProveedorTema>
+          <ProveedorAvisos>{children}</ProveedorAvisos>
+        </ProveedorTema>
       </ProveedorCore>
     </QueryClientProvider>
   );

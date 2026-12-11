@@ -1,7 +1,6 @@
 import {
   AYUDA_NOMBRE_USUARIO,
   LARGO_MINIMO_CONTRASENA,
-  mensajeDeError,
   type UsuarioDetalle,
 } from "@invlafe/core";
 import { useActualizarUsuario, useCrearUsuario, useRoles } from "@invlafe/query";
@@ -15,6 +14,7 @@ import {
   Entrada,
   Modal,
   Selector,
+  useAvisos,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -47,11 +47,8 @@ export function ModalUsuario({
   const actualizar = useActualizarUsuario();
 
   const mutacion = usuario ? actualizar : crear;
+  const avisos = useAvisos();
   const campos = erroresDeCampo(mutacion.error);
-  const errorGeneral =
-    mutacion.error && Object.keys(campos).length === 0
-      ? mensajeDeError(mutacion.error)
-      : null;
 
   useEffect(() => {
     if (!abierto) return;
@@ -74,6 +71,11 @@ export function ModalUsuario({
     );
   }, [abierto, usuario]);
 
+  function alGuardar() {
+    avisos.exito(usuario ? "Usuario actualizado" : "Usuario creado");
+    cerrarYLimpiar();
+  }
+
   function cerrarYLimpiar() {
     crear.reset();
     actualizar.reset();
@@ -82,6 +84,8 @@ export function ModalUsuario({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    // Un Enter repetido mientras se guarda no envía otra vez.
+    if (mutacion.isPending) return;
 
     const datos = {
       nombre: formulario.nombre,
@@ -96,9 +100,9 @@ export function ModalUsuario({
     };
 
     if (usuario) {
-      actualizar.mutate({ id: usuario.id, datos }, { onSuccess: cerrarYLimpiar });
+      actualizar.mutate({ id: usuario.id, datos }, { onSuccess: alGuardar });
     } else {
-      crear.mutate(datos, { onSuccess: cerrarYLimpiar });
+      crear.mutate(datos, { onSuccess: alGuardar });
     }
   }
 
@@ -106,6 +110,8 @@ export function ModalUsuario({
     <Modal
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
+      error={mutacion.error}
+      ocupado={mutacion.isPending}
       titulo={usuario ? "Editar usuario" : "Nuevo usuario"}
       ancho="md"
       acciones={
@@ -130,8 +136,6 @@ export function ModalUsuario({
         noValidate
         sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
       >
-        {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
         {!usuario && (
           <Alerta tipo="info">
             Se creará el usuario del sistema <strong>y su cuenta de acceso</strong>:

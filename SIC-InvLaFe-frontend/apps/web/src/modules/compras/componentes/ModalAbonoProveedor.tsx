@@ -18,6 +18,7 @@ import {
   Cargador,
   Entrada,
   Modal,
+  useAvisos,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -43,6 +44,7 @@ export function ModalAbonoProveedor({
   const abonos = useAbonosProveedor(compra?.id);
   const registrar = useRegistrarAbonoProveedor();
 
+  const avisos = useAvisos();
   const campos = erroresDeCampo(registrar.error);
   const errorGeneral =
     registrar.error && Object.keys(campos).length === 0
@@ -58,6 +60,7 @@ export function ModalAbonoProveedor({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    if (registrar.isPending) return;
     if (!compra) return;
 
     registrar.mutate(
@@ -68,6 +71,7 @@ export function ModalAbonoProveedor({
       },
       {
         onSuccess: () => {
+          avisos.exito("Abono registrado");
           setMonto("");
           registrar.reset();
         },
@@ -81,6 +85,10 @@ export function ModalAbonoProveedor({
     <Modal
       abierto={Boolean(compra)}
       alCerrar={cerrarYLimpiar}
+      error={registrar.error}
+      // El formulario pinta su alerta junto a los campos; aquí solo se enfoca.
+      mensajeError={null}
+      ocupado={registrar.isPending}
       titulo="Abonos al proveedor"
       descripcion={
         compra

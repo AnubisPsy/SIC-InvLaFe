@@ -13,7 +13,14 @@ import {
 import { useConvertirCotizacion } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Alerta, Boton, Campo, Entrada, Modal } from "../../../shared/ui";
+import {
+  Alerta,
+  Boton,
+  Campo,
+  Entrada,
+  Modal,
+  useAvisos,
+} from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 import { SelectorLote } from "../../ventas/componentes/SelectorLote";
 
@@ -48,6 +55,7 @@ export function ModalConvertir({
 
   const convertir = useConvertirCotizacion();
 
+  const avisos = useAvisos();
   const campos = erroresDeCampo(convertir.error);
   // Errores del servidor sin campo propio en este formulario (p. ej. «lineas» o
   // «clienteId»): van a la alerta de arriba para que no se pierdan.
@@ -118,6 +126,11 @@ export function ModalConvertir({
     }));
   }
 
+  function alGuardar() {
+    avisos.exito("Cotización convertida en venta");
+    cerrarYLimpiar();
+  }
+
   function cerrarYLimpiar() {
     convertir.reset();
     alCerrar();
@@ -125,11 +138,13 @@ export function ModalConvertir({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    // Un Enter repetido mientras se guarda no envía otra vez.
+    if (convertir.isPending) return;
     if (!cotizacion) return;
 
     convertir.mutate(
       { id: cotizacion.id, datos: { fecha, numeroFactura, lineas } },
-      { onSuccess: cerrarYLimpiar },
+      { onSuccess: alGuardar },
     );
   }
 
@@ -137,6 +152,9 @@ export function ModalConvertir({
     <Modal
       abierto={Boolean(cotizacion)}
       alCerrar={cerrarYLimpiar}
+      error={convertir.error}
+      mensajeError={errorGeneral}
+      ocupado={convertir.isPending}
       titulo="Convertir en venta"
       descripcion={
         cotizacion
@@ -162,8 +180,6 @@ export function ModalConvertir({
     >
       {cotizacion && (
         <Box component="form" id="formulario-convertir" onSubmit={enviar} sx={{ display: "flex", flexDirection: "column", gap: 3 }} noValidate>
-          {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
           <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { sm: "repeat(2, 1fr)" } }}>
             <Campo etiqueta="Fecha de la venta" requerido error={campos.fecha}>
               {(props) => (

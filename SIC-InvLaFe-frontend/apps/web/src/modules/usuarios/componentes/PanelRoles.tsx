@@ -32,8 +32,11 @@ import {
   Entrada,
   Fila,
   Modal,
+  ModalConfirmacion,
   Tabla,
   Tarjeta,
+  useAccion,
+  useAvisos,
   usePuede,
   useModal,
 } from "../../../shared/ui";
@@ -46,7 +49,11 @@ export function PanelRoles() {
   const permisos = usePuede(MODULOS.USUARIOS_ROLES);
   const modalRol = useModal();
   const roles = useRoles();
-  const eliminar = useEliminarRol();
+  const eliminar = useAccion(useEliminarRol(), { exito: "Rol eliminado" });
+  const cerrarEliminar = () => {
+    setAEliminar(null);
+    eliminar.reiniciar();
+  };
 
   // Selecciona el primer rol en cuanto cargan, para que el panel no arranque vacío.
   useEffect(() => {
@@ -78,12 +85,6 @@ export function PanelRoles() {
         }
         sinRelleno
       >
-        {eliminar.error && (
-          <Box sx={{ p: 2 }}>
-            <Alerta tipo="error">{mensajeDeError(eliminar.error)}</Alerta>
-          </Box>
-        )}
-
         {roles.isPending ? (
           <Cargador etiqueta="Cargando roles…" />
         ) : roles.data && roles.data.length > 0 ? (
@@ -168,39 +169,29 @@ export function PanelRoles() {
 
       <ModalRol abierto={modalRol.abierto} alCerrar={modalRol.cerrar} />
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(aEliminar)}
-        alCerrar={() => setAEliminar(null)}
+        alCerrar={cerrarEliminar}
         titulo="Eliminar rol"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setAEliminar(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={eliminar.isPending}
-              onClick={() => {
-                if (!aEliminar) return;
-                eliminar.mutate(aEliminar.id, {
-                  onSuccess: () => {
-                    if (rolSeleccionado === aEliminar.id) setRolSeleccionado(null);
-                    setAEliminar(null);
-                  },
-                });
-              }}
-            >
-              Eliminar
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo eliminar el rol"
+        textoConfirmar="Eliminar"
+        guardando={eliminar.guardando}
+        error={eliminar.error}
+        alConfirmar={() => {
+          if (!aEliminar) return;
+          eliminar.ejecutar(aEliminar.id, {
+            alExito: () => {
+              if (rolSeleccionado === aEliminar.id) setRolSeleccionado(null);
+              cerrarEliminar();
+            },
+          });
+        }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se eliminará el rol <strong>{aEliminar?.nombre}</strong> y sus permisos.
           No es posible si todavía hay usuarios con ese rol asignado.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
     </Box>
   );
 }
@@ -215,11 +206,8 @@ function ModalRol({
   const [nombre, setNombre] = useState("");
   const crear = useCrearRol();
 
+  const avisos = useAvisos();
   const campos = erroresDeCampo(crear.error);
-  const errorGeneral =
-    crear.error && Object.keys(campos).length === 0
-      ? mensajeDeError(crear.error)
-      : null;
 
   function cerrarYLimpiar() {
     setNombre("");
@@ -229,13 +217,24 @@ function ModalRol({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
-    crear.mutate({ nombre }, { onSuccess: cerrarYLimpiar });
+    if (crear.isPending) return;
+    crear.mutate(
+      { nombre },
+      {
+        onSuccess: () => {
+          avisos.exito("Rol creado");
+          cerrarYLimpiar();
+        },
+      },
+    );
   }
 
   return (
     <Modal
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
+      error={crear.error}
+      ocupado={crear.isPending}
       titulo="Nuevo rol"
       descripcion="Crea el rol y luego marca qué puede hacer en cada módulo."
       ancho="sm"
@@ -251,12 +250,6 @@ function ModalRol({
       }
     >
       <form id="formulario-rol" onSubmit={enviar} noValidate>
-        {errorGeneral && (
-          <Alerta tipo="error" sx={{ mb: 2 }}>
-            {errorGeneral}
-          </Alerta>
-        )}
-
         <Campo etiqueta="Nombre del rol" requerido error={campos.nombre}>
           {(props) => (
             <Entrada

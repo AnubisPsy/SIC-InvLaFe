@@ -1,4 +1,5 @@
 import {
+  LinearProgress,
   Table as MuiTable,
   TableBody,
   TableCell,
@@ -9,7 +10,8 @@ import {
   type SxProps,
   type Theme,
 } from "@mui/material";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { ContextoTabla, RECARGA_INACTIVA, type EstadoRecargaTabla } from "./contextoTabla";
 
 /**
  * Ancho por debajo del cual la tabla se desplaza en lugar de estrujarse.
@@ -56,23 +58,65 @@ export function Tabla({
   /** Nombre de la tabla para lectores de pantalla. */
   etiqueta?: string;
 }) {
+  const [recarga, setRecarga] = useState<EstadoRecargaTabla>(RECARGA_INACTIVA);
+
   return (
-    <TableContainer
-      className={["custom-scrollbar", className].filter(Boolean).join(" ")}
-      sx={[
-        {
-          borderRadius: "8px",
-          border: 1,
-          borderColor: "divider",
-          bgcolor: "background.paper",
+    <ContextoTabla.Provider value={setRecarga}>
+      <TableContainer
+        className={["custom-scrollbar", className].filter(Boolean).join(" ")}
+        sx={[
+          {
+            position: "relative",
+            // Las filas de estado (error, aviso) se miden contra el ancho
+            // visible del marco, no contra el de una tabla más ancha.
+            containerType: "inline-size",
+            borderRadius: "8px",
+            border: 1,
+            borderColor: "divider",
+            bgcolor: "background.paper",
+            "& tbody > tr": { transition: "opacity 150ms" },
+          },
+          recarga.atenuada && { "& tbody > tr:not([data-estado])": { opacity: 0.5 } },
+          apilarEnMovil && ((tema: Theme) => ({ [tema.breakpoints.down("sm")]: estiloApilado(tema) })),
+        ]}
+      >
+        {recarga.barra && <BarraRecarga />}
+        <MuiTable
+          aria-label={etiqueta}
+          aria-busy={recarga.ocupada || undefined}
+          sx={{ minWidth: { xs: apilarEnMovil ? 0 : ANCHOS_MINIMOS[anchoMinimo], sm: ANCHOS_MINIMOS[anchoMinimo] } }}
+        >
+          {children}
+        </MuiTable>
+      </TableContainer>
+    </ContextoTabla.Provider>
+  );
+}
+
+/**
+ * Barra de 2 px pegada al borde superior mientras se recarga lo que ya se ve.
+ *
+ * Con «reducir movimiento» queda quieta y completa: sigue diciendo «se está
+ * actualizando» sin nada que se desplace.
+ */
+export function BarraRecarga() {
+  return (
+    <LinearProgress
+      aria-hidden
+      sx={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 2,
+        height: 2,
+        bgcolor: "transparent",
+        "@media (prefers-reduced-motion: reduce)": {
+          "& .MuiLinearProgress-bar": { animation: "none", transform: "none", left: 0, right: 0, opacity: 0.6 },
+          "& .MuiLinearProgress-bar2": { display: "none" },
         },
-        apilarEnMovil && ((tema: Theme) => ({ [tema.breakpoints.down("sm")]: estiloApilado(tema) })),
-      ]}
-    >
-      <MuiTable aria-label={etiqueta} sx={{ minWidth: { xs: apilarEnMovil ? 0 : ANCHOS_MINIMOS[anchoMinimo], sm: ANCHOS_MINIMOS[anchoMinimo] } }}>
-        {children}
-      </MuiTable>
-    </TableContainer>
+      }}
+    />
   );
 }
 
@@ -130,7 +174,7 @@ function estiloApilado(tema: Theme) {
       fontWeight: 600,
       pb: 1,
     },
-    // Las filas de estado (cargando, vacío) no son tarjetas.
+    // Las filas de estado (error, vacío, aviso) no son tarjetas.
     "& tbody > tr:has(> td[colspan])": { border: 0, bgcolor: "transparent", p: 0 },
     "& tbody > tr > td[colspan]": { display: "block", fontWeight: 400, p: 0 },
   } as const;

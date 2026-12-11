@@ -1,5 +1,5 @@
 import { RESUMEN_CUADRE_VACIO, type FiltroLotes } from "@invlafe/core";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
 
@@ -14,6 +14,9 @@ export function useCuadre(filtro?: FiltroLotes) {
 
   const consulta = useQuery({
     queryKey: claves.inventario.cuadre(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.inventario.cuadreDeLotes(filtro),
   });
 

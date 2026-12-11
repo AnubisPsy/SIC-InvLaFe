@@ -5,7 +5,7 @@ import {
   type NuevaVenta,
   type NuevoPagoCliente,
 } from "@invlafe/core";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
 
@@ -13,6 +13,9 @@ export function useVentas(filtro?: FiltroVentas) {
   const core = useCore();
   return useQuery({
     queryKey: claves.ventas.lista(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.ventas.listarVentas(filtro),
   });
 }
@@ -40,6 +43,9 @@ export function useCobrosPorCliente(filtro?: FiltroVentas) {
   const core = useCore();
   return useQuery({
     queryKey: claves.ventas.cobrosPorCliente(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.ventas.resumenCobrosPorCliente(filtro),
   });
 }
@@ -49,6 +55,9 @@ export function useMovimientosCliente(filtro?: FiltroVentas) {
   const core = useCore();
   return useQuery({
     queryKey: claves.ventas.movimientos(filtro),
+    // Al cambiar los filtros, las filas anteriores siguen a la vista (atenuadas)
+    // hasta que llegan las nuevas, en vez de vaciar la tabla.
+    placeholderData: keepPreviousData,
     queryFn: () => core.ventas.listarMovimientosCliente(filtro),
   });
 }
