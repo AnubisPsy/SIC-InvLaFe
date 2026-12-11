@@ -54,6 +54,7 @@ Requiere Node 20.6 o superior.
 | `JWT_DURACION` | no | Duración del token, `8h` por defecto |
 | `CORS_ORIGENES` | no | Orígenes extra separados por comas. En desarrollo, el de Vite: `http://localhost:5173`. Las peticiones del mismo origen se aceptan siempre |
 | `PORT` | no | Puerto de escucha, 3000 por defecto |
+| `HOST` | no | Interfaz de escucha (p. ej. `127.0.0.1`). Sin definir escucha en todas, como siempre |
 | `NODE_ENV` | no | `production` en el servidor |
 | `FRONTEND_DIST` | no | Carpeta del frontend ya compilado (`apps/web/dist`). Si se indica, este mismo backend lo sirve — ver «Servidor» |
 
