@@ -1,4 +1,3 @@
-import { redondearCantidad, redondearMonto } from "../../../shared/numeros";
 import type {
   LoteCompraDetalle,
 } from "../../compras/domain/entidades";
@@ -7,7 +6,9 @@ import type { VentaDetalle } from "../../ventas/domain/entidades";
 /**
  * Trazabilidad de un lote: la entrada (compra) con sus salidas (ventas) debajo.
  *
- * No hay tabla nueva detrás: se compone de `lotes_compra` + `ventas`.
+ * Las cifras (vendido, facturado, diferencia, cuadra) las calcula el backend
+ * con la regla de `SIC-InvLaFe-backend/src/modulos/inventario/cuadre.ts`; aquí
+ * solo se reciben. Las ventas vienen aparte, para pintar las filas.
  */
 export interface CuadreLote {
   lote: LoteCompraDetalle;
@@ -35,46 +36,16 @@ export interface ResumenCuadre {
   lotesDescuadrados: number;
 }
 
-/** Tolerancia del cuadre: medio centésimo de galón es ruido de redondeo. */
-const TOLERANCIA_GALONES = 0.005;
-
-export function construirCuadre(
-  lote: LoteCompraDetalle,
-  ventas: readonly VentaDetalle[],
-): CuadreLote {
-  const totalVendido = redondearCantidad(
-    ventas.reduce((total, venta) => total + venta.cantidad, 0),
-  );
-  const totalFacturado = redondearMonto(
-    ventas.reduce((total, venta) => total + venta.valorTotal, 0),
-  );
-  const diferencia = redondearCantidad(
-    lote.cantidadComprada - totalVendido - lote.cantidadDisponible,
-  );
-
-  return {
-    lote,
-    ventas: [...ventas],
-    totalVendido,
-    totalFacturado,
-    disponible: lote.cantidadDisponible,
-    diferencia,
-    cuadra: Math.abs(diferencia) <= TOLERANCIA_GALONES,
-  };
+/** Lo que devuelve `GET /api/cuadre`: los lotes y el resumen del mismo conjunto. */
+export interface ResultadoCuadre {
+  lotes: CuadreLote[];
+  resumen: ResumenCuadre;
 }
 
-export function resumirCuadre(cuadres: readonly CuadreLote[]): ResumenCuadre {
-  return {
-    lotes: cuadres.length,
-    totalComprado: redondearCantidad(
-      cuadres.reduce((total, cuadre) => total + cuadre.lote.cantidadComprada, 0),
-    ),
-    totalVendido: redondearCantidad(
-      cuadres.reduce((total, cuadre) => total + cuadre.totalVendido, 0),
-    ),
-    totalDisponible: redondearCantidad(
-      cuadres.reduce((total, cuadre) => total + cuadre.disponible, 0),
-    ),
-    lotesDescuadrados: cuadres.filter((cuadre) => !cuadre.cuadra).length,
-  };
-}
+export const RESUMEN_CUADRE_VACIO: ResumenCuadre = {
+  lotes: 0,
+  totalComprado: 0,
+  totalVendido: 0,
+  totalDisponible: 0,
+  lotesDescuadrados: 0,
+};

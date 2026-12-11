@@ -9,6 +9,8 @@ import { rutasAcceso } from "./modulos/acceso/rutas.js";
 import { rutasClientes, rutasProductos, rutasProveedores } from "./modulos/catalogos/rutas.js";
 import { rutasCompras, rutasLotes, rutasPagosProveedor } from "./modulos/compras/rutas.js";
 import { rutasCotizaciones } from "./modulos/cotizaciones/rutas.js";
+import { rutasCuadre } from "./modulos/inventario/rutas.js";
+import { rutasPendientes } from "./modulos/pendientes/rutas.js";
 import { rutasModulos, rutasRoles } from "./modulos/roles/rutas.js";
 import { rutasUsuarios } from "./modulos/usuarios/rutas.js";
 import { rutasPagosCliente, rutasVentas } from "./modulos/ventas/rutas.js";
@@ -106,6 +108,8 @@ export function crearApp(): Express {
   app.use("/api/ventas", rutasVentas);
   app.use("/api/pagos-cliente", rutasPagosCliente);
   app.use("/api/cotizaciones", rutasCotizaciones);
+  app.use("/api/cuadre", rutasCuadre);
+  app.use("/api/pendientes", rutasPendientes);
 
   /**
    * El frontend ya compilado (`apps/web/dist`), si `FRONTEND_DIST` está

@@ -55,7 +55,7 @@ const SELECT_COMPRA = `
     from compras c`;
 
 /** Línea + producto + su compra (con el proveedor dentro). */
-const SELECT_LOTE = `
+export const SELECT_LOTE = `
   select cast(l.id as nvarchar(20)) as id, cast(l.producto_id as nvarchar(20)) as producto_id,
          l.cantidad_comprada, l.precio_unitario, l.cantidad_disponible, l.creado_en, l.compra_id,
          JSON_QUERY((
@@ -99,14 +99,14 @@ function normalizarCompra(fila: FilaCompra): Record<string, unknown> {
   };
 }
 
-interface FilaLote {
+export interface FilaLote {
   producto: unknown;
   compra: unknown;
   [columna: string]: unknown;
 }
 
 /** Convierte `producto`/`compra` de texto JSON a objetos. */
-function normalizarLote(fila: FilaLote): Record<string, unknown> {
+export function normalizarLote(fila: FilaLote): Record<string, unknown> {
   return {
     ...fila,
     producto: aJsonONulo(fila.producto),
