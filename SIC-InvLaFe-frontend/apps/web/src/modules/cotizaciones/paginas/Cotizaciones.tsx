@@ -4,7 +4,6 @@ import {
   estaConvertida,
   formatearFecha,
   formatearMonto,
-  mensajeDeError,
   puedeConvertirseEnVenta,
   type CotizacionDetalle,
   type EstadoCotizacion,
@@ -28,7 +27,6 @@ import {
   usePrevisualizarPdf,
 } from "../../../shared/componentes/ModalVistaPreviaPdf";
 import {
-  Alerta,
   Boton,
   Cabecera,
   Celda,
@@ -40,18 +38,16 @@ import {
   Etiqueta,
   Fila,
   Insignia,
-  Modal,
+  ModalConfirmacion,
   Selector,
   Tabla,
+  useAccion,
   usePuede,
   useModal,
 } from "../../../shared/ui";
 import { ModalConvertir } from "../componentes/ModalConvertir";
 import { ModalCotizacion } from "../componentes/ModalCotizacion";
-import {
-  construirDocumentoCotizacion,
-  nombreArchivoCotizacion,
-} from "../utiles/exportarCotizacionPdf";
+import { nombreArchivoCotizacion } from "../utiles/nombreCotizacion";
 
 export function Cotizaciones() {
   const { filtros, cambiar, reiniciar } = useFiltros();
@@ -66,12 +62,19 @@ export function Cotizaciones() {
   const permisos = usePuede(MODULOS.COTIZACIONES);
   const modalFormulario = useModal();
   const clientes = useClientes();
-  const eliminar = useEliminarCotizacion();
-  const anularConversion = useAnularConversion();
+  const eliminar = useAccion(useEliminarCotizacion(), { exito: "Cotización eliminada" });
+  const anularConversion = useAccion(useAnularConversion(), {
+    exito: "Conversión anulada; la cotización volvió a pendiente",
+  });
+
+  function cerrarEliminar() {
+    setAEliminar(null);
+    eliminar.reiniciar();
+  }
 
   function cerrarAnularConversion() {
     setADesconvertir(null);
-    anularConversion.reset();
+    anularConversion.reiniciar();
   }
   const previsualizar = usePrevisualizarPdf();
 
@@ -151,12 +154,6 @@ export function Cotizaciones() {
         </Box>
       </BarraFiltros>
 
-      {eliminar.error && (
-        <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo eliminar">
-          {mensajeDeError(eliminar.error)}
-        </Alerta>
-      )}
-
       <Tabla anchoMinimo="md">
         <Cabecera>
           <Fila>
@@ -172,8 +169,9 @@ export function Cotizaciones() {
         <Cuerpo>
           <EstadoConsulta
             enTabla
-            cargando={consulta.isPending}
-            error={consulta.error}
+            consulta={consulta}
+            columnas={7}
+            anuncio={(n) => (n === 1 ? "1 cotización" : `${n} cotizaciones`)}
             datos={consulta.data}
             vacio={
               <Fila>
@@ -259,7 +257,12 @@ export function Cotizaciones() {
                             previsualizar.abrir({
                               titulo: `Cotización — ${cotizacion.cliente?.nombre ?? "Cliente"}`,
                               nombreArchivo: nombreArchivoCotizacion(cotizacion),
-                              construir: () => construirDocumentoCotizacion(cotizacion),
+                              construir: async () => {
+                                const { construirDocumentoCotizacion } = await import(
+                                  "../utiles/exportarCotizacionPdf"
+                                );
+                                return construirDocumentoCotizacion(cotizacion);
+                              },
                             })
                           }
                           iconoInicio={<FileDown size={16} aria-hidden />}
@@ -343,30 +346,17 @@ export function Cotizaciones() {
 
       <ModalVistaPreviaPdf solicitud={previsualizar.solicitud} alCerrar={previsualizar.cerrar} />
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(aEliminar)}
-        alCerrar={() => setAEliminar(null)}
+        alCerrar={cerrarEliminar}
         titulo="Eliminar cotización"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setAEliminar(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={eliminar.isPending}
-              onClick={() => {
-                if (!aEliminar) return;
-                eliminar.mutate(aEliminar.id, {
-                  onSuccess: () => setAEliminar(null),
-                });
-              }}
-            >
-              Eliminar
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo eliminar la cotización"
+        textoConfirmar="Eliminar"
+        guardando={eliminar.guardando}
+        error={eliminar.error}
+        alConfirmar={() => {
+          if (aEliminar) eliminar.ejecutar(aEliminar.id, { alExito: cerrarEliminar });
+        }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se eliminará la cotización de{" "}
@@ -374,47 +364,30 @@ export function Cotizaciones() {
           {aEliminar ? formatearFecha(aEliminar.fecha) : ""}. Esta acción no se
           puede deshacer.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(aDesconvertir)}
         alCerrar={cerrarAnularConversion}
         titulo="Anular conversión"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={cerrarAnularConversion}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={anularConversion.isPending}
-              onClick={() => {
-                if (!aDesconvertir) return;
-                anularConversion.mutate(aDesconvertir.id, { onSuccess: cerrarAnularConversion });
-              }}
-            >
-              Anular conversión
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo anular la conversión"
+        textoConfirmar="Anular conversión"
+        guardando={anularConversion.guardando}
+        error={anularConversion.error}
+        alConfirmar={() => {
+          if (aDesconvertir) {
+            anularConversion.ejecutar(aDesconvertir.id, { alExito: cerrarAnularConversion });
+          }
+        }}
       >
-        <Stack spacing={2}>
-          {/* El error va dentro del diálogo: detrás no se vería. */}
-          {anularConversion.error && (
-            <Alerta tipo="error" titulo="No se pudo anular la conversión">
-              {mensajeDeError(anularConversion.error)}
-            </Alerta>
-          )}
-          <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
-            Se anularán las ventas de la cotización de{" "}
-            <strong>{aDesconvertir?.cliente?.nombre ?? "el cliente"}</strong> del{" "}
-            {aDesconvertir ? formatearFecha(aDesconvertir.fecha) : ""}, los galones
-            volverán a sus lotes y la cotización quedará pendiente para corregirla.
-            Solo es posible si esas ventas todavía no tienen abonos del cliente.
-          </Typography>
-        </Stack>
-      </Modal>
+        <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
+          Se anularán las ventas de la cotización de{" "}
+          <strong>{aDesconvertir?.cliente?.nombre ?? "el cliente"}</strong> del{" "}
+          {aDesconvertir ? formatearFecha(aDesconvertir.fecha) : ""}, los galones
+          volverán a sus lotes y la cotización quedará pendiente para corregirla.
+          Solo es posible si esas ventas todavía no tienen abonos del cliente.
+        </Typography>
+      </ModalConfirmacion>
     </>
   );
 }

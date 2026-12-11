@@ -3,7 +3,6 @@ import {
   formatearCantidad,
   formatearMonto,
   hoyISO,
-  mensajeDeError,
   parsearNumero,
   valorDeLinea,
   valorFacturaSugerido,
@@ -21,6 +20,7 @@ import {
   Entrada,
   Modal,
   Selector,
+  useAvisos,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -81,11 +81,8 @@ export function ModalNuevaCompra({
   const productos = useProductos();
   const registrar = useRegistrarCompra();
 
+  const avisos = useAvisos();
   const campos = erroresDeCampo(registrar.error);
-  const errorGeneral =
-    registrar.error && Object.keys(campos).length === 0
-      ? mensajeDeError(registrar.error)
-      : null;
 
   // Al reabrir el modal se parte de cero: arrastrar las líneas de la compra
   // anterior es la forma más fácil de duplicar una factura sin darse cuenta.
@@ -142,6 +139,11 @@ export function ModalNuevaCompra({
     );
   }
 
+  function alGuardar() {
+    avisos.exito("Compra registrada");
+    cerrarYLimpiar();
+  }
+
   function cerrarYLimpiar() {
     registrar.reset();
     alCerrar();
@@ -149,6 +151,8 @@ export function ModalNuevaCompra({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    // Un Enter repetido mientras se guarda no envía otra vez.
+    if (registrar.isPending) return;
 
     registrar.mutate(
       {
@@ -158,7 +162,7 @@ export function ModalNuevaCompra({
         valorFactura,
         lineas: lineasNumericas,
       },
-      { onSuccess: cerrarYLimpiar },
+      { onSuccess: alGuardar },
     );
   }
 
@@ -168,6 +172,8 @@ export function ModalNuevaCompra({
     <Modal
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
+      error={registrar.error}
+      ocupado={registrar.isPending}
       titulo="Nueva compra"
       descripcion={
         tituloProducto
@@ -187,8 +193,6 @@ export function ModalNuevaCompra({
       }
     >
       <Stack component="form" id="formulario-compra" onSubmit={enviar} spacing={3} noValidate>
-        {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
         <Box
           sx={{
             display: "grid",

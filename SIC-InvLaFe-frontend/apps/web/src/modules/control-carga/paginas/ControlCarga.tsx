@@ -5,7 +5,6 @@ import {
   formatearCantidad,
   formatearFecha,
   formatearMonto,
-  mensajeDeError,
   sumarMontos,
   type Cliente,
   type VentaDetalle,
@@ -22,7 +21,6 @@ import {
   usePrevisualizarPdf,
 } from "../../../shared/componentes/ModalVistaPreviaPdf";
 import {
-  Alerta,
   Boton,
   Cabecera,
   Celda,
@@ -33,16 +31,15 @@ import {
   EstadoVacio,
   Etiqueta,
   Fila,
-  Modal,
+  ModalConfirmacion,
   Selector,
   Subtexto,
   Tabla,
   TarjetaMetrica,
+  useAccion,
   usePuede,
   useModal,
 } from "../../../shared/ui";
-import { exportarReporteExcel } from "../../../shared/utiles/exportarExcel";
-import { construirDocumentoPdf } from "../../../shared/utiles/exportarPdf";
 import {
   fechaISOaDate,
   nombreArchivoReporte,
@@ -154,8 +151,14 @@ export function ControlCarga() {
   const permisos = usePuede(MODULOS.CONTROL_CARGA);
   const modalVenta = useModal();
   const clientes = useClientes();
-  const anular = useAnularVenta();
+  const anular = useAccion(useAnularVenta(), { exito: "Venta anulada" });
   const previsualizar = usePrevisualizarPdf();
+
+  // El error se borra al cerrar: al abrir otra venta no debe verse el de antes.
+  const cerrarAnular = () => {
+    setVentaAAnular(null);
+    anular.reiniciar();
+  };
 
   const consulta = useVentas({
     desde: filtros.desde,
@@ -257,10 +260,17 @@ export function ControlCarga() {
                 previsualizar.abrir({
                   titulo: reporte.titulo,
                   nombreArchivo: nombreArchivoReporte(reporte),
-                  construir: () => construirDocumentoPdf(reporte),
+                  // jspdf solo se descarga cuando alguien exporta.
+                  construir: async () => {
+                    const { construirDocumentoPdf } = await import("../../../shared/utiles/exportarPdf");
+                    return construirDocumentoPdf(reporte);
+                  },
                 });
               }}
-              alElegirExcel={() => exportarReporteExcel(construirReporte())}
+              alElegirExcel={async () => {
+                const { exportarReporteExcel } = await import("../../../shared/utiles/exportarExcel");
+                await exportarReporteExcel(construirReporte());
+              }}
             />
             {permisos.crear && (
               <Boton
@@ -321,12 +331,6 @@ export function ControlCarga() {
         </Box>
       </BarraFiltros>
 
-      {anular.error && (
-        <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo anular la venta">
-          {mensajeDeError(anular.error)}
-        </Alerta>
-      )}
-
       <Tabla anchoMinimo="lg">
         <Cabecera>
           <Fila>
@@ -344,8 +348,9 @@ export function ControlCarga() {
         <Cuerpo>
           <EstadoConsulta
             enTabla
-            cargando={consulta.isPending}
-            error={consulta.error}
+            consulta={consulta}
+            columnas={permisos.eliminar ? 9 : 8}
+            anuncio={(n) => (n === 1 ? "1 venta" : `${n} ventas`)}
             datos={ventas}
             vacio={
               <Fila>
@@ -435,36 +440,23 @@ export function ControlCarga() {
 
       <ModalNuevaVenta abierto={modalVenta.abierto} alCerrar={modalVenta.cerrar} />
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(ventaAAnular)}
-        alCerrar={() => setVentaAAnular(null)}
+        alCerrar={cerrarAnular}
         titulo="Anular venta"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setVentaAAnular(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={anular.isPending}
-              onClick={() => {
-                if (!ventaAAnular) return;
-                anular.mutate(ventaAAnular, {
-                  onSuccess: () => setVentaAAnular(null),
-                });
-              }}
-            >
-              Anular venta
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo anular la venta"
+        textoConfirmar="Anular venta"
+        guardando={anular.guardando}
+        error={anular.error}
+        alConfirmar={() => {
+          if (ventaAAnular) anular.ejecutar(ventaAAnular, { alExito: cerrarAnular });
+        }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se eliminará la venta y los galones volverán al lote de origen. Solo es
           posible si la venta todavía no tiene abonos del cliente.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
 
       <ModalVistaPreviaPdf solicitud={previsualizar.solicitud} alCerrar={previsualizar.cerrar} />
     </>

@@ -1,8 +1,17 @@
-import { mensajeDeError, type DatosProducto, type Producto } from "@invlafe/core";
+import {
+  type DatosProducto,
+  type Producto,
+} from "@invlafe/core";
 import { Box } from "@mui/material";
 import type { UseMutationResult } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { Alerta, Boton, Campo, Entrada, Modal } from "../../../shared/ui";
+import {
+  Boton,
+  Campo,
+  Entrada,
+  Modal,
+  useAvisos,
+} from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
 const VACIO = { nombre: "" };
@@ -25,16 +34,18 @@ export function ModalProducto({
   const [formulario, setFormulario] = useState(VACIO);
 
   const mutacion = producto ? actualizar : crear;
+  const avisos = useAvisos();
   const campos = erroresDeCampo(mutacion.error);
-  const errorGeneral =
-    mutacion.error && Object.keys(campos).length === 0
-      ? mensajeDeError(mutacion.error)
-      : null;
 
   useEffect(() => {
     if (!abierto) return;
     setFormulario(producto ? { nombre: producto.nombre } : VACIO);
   }, [abierto, producto]);
+
+  function alGuardar() {
+    avisos.exito(producto ? "Producto actualizado" : "Producto creado");
+    cerrarYLimpiar();
+  }
 
   function cerrarYLimpiar() {
     crear.reset();
@@ -44,13 +55,15 @@ export function ModalProducto({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    // Un Enter repetido mientras se guarda no envía otra vez.
+    if (mutacion.isPending) return;
 
     const datos: DatosProducto = { nombre: formulario.nombre };
 
     if (producto) {
-      actualizar.mutate({ id: producto.id, datos }, { onSuccess: cerrarYLimpiar });
+      actualizar.mutate({ id: producto.id, datos }, { onSuccess: alGuardar });
     } else {
-      crear.mutate(datos, { onSuccess: cerrarYLimpiar });
+      crear.mutate(datos, { onSuccess: alGuardar });
     }
   }
 
@@ -58,6 +71,8 @@ export function ModalProducto({
     <Modal
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
+      error={mutacion.error}
+      ocupado={mutacion.isPending}
       titulo={producto ? "Editar producto" : "Nuevo producto"}
       ancho="sm"
       acciones={
@@ -78,8 +93,6 @@ export function ModalProducto({
         noValidate
         sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
       >
-        {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
         <Campo etiqueta="Nombre" requerido error={campos.nombre}>
           {(props) => (
             <Entrada

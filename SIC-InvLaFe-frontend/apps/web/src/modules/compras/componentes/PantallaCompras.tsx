@@ -2,7 +2,6 @@ import {
   formatearCantidad,
   formatearFecha,
   formatearMonto,
-  mensajeDeError,
   MOVIMIENTOS_PROVEEDOR_VACIOS,
   RESUMEN_COMPRAS_VACIO,
   type ClaveModulo,
@@ -49,16 +48,15 @@ import {
   EstadoVacio,
   Etiqueta,
   Fila,
-  Modal,
+  ModalConfirmacion,
   Selector,
   Subtexto,
   Tabla,
   TarjetaMetrica,
+  useAccion,
   usePuede,
   useModal,
 } from "../../../shared/ui";
-import { exportarReporteExcel } from "../../../shared/utiles/exportarExcel";
-import { construirDocumentoPdf } from "../../../shared/utiles/exportarPdf";
 import {
   fechaISOaDate,
   nombreArchivoReporte,
@@ -128,7 +126,11 @@ export function PantallaCompras({
   const modalCompra = useModal();
   const proveedores = useProveedores();
   const previsualizar = usePrevisualizarPdf();
-  const anular = useAnularCompra();
+  const anular = useAccion(useAnularCompra(), { exito: "Compra anulada" });
+  const cerrarAnular = () => {
+    setCompraAAnular(null);
+    anular.reiniciar();
+  };
 
   // Mismos filtros para la lista, las tarjetas y el reporte. Todo lo filtra y
   // lo calcula el backend; la pantalla solo muestra.
@@ -214,10 +216,17 @@ export function PantallaCompras({
                 previsualizar.abrir({
                   titulo: reporte.titulo,
                   nombreArchivo: nombreArchivoReporte(reporte),
-                  construir: () => construirDocumentoPdf(reporte),
+                  // jspdf solo se descarga cuando alguien exporta.
+                  construir: async () => {
+                    const { construirDocumentoPdf } = await import("../../../shared/utiles/exportarPdf");
+                    return construirDocumentoPdf(reporte);
+                  },
                 });
               }}
-              alElegirExcel={() => exportarReporteExcel(construirReporte())}
+              alElegirExcel={async () => {
+                const { exportarReporteExcel } = await import("../../../shared/utiles/exportarExcel");
+                await exportarReporteExcel(construirReporte());
+              }}
             />
             {permisos.crear && (
               <Boton
@@ -327,8 +336,8 @@ export function PantallaCompras({
         <Cuerpo>
           <EstadoConsulta
             enTabla
-            cargando={consulta.isPending}
-            error={consulta.error}
+            consulta={consulta}
+            columnas={COLUMNAS}
             datos={compras}
             vacio={
               <Fila>
@@ -425,7 +434,7 @@ export function PantallaCompras({
                               tamano="sm"
                               aria-label={`Anular compra del ${formatearFecha(compra.fecha)}`}
                               onClick={() => {
-                                anular.reset();
+                                anular.reiniciar();
                                 setCompraAAnular(compra);
                               }}
                               iconoInicio={
@@ -474,37 +483,18 @@ export function PantallaCompras({
         puedeAbonar={permisos.crear}
       />
 
-      <Modal
+      <ModalConfirmacion
         abierto={Boolean(compraAAnular)}
-        alCerrar={() => setCompraAAnular(null)}
+        alCerrar={cerrarAnular}
         titulo="Anular compra"
-        ancho="sm"
-        acciones={
-          <>
-            <Boton variante="contorno" onClick={() => setCompraAAnular(null)}>
-              Cancelar
-            </Boton>
-            <Boton
-              variante="peligro"
-              cargando={anular.isPending}
-              onClick={() => {
-                if (!compraAAnular) return;
-                anular.mutate(compraAAnular.id, {
-                  onSuccess: () => setCompraAAnular(null),
-                });
-              }}
-            >
-              Anular compra
-            </Boton>
-          </>
-        }
+        tituloError="No se pudo anular la compra"
+        textoConfirmar="Anular compra"
+        guardando={anular.guardando}
+        error={anular.error}
+        alConfirmar={() => {
+          if (compraAAnular) anular.ejecutar(compraAAnular.id, { alExito: cerrarAnular });
+        }}
       >
-        {anular.error && (
-          <Alerta tipo="error" sx={{ mb: 2 }} titulo="No se pudo anular la compra">
-            {mensajeDeError(anular.error)}
-          </Alerta>
-        )}
-
         {compraAAnular && compraAAnular.totalPagado > 0 && (
           <Alerta tipo="advertencia" sx={{ mb: 2 }} titulo="Esta factura ya tiene abonos">
             Se registraron {formatearMonto(compraAAnular.totalPagado)} en abonos al
@@ -518,7 +508,7 @@ export function PantallaCompras({
           Se eliminará la factura y sus líneas de inventario. Solo es posible si
           ninguna de sus líneas tiene ventas despachadas.
         </Typography>
-      </Modal>
+      </ModalConfirmacion>
 
       <ModalVistaPreviaPdf solicitud={previsualizar.solicitud} alCerrar={previsualizar.cerrar} />
     </>

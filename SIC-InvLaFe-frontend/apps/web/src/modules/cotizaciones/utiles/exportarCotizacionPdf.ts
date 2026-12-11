@@ -7,6 +7,7 @@ import {
 import { jsPDF } from "jspdf";
 import autoTable, { type HookData } from "jspdf-autotable";
 import { cargarLogo } from "../../../shared/utiles/logo";
+import { referenciaCotizacion } from "./nombreCotizacion";
 import {
   AZUL_MARCA,
   GRIS_CLARO,
@@ -16,21 +17,6 @@ import {
 } from "../../../shared/utiles/paletaPdf";
 
 const MARGEN = 40;
-
-/** Referencia corta y legible: no hay numeración correlativa en la base. */
-export function referenciaCotizacion(cotizacion: CotizacionDetalle): string {
-  return `COT-${cotizacion.id.slice(0, 8).toUpperCase()}`;
-}
-
-export function nombreArchivoCotizacion(cotizacion: CotizacionDetalle): string {
-  const cliente = (cotizacion.cliente?.nombre ?? "cliente")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-  return `cotizacion-${cliente || "cliente"}-${cotizacion.fecha}`;
-}
 
 /**
  * Documento formal de una cotización: encabezado con logo, datos del

@@ -1,6 +1,6 @@
 import { Box } from "@mui/material";
 import type { jsPDF } from "jspdf";
-import { Download } from "lucide-react";
+import { Download, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Alerta, Boton, Cargador, Modal } from "../ui";
 
@@ -47,6 +47,8 @@ export function ModalVistaPreviaPdf({
   const [estado, setEstado] = useState<"cargando" | "listo" | "error">("cargando");
   const [url, setUrl] = useState<string | null>(null);
   const docRef = useRef<jsPDF | null>(null);
+  // Sube con «Reintentar» para volver a lanzar la generación.
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     if (!solicitud) return;
@@ -74,7 +76,7 @@ export function ModalVistaPreviaPdf({
       cancelado = true;
       if (urlCreada) URL.revokeObjectURL(urlCreada);
     };
-  }, [solicitud]);
+  }, [solicitud, intento]);
 
   function descargar() {
     if (!docRef.current || !solicitud) return;
@@ -117,8 +119,18 @@ export function ModalVistaPreviaPdf({
         {estado === "cargando" && <Cargador etiqueta="Generando el PDF…" />}
         {estado === "error" && (
           <Box sx={{ p: 3 }}>
-            <Alerta tipo="error" titulo="No se pudo generar el PDF">
-              Intenta de nuevo. Si el problema sigue, revisa tu conexión.
+            <Alerta tipo="error" titulo="No se pudo generar el PDF" rol="alert">
+              <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1.5 }}>
+                <span>Revisa tu conexión: el generador de PDF se descarga al usarlo por primera vez.</span>
+                <Boton
+                  variante="contorno"
+                  tamano="sm"
+                  onClick={() => setIntento((actual) => actual + 1)}
+                  iconoInicio={<RotateCw size={15} aria-hidden />}
+                >
+                  Reintentar
+                </Boton>
+              </Box>
             </Alerta>
           </Box>
         )}

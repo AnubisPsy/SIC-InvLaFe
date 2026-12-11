@@ -3,7 +3,6 @@ import {
   formatearCantidad,
   formatearMonto,
   hoyISO,
-  mensajeDeError,
   parsearNumero,
   type LoteCompraDetalle,
 } from "@invlafe/core";
@@ -11,12 +10,12 @@ import { useClientes, useRegistrarVenta } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
 import { useState, type FormEvent } from "react";
 import {
-  Alerta,
   Boton,
   Campo,
   Entrada,
   Modal,
   Selector,
+  useAvisos,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 import { SelectorLote } from "./SelectorLote";
@@ -44,16 +43,18 @@ export function ModalNuevaVenta({
   const clientes = useClientes();
   const registrar = useRegistrarVenta();
 
+  const avisos = useAvisos();
   const campos = erroresDeCampo(registrar.error);
-  const errorGeneral =
-    registrar.error && Object.keys(campos).length === 0
-      ? mensajeDeError(registrar.error)
-      : null;
 
   const cantidad = parsearNumero(formulario.cantidad) ?? 0;
   const precio = parsearNumero(formulario.precioUnitario) ?? 0;
   const total = calcularValorTotal(cantidad, precio);
   const excedeExistencia = Boolean(lote) && cantidad > (lote?.cantidadDisponible ?? 0);
+
+  function alGuardar() {
+    avisos.exito("Venta registrada");
+    cerrarYLimpiar();
+  }
 
   function cerrarYLimpiar() {
     setFormulario({ ...VACIO, fecha: hoyISO() });
@@ -64,6 +65,8 @@ export function ModalNuevaVenta({
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
+    // Un Enter repetido mientras se guarda no envía otra vez.
+    if (registrar.isPending) return;
 
     registrar.mutate(
       {
@@ -75,7 +78,7 @@ export function ModalNuevaVenta({
         precioUnitario: precio,
         detalle: formulario.detalle,
       },
-      { onSuccess: cerrarYLimpiar },
+      { onSuccess: alGuardar },
     );
   }
 
@@ -83,6 +86,8 @@ export function ModalNuevaVenta({
     <Modal
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
+      error={registrar.error}
+      ocupado={registrar.isPending}
       titulo="Registrar carga"
       descripcion="Al guardar se descuenta la cantidad del lote y el cliente queda debiendo el total."
       ancho="lg"
@@ -103,8 +108,6 @@ export function ModalNuevaVenta({
       }
     >
       <Stack component="form" id="formulario-venta" onSubmit={enviar} spacing={2.5} noValidate>
-        {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
         <Campo etiqueta="Cliente" requerido error={campos.clienteId}>
           {(props) => (
             <Selector

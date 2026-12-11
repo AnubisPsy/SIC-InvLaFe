@@ -1,7 +1,7 @@
 import { CircularProgress, ListItemIcon, Menu, MenuItem } from "@mui/material";
 import { ChevronDown, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { useState } from "react";
-import { Boton } from "../ui";
+import { Boton, useAvisos } from "../ui";
 
 /**
  * Botón "Exportar" con un menú de dos formatos, PDF y Excel.
@@ -17,12 +17,17 @@ export function MenuExportar({
 }) {
   const [anclaje, setAnclaje] = useState<HTMLElement | null>(null);
   const [procesando, setProcesando] = useState(false);
+  const avisos = useAvisos();
 
   async function elegir(accion: () => void | Promise<void>) {
     setAnclaje(null);
     setProcesando(true);
     try {
       await accion();
+    } catch {
+      // Lo más probable: sin conexión al descargar el generador (se carga al
+      // exportar, no con la página).
+      avisos.error("No se pudo exportar el archivo. Revisa tu conexión e intenta de nuevo.");
     } finally {
       setProcesando(false);
     }

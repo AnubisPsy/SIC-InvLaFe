@@ -10,8 +10,11 @@ import {
   type DialogProps,
   type Theme,
 } from "@mui/material";
+import { mensajeDeError } from "@invlafe/core";
 import { X } from "lucide-react";
-import { useCallback, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { erroresDeCampo } from "../utiles/errores";
+import { Alerta } from "./Retroalimentacion";
 
 export function useModal(inicial = false) {
   const [abierto, setAbierto] = useState(inicial);
@@ -31,6 +34,24 @@ export interface PropsModal {
   /** Botonera inferior; se separa del cuerpo para que quede fija bajo el scroll. */
   acciones?: ReactNode;
   ancho?: "sm" | "md" | "lg" | "xl";
+  /**
+   * Error de la última acción del diálogo (normalmente `mutacion.error`).
+   *
+   * Si trae errores por campo, el formulario ya los pinta junto a cada campo y
+   * aquí solo se lleva el foco al primero. Si no, se muestra arriba, dentro
+   * del diálogo —detrás no lo vería nadie— y recibe el foco para que el
+   * lector de pantalla lo lea.
+   */
+  error?: unknown;
+  /** Título del error general, p. ej. «No se pudo anular la venta». */
+  tituloError?: string;
+  /** Sustituye el texto del error general; `null` para no mostrarlo aquí. */
+  mensajeError?: string | null;
+  /**
+   * Mientras se guarda, el diálogo no se cierra (ni con Esc, ni con la X, ni
+   * pulsando fuera): cerrarlo a medias dejaría sin ver si salió bien o mal.
+   */
+  ocupado?: boolean;
 }
 
 const ANCHO_A_MUI: Record<NonNullable<PropsModal["ancho"]>, DialogProps["maxWidth"]> = {
@@ -48,17 +69,51 @@ export function Modal({
   children,
   acciones,
   ancho = "md",
+  error,
+  tituloError,
+  mensajeError,
+  ocupado = false,
 }: PropsModal) {
   // En el teléfono los formularios ocupan la pantalla: un diálogo flotante de
   // 90 % del ancho deja los campos estrechos y el teclado tapa los botones.
   const pantallaCompleta = useMediaQuery((tema: Theme) => tema.breakpoints.down("sm"));
   const idTitulo = useId();
   const idDescripcion = useId();
+  const contenido = useRef<HTMLDivElement>(null);
+  const alerta = useRef<HTMLDivElement>(null);
+
+  const campos = erroresDeCampo(error);
+  const hayCampos = Object.keys(campos).length > 0;
+  const textoError =
+    mensajeError !== undefined ? mensajeError : error && !hayCampos ? mensajeDeError(error) : null;
+
+  // Cada error nuevo lleva el foco a donde está el problema.
+  useEffect(() => {
+    if (!error) return;
+    const marco = requestAnimationFrame(() => {
+      const marcoContenido = contenido.current;
+      const campo = marcoContenido?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // Si el formulario pinta su propia alerta (`mensajeError={null}`), se
+      // enfoca esa.
+      const otraAlerta = marcoContenido?.querySelector<HTMLElement>('[role="alert"]');
+      const destino = campo ?? alerta.current ?? otraAlerta;
+      if (destino && !destino.matches("input, select, textarea, button, [tabindex]")) {
+        destino.setAttribute("tabindex", "-1");
+      }
+      destino?.focus();
+      destino?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(marco);
+  }, [error]);
+
+  const cerrar = () => {
+    if (!ocupado) alCerrar();
+  };
 
   return (
     <Dialog
       open={abierto}
-      onClose={alCerrar}
+      onClose={cerrar}
       fullWidth
       fullScreen={pantallaCompleta}
       maxWidth={ANCHO_A_MUI[ancho]}
@@ -87,12 +142,29 @@ export function Modal({
             </Typography>
           )}
         </div>
-        <IconButton aria-label="Cerrar" onClick={alCerrar} sx={{ mt: -0.5, mr: -1, width: 40, height: 40, flexShrink: 0 }}>
+        <IconButton aria-label="Cerrar" onClick={cerrar} disabled={ocupado} sx={{ mt: -0.5, mr: -1, width: 40, height: 40, flexShrink: 0 }}>
           <X size={18} />
         </IconButton>
       </DialogTitle>
 
-      <DialogContent dividers className="custom-scrollbar" sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}>
+      <DialogContent
+        ref={contenido}
+        dividers
+        className="custom-scrollbar"
+        aria-busy={ocupado || undefined}
+        sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}
+      >
+        {textoError && (
+          <Alerta
+            ref={alerta}
+            tipo="error"
+            titulo={tituloError}
+            rol="alert"
+            sx={{ mb: 2, "&:focus-visible": { outlineOffset: 2 } }}
+          >
+            {textoError}
+          </Alerta>
+        )}
         {children}
       </DialogContent>
 

@@ -32,8 +32,6 @@ import {
   Selector,
   Tabla,
 } from "../../../shared/ui";
-import { exportarReporteExcel } from "../../../shared/utiles/exportarExcel";
-import { construirDocumentoPdf } from "../../../shared/utiles/exportarPdf";
 import {
   fechaISOaDate,
   nombreArchivoReporte,
@@ -203,10 +201,17 @@ export function Cuadre() {
               previsualizar.abrir({
                 titulo: reporte.titulo,
                 nombreArchivo: nombreArchivoReporte(reporte),
-                construir: () => construirDocumentoPdf(reporte),
+                // jspdf solo se descarga cuando alguien exporta.
+                construir: async () => {
+                  const { construirDocumentoPdf } = await import("../../../shared/utiles/exportarPdf");
+                  return construirDocumentoPdf(reporte);
+                },
               });
             }}
-            alElegirExcel={() => exportarReporteExcel(construirReporte())}
+            alElegirExcel={async () => {
+              const { exportarReporteExcel } = await import("../../../shared/utiles/exportarExcel");
+              await exportarReporteExcel(construirReporte());
+            }}
           />
         }
       />
@@ -299,8 +304,8 @@ export function Cuadre() {
       </BarraFiltros>
 
       <EstadoConsulta
-        cargando={consulta.isPending}
-        error={consulta.error}
+        consulta={consulta}
+        anuncio={(n) => (n === 1 ? "1 lote" : `${n} lotes`)}
         datos={cuadres}
         vacio={
           <Box sx={{ borderRadius: 4, border: 1, borderColor: "divider", bgcolor: "background.paper" }}>
