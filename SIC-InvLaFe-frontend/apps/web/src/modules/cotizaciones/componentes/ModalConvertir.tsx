@@ -1,4 +1,5 @@
 import {
+  CONFIG_REGIONAL,
   calcularValorTotal,
   formatearCantidad,
   formatearMonto,
@@ -17,6 +18,7 @@ import {
   Alerta,
   Boton,
   Campo,
+  CampoDecimal,
   Entrada,
   Modal,
   useAvisos,
@@ -263,7 +265,7 @@ export function ModalConvertir({
                   </Campo>
 
                   <Box sx={{ mt: 2, display: "grid", gap: 2, gridTemplateColumns: { sm: "repeat(2, 1fr)" } }}>
-                    <Campo
+                    <CampoDecimal
                       etiqueta="Cantidad a facturar"
                       requerido
                       error={
@@ -277,26 +279,12 @@ export function ModalConvertir({
                           ? `Disponible: ${formatearCantidad(disponible)}`
                           : undefined
                       }
-                    >
-                      {(props) => (
-                        <Entrada
-                          {...props}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={estado?.cantidad ?? ""}
-                          error={
-                            Boolean(campos[`lineas.${indice}.cantidad`]) || excede
-                          }
-                          onChange={(evento) =>
-                            cambiarLinea(linea.id, { cantidad: evento.target.value })
-                          }
-                        />
-                      )}
-                    </Campo>
+                      unidad={CONFIG_REGIONAL.unidadCantidad}
+                      valor={estado?.cantidad ?? ""}
+                      alCambiar={(cantidad) => cambiarLinea(linea.id, { cantidad })}
+                    />
 
-                    <Campo
+                    <CampoDecimal
                       etiqueta="Precio unitario"
                       requerido
                       error={campos[`lineas.${indice}.precioUnitario`]}
@@ -306,24 +294,9 @@ export function ModalConvertir({
                           numerica.precioUnitario,
                         ),
                       )}
-                    >
-                      {(props) => (
-                        <Entrada
-                          {...props}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={estado?.precioUnitario ?? ""}
-                          error={Boolean(campos[`lineas.${indice}.precioUnitario`])}
-                          onChange={(evento) =>
-                            cambiarLinea(linea.id, {
-                              precioUnitario: evento.target.value,
-                            })
-                          }
-                        />
-                      )}
-                    </Campo>
+                      valor={estado?.precioUnitario ?? ""}
+                      alCambiar={(precioUnitario) => cambiarLinea(linea.id, { precioUnitario })}
+                    />
                   </Box>
                 </Box>
               );

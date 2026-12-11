@@ -1,4 +1,5 @@
 import {
+  CONFIG_REGIONAL,
   MAXIMO_LINEAS_COMPRA,
   formatearCantidad,
   formatearMonto,
@@ -17,6 +18,7 @@ import {
   Alerta,
   Boton,
   Campo,
+  CampoDecimal,
   Entrada,
   Modal,
   Selector,
@@ -317,26 +319,15 @@ export function ModalNuevaCompra({
                       }
                     </Campo>
 
-                    <Campo etiqueta="Cantidad" error={errorCantidad} ayuda="En galones.">
-                      {(props) => (
-                        <Entrada
-                          {...props}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={linea.cantidadComprada}
-                          error={Boolean(errorCantidad)}
-                          onChange={(evento) =>
-                            cambiarLinea(linea.clave, {
-                              cantidadComprada: evento.target.value,
-                            })
-                          }
-                        />
-                      )}
-                    </Campo>
+                    <CampoDecimal
+                      etiqueta="Cantidad"
+                      error={errorCantidad}
+                      unidad={CONFIG_REGIONAL.unidadCantidad}
+                      valor={linea.cantidadComprada}
+                      alCambiar={(valor) => cambiarLinea(linea.clave, { cantidadComprada: valor })}
+                    />
 
-                    <Campo
+                    <CampoDecimal
                       etiqueta="Precio unitario"
                       error={errorPrecio}
                       ayuda={
@@ -349,24 +340,9 @@ export function ModalNuevaCompra({
                             )
                           : undefined
                       }
-                    >
-                      {(props) => (
-                        <Entrada
-                          {...props}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={linea.precioUnitario}
-                          error={Boolean(errorPrecio)}
-                          onChange={(evento) =>
-                            cambiarLinea(linea.clave, {
-                              precioUnitario: evento.target.value,
-                            })
-                          }
-                        />
-                      )}
-                    </Campo>
+                      valor={linea.precioUnitario}
+                      alCambiar={(valor) => cambiarLinea(linea.clave, { precioUnitario: valor })}
+                    />
 
                     <Box sx={{ display: "flex", alignItems: "flex-end", pb: 0.5 }}>
                       <Boton
@@ -412,7 +388,7 @@ export function ModalNuevaCompra({
             gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)" },
           }}
         >
-          <Campo
+          <CampoDecimal
             etiqueta="Valor de la factura"
             requerido
             error={campos.valorFactura}
@@ -421,23 +397,12 @@ export function ModalNuevaCompra({
                 ? `Suma de las líneas: ${formatearMonto(sugerido)}. Estás usando un valor manual.`
                 : "Se calcula sumando las líneas. Puedes cambiarlo si la factura trae otro importe."
             }
-          >
-            {(props) => (
-              <Entrada
-                {...props}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                value={valorEditadoAMano ? cabecera.valorFactura : String(sugerido)}
-                error={Boolean(campos.valorFactura)}
-                onChange={(evento) => {
-                  setValorEditadoAMano(true);
-                  setCabecera((c) => ({ ...c, valorFactura: evento.target.value }));
-                }}
-              />
-            )}
-          </Campo>
+            valor={valorEditadoAMano ? cabecera.valorFactura : String(sugerido)}
+            alCambiar={(valorFactura) => {
+              setValorEditadoAMano(true);
+              setCabecera((c) => ({ ...c, valorFactura }));
+            }}
+          />
 
           <Stack
             sx={{

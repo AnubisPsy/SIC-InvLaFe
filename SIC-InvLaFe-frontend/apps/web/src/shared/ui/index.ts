@@ -3,6 +3,7 @@ export { Insignia, type ColorInsignia } from "./Insignia";
 export {
   AreaTexto,
   Campo,
+  CampoDecimal,
   Casilla,
   Entrada,
   Etiqueta,

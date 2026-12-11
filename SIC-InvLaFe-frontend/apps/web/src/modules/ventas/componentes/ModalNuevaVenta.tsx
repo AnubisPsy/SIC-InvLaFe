@@ -1,4 +1,5 @@
 import {
+  CONFIG_REGIONAL,
   calcularValorTotal,
   formatearCantidad,
   formatearMonto,
@@ -12,6 +13,7 @@ import { useState, type FormEvent } from "react";
 import {
   Boton,
   Campo,
+  CampoDecimal,
   Entrada,
   Modal,
   Selector,
@@ -191,57 +193,28 @@ export function ModalNuevaVenta({
             )}
           </Campo>
 
-          <Campo
+          <CampoDecimal
             etiqueta="Cantidad"
             requerido
+            unidad={CONFIG_REGIONAL.unidadCantidad}
+            valor={formulario.cantidad}
+            alCambiar={(cantidad) => setFormulario((f) => ({ ...f, cantidad }))}
             error={
               campos.cantidad ??
               (excedeExistencia
                 ? `El lote solo tiene ${formatearCantidad(lote?.cantidadDisponible ?? 0)}.`
                 : undefined)
             }
-            ayuda={
-              lote
-                ? `Disponible: ${formatearCantidad(lote.cantidadDisponible)}`
-                : "En galones."
-            }
-          >
-            {(props) => (
-              <Entrada
-                {...props}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                max={lote?.cantidadDisponible}
-                value={formulario.cantidad}
-                error={Boolean(campos.cantidad) || excedeExistencia}
-                onChange={(evento) =>
-                  setFormulario((f) => ({ ...f, cantidad: evento.target.value }))
-                }
-              />
-            )}
-          </Campo>
+            ayuda={lote ? `Disponible: ${formatearCantidad(lote.cantidadDisponible)}` : undefined}
+          />
 
-          <Campo etiqueta="Precio unitario" requerido error={campos.precioUnitario}>
-            {(props) => (
-              <Entrada
-                {...props}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                value={formulario.precioUnitario}
-                error={Boolean(campos.precioUnitario)}
-                onChange={(evento) =>
-                  setFormulario((f) => ({
-                    ...f,
-                    precioUnitario: evento.target.value,
-                  }))
-                }
-              />
-            )}
-          </Campo>
+          <CampoDecimal
+            etiqueta="Precio unitario"
+            requerido
+            valor={formulario.precioUnitario}
+            alCambiar={(precioUnitario) => setFormulario((f) => ({ ...f, precioUnitario }))}
+            error={campos.precioUnitario}
+          />
         </Box>
 
         <Campo

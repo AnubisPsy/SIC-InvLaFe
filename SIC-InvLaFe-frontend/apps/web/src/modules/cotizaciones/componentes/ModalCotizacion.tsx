@@ -1,4 +1,5 @@
 import {
+  CONFIG_REGIONAL,
   ESTADOS_COTIZACION,
   ESTADOS_COTIZACION_LISTA,
   MAXIMO_LINEAS_COTIZACION,
@@ -26,6 +27,7 @@ import {
   AreaTexto,
   Boton,
   Campo,
+  CampoDecimal,
   Entrada,
   Modal,
   Selector,
@@ -308,26 +310,15 @@ export function ModalCotizacion({
                       )}
                     </Campo>
 
-                    <Campo etiqueta="Cantidad" error={errorCantidad} ayuda="En galones.">
-                      {(props) => (
-                        <Entrada
-                          {...props}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={linea.cantidad}
-                          error={Boolean(errorCantidad)}
-                          onChange={(evento) =>
-                            cambiarLinea(linea.clave, {
-                              cantidad: evento.target.value,
-                            })
-                          }
-                        />
-                      )}
-                    </Campo>
+                    <CampoDecimal
+                      etiqueta="Cantidad"
+                      error={errorCantidad}
+                      unidad={CONFIG_REGIONAL.unidadCantidad}
+                      valor={linea.cantidad}
+                      alCambiar={(valor) => cambiarLinea(linea.clave, { cantidad: valor })}
+                    />
 
-                    <Campo
+                    <CampoDecimal
                       etiqueta="Precio unitario"
                       error={errorPrecio}
                       ayuda={
@@ -340,24 +331,9 @@ export function ModalCotizacion({
                             )
                           : undefined
                       }
-                    >
-                      {(props) => (
-                        <Entrada
-                          {...props}
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="0.01"
-                          value={linea.precioUnitario}
-                          error={Boolean(errorPrecio)}
-                          onChange={(evento) =>
-                            cambiarLinea(linea.clave, {
-                              precioUnitario: evento.target.value,
-                            })
-                          }
-                        />
-                      )}
-                    </Campo>
+                      valor={linea.precioUnitario}
+                      alCambiar={(valor) => cambiarLinea(linea.clave, { precioUnitario: valor })}
+                    />
 
                     <Box sx={{ display: "flex", alignItems: "flex-end", pb: 0.5 }}>
                       <Boton

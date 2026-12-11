@@ -1,5 +1,5 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
-import { redondear2 } from "../../compartido/consultas.js";
+import { MAXIMO_IMPORTE, TEXTO_MAXIMO_IMPORTE, redondear2, revisarImporte } from "../../compartido/consultas.js";
 import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import { esFechaValida } from "../../compartido/validacion.js";
@@ -189,13 +189,15 @@ export function validarNuevaVenta(datos: NuevaVenta, prefijo = ""): NuevaVenta {
     campos.numeroFactura = `El número de factura no puede pasar de ${MAXIMO_NUMERO_FACTURA} caracteres.`;
   }
 
-  const cantidad = redondear2(datos.cantidad);
-  if (!Number.isFinite(cantidad) || cantidad <= 0) {
-    campos[`${prefijo}cantidad`] = "La cantidad debe ser mayor que cero.";
-  }
-  const precioUnitario = redondear2(datos.precioUnitario);
-  if (!Number.isFinite(precioUnitario) || precioUnitario <= 0) {
-    campos[`${prefijo}precioUnitario`] = "El precio unitario debe ser mayor que cero.";
+  const { valor: cantidad, error: errorCantidad } = revisarImporte(datos.cantidad, "La cantidad");
+  if (errorCantidad) campos[`${prefijo}cantidad`] = errorCantidad;
+  const { valor: precioUnitario, error: errorPrecio } = revisarImporte(
+    datos.precioUnitario,
+    "El precio unitario",
+  );
+  if (errorPrecio) campos[`${prefijo}precioUnitario`] = errorPrecio;
+  if (!errorCantidad && !errorPrecio && redondear2(cantidad * precioUnitario) > MAXIMO_IMPORTE) {
+    campos[`${prefijo}precioUnitario`] = `El total de la venta no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`;
   }
 
   if (Object.keys(campos).length > 0) {
