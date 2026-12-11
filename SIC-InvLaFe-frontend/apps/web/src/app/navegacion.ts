@@ -128,32 +128,74 @@ export const NAVEGACION: readonly EntradaNavegacion[] = [
   },
 ] as const;
 
-/**
- * Lo que más se usa en el día, en el orden en que va en la barra inferior del
- * teléfono. Si el rol no ve alguno, el hueco lo ocupa el siguiente del menú.
- */
-const PRIORIDAD_BARRA_INFERIOR: readonly ClaveModulo[] = [
+/** Inicio no es un módulo con permiso, pero también puede ir en la barra. */
+export const CLAVE_INICIO = "inicio";
+export type ClaveDestino = ClaveModulo | typeof CLAVE_INICIO;
+
+/** Lo que se puede poner en la barra inferior: Inicio o un módulo. */
+export interface DestinoBarra {
+  clave: ClaveDestino;
+  etiqueta: string;
+  etiquetaCorta?: string;
+  ruta: string;
+  icono: LucideIcon;
+  /** Inicio solo está activo en `/`, no en cualquier ruta que empiece por `/`. */
+  exacta?: boolean;
+}
+
+/** Cuántos accesos caben en la barra, sin contar «Más». */
+export const HUECOS_BARRA_INFERIOR = 4;
+
+export const BARRA_PREDETERMINADA: readonly ClaveDestino[] = [
+  CLAVE_INICIO,
   MODULOS.CONTROL_CARGA,
   MODULOS.COBRO_CLIENTES,
   MODULOS.PAGO_PROVEEDOR,
 ];
 
-/** Inicio + 4 caben en la barra; con más, el cuarto botón pasa a ser «Más». */
-const HUECOS_BARRA_INFERIOR = 4;
+/** Inicio seguido de los módulos que el rol puede ver, en el orden del menú. */
+export function destinosDisponibles(visibles: readonly EntradaNavegacion[]): DestinoBarra[] {
+  return [
+    { clave: CLAVE_INICIO, etiqueta: RUTA_INICIO.etiqueta, ruta: RUTA_INICIO.ruta, icono: RUTA_INICIO.icono, exacta: true },
+    ...visibles.map((entrada) => ({
+      clave: entrada.modulo,
+      etiqueta: entrada.etiqueta,
+      etiquetaCorta: entrada.etiquetaCorta,
+      ruta: entrada.ruta,
+      icono: entrada.icono,
+    })),
+  ];
+}
 
-export function repartirBarraInferior(visibles: readonly EntradaNavegacion[]): {
-  fijas: EntradaNavegacion[];
-  resto: EntradaNavegacion[];
-} {
-  if (visibles.length <= HUECOS_BARRA_INFERIOR) return { fijas: [...visibles], resto: [] };
+/**
+ * La barra que se ve: lo que eligió el usuario (o la predeterminada) menos lo
+ * que su rol ya no puede ver.
+ *
+ * Cada hueco que deja un permiso perdido se rellena con la predeterminada y,
+ * si no alcanza, con el siguiente del menú. Lo guardado no se toca: si el
+ * permiso vuelve, el módulo regresa a su sitio. Una barra guardada con menos
+ * de cuatro accesos se respeta tal cual.
+ */
+export function resolverBarra(
+  guardada: readonly string[] | null,
+  disponibles: readonly DestinoBarra[],
+): DestinoBarra[] {
+  const elegida = (guardada ?? BARRA_PREDETERMINADA).slice(0, HUECOS_BARRA_INFERIOR);
+  const porClave = new Map(disponibles.map((destino) => [destino.clave as string, destino]));
 
-  const prioritarias = PRIORIDAD_BARRA_INFERIOR.map((modulo) =>
-    visibles.find((entrada) => entrada.modulo === modulo),
-  ).filter((entrada): entrada is EntradaNavegacion => entrada !== undefined);
-  const relleno = visibles.filter((entrada) => !prioritarias.includes(entrada));
-  const fijas = [...prioritarias, ...relleno].slice(0, HUECOS_BARRA_INFERIOR - 1);
+  const fijas: DestinoBarra[] = [];
+  for (const clave of elegida) {
+    const destino = porClave.get(clave);
+    if (destino && !fijas.includes(destino)) fijas.push(destino);
+  }
 
-  return { fijas, resto: visibles.filter((entrada) => !fijas.includes(entrada)) };
+  const huecos = new Set(elegida).size - fijas.length;
+  const relleno = [
+    ...BARRA_PREDETERMINADA.map((clave) => porClave.get(clave)).filter((d): d is DestinoBarra => d !== undefined),
+    ...disponibles,
+  ].filter((destino, i, lista) => !fijas.includes(destino) && lista.indexOf(destino) === i);
+
+  return [...fijas, ...relleno.slice(0, Math.max(0, huecos))];
 }
 
 /** Agrupa en el orden de `GRUPOS`, omitiendo los grupos que quedan vacíos. */
