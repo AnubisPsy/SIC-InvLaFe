@@ -13,7 +13,7 @@ import {
 } from "../../compartido/consultas.js";
 import { parametroDeRuta } from "../../compartido/http.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
-import { exigirAlgunPermiso } from "../../middleware/autorizacion.js";
+import { exigirAlgunoDe, exigirAlgunPermiso, exigirPermiso } from "../../middleware/autorizacion.js";
 import { MODULOS } from "../acceso/modulos.js";
 import {
   crearPagoCliente,
@@ -60,6 +60,21 @@ const verVentasDeLotes = exigirAlgunPermiso(
   "ver",
 );
 
+/** Registrar una venta: Control de carga, y Cotizaciones al convertir. */
+const puedeCrearVenta = exigirAlgunPermiso([MODULOS.CONTROL_CARGA, MODULOS.COTIZACIONES], "crear");
+
+/**
+ * Anular una venta: eliminar en Control de carga, o crear en Cotizaciones para
+ * deshacer las ventas de una conversión que falló a medias.
+ */
+const puedeAnularVenta = exigirAlgunoDe([
+  [MODULOS.CONTROL_CARGA, "eliminar"],
+  [MODULOS.COTIZACIONES, "crear"],
+]);
+
+const puedeCrearAbonoCliente = exigirPermiso(MODULOS.COBRO_CLIENTES, "crear");
+const puedeEliminarAbonoCliente = exigirPermiso(MODULOS.COBRO_CLIENTES, "eliminar");
+
 export const rutasVentas: Router = Router();
 rutasVentas.use(exigirAutenticacion);
 
@@ -85,7 +100,7 @@ rutasVentas.get("/:id", verVentaPorId, async (req, res) => {
   res.status(200).json({ fila: await obtenerVenta(parametroDeRuta(req, "id")) });
 });
 
-rutasVentas.post("/", async (req, res) => {
+rutasVentas.post("/", puedeCrearVenta, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   const fila = await crearVenta({
     loteCompraId: campoTexto(datos, "loteCompraId"),
@@ -100,7 +115,7 @@ rutasVentas.post("/", async (req, res) => {
   res.status(201).json({ fila });
 });
 
-rutasVentas.delete("/:id", async (req, res) => {
+rutasVentas.delete("/:id", puedeAnularVenta, async (req, res) => {
   await eliminarVenta(parametroDeRuta(req, "id"));
   res.status(204).end();
 });
@@ -128,7 +143,7 @@ rutasPagosCliente.post("/consulta-rango", verVentas, async (req, res) => {
   res.status(200).json({ filas });
 });
 
-rutasPagosCliente.post("/", async (req, res) => {
+rutasPagosCliente.post("/", puedeCrearAbonoCliente, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   const fila = await crearPagoCliente({
     ventaId: campoTexto(datos, "ventaId"),
@@ -138,7 +153,7 @@ rutasPagosCliente.post("/", async (req, res) => {
   res.status(201).json({ fila });
 });
 
-rutasPagosCliente.delete("/:id", async (req, res) => {
+rutasPagosCliente.delete("/:id", puedeEliminarAbonoCliente, async (req, res) => {
   await eliminarPagoCliente(parametroDeRuta(req, "id"));
   res.status(204).end();
 });

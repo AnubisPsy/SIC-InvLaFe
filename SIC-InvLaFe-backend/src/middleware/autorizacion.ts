@@ -73,19 +73,21 @@ export function exigirPermisoOPropio(
   };
 }
 
-/**
- * Como `exigirPermiso`, pero basta con tener `accion` en cualquiera de los
- * módulos: para datos que varias pantallas necesitan (p. ej. los lotes, que
- * leen Compras, Control de carga para vender, Cuadre y Cotizaciones al
- * convertir). Revisa los módulos en orden y se detiene en el primero que pasa.
- */
-export function exigirAlgunPermiso(
-  modulos: readonly ClaveModulo[],
-  accion: Accion,
-): RequestHandler {
-  if (modulos.length === 0) throw new Error("exigirAlgunPermiso necesita al menos un módulo.");
+/** Un permiso concreto: una acción sobre un módulo. */
+export type ParPermiso = readonly [modulo: ClaveModulo, accion: Accion];
 
-  return async function verificarAlgunPermiso(
+/**
+ * Como `exigirPermiso`, pero basta con cumplir cualquiera de los pares
+ * módulo-acción. Hace falta para datos y operaciones que comparten varias
+ * pantallas (p. ej. una venta la crea Control de carga y también Cotizaciones
+ * al convertir) y para flujos que mezclan acciones (anular una venta: eliminar
+ * en Control de carga, o crear en Cotizaciones para deshacer una conversión).
+ * Revisa los pares en orden y se detiene en el primero que pasa.
+ */
+export function exigirAlgunoDe(pares: readonly ParPermiso[]): RequestHandler {
+  if (pares.length === 0) throw new Error("exigirAlgunoDe necesita al menos un permiso.");
+
+  return async function verificarAlgunoDe(
     req: Request,
     _res: Response,
     next: NextFunction,
@@ -96,23 +98,41 @@ export function exigirAlgunPermiso(
       throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
     }
 
-    if (!solicitante.usuario.rolId) {
+    const rolId = solicitante.usuario.rolId;
+    if (!rolId) {
       throw new ErrorPermisoDenegado(
         "Tu usuario no tiene un rol asignado. Pide a un administrador que te asigne uno.",
       );
     }
 
-    for (const modulo of modulos) {
-      const permisos = await accionesPermitidas(solicitante.usuario.rolId, modulo);
+    // Un módulo puede aparecer con varias acciones: se consulta una sola vez.
+    const leidos = new Map<ClaveModulo, Awaited<ReturnType<typeof accionesPermitidas>>>();
+    for (const [modulo, accion] of pares) {
+      let permisos = leidos.get(modulo);
+      if (!permisos) {
+        permisos = await accionesPermitidas(rolId, modulo);
+        leidos.set(modulo, permisos);
+      }
       if (puede(permisos, accion)) {
         next();
         return;
       }
     }
 
-    const nombres = modulos.map((modulo) => `«${ETIQUETA_MODULO[modulo]}»`).join(", ");
-    throw new ErrorPermisoDenegado(
-      `Tu rol no incluye el permiso de ${accion} en ninguno de estos módulos: ${nombres}.`,
-    );
+    const opciones = pares
+      .map(([modulo, accion]) => `${accion} en «${ETIQUETA_MODULO[modulo]}»`)
+      .join(", ");
+    throw new ErrorPermisoDenegado(`Tu rol no incluye ninguno de estos permisos: ${opciones}.`);
   };
+}
+
+/**
+ * Atajo de `exigirAlgunoDe` para la misma acción en varios módulos, p. ej. «ver»
+ * los lotes desde cualquiera de las pantallas que los usan.
+ */
+export function exigirAlgunPermiso(
+  modulos: readonly ClaveModulo[],
+  accion: Accion,
+): RequestHandler {
+  return exigirAlgunoDe(modulos.map((modulo) => [modulo, accion] as const));
 }

@@ -12,7 +12,7 @@ import {
 import { parametroDeRuta } from "../../compartido/http.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
-import { exigirPermiso } from "../../middleware/autorizacion.js";
+import { exigirAlgunoDe, exigirPermiso } from "../../middleware/autorizacion.js";
 import { MODULOS } from "../acceso/modulos.js";
 import {
   ESTADOS,
@@ -60,6 +60,15 @@ function validarCotizacion(cuerpo: unknown): DatosCotizacion {
 }
 
 const verCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "ver");
+/** Crear, y también convertir en venta y enlazar las ventas creadas. */
+const crearCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "crear");
+const editarCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "editar");
+/** Cambiar el estado: al editar, y al convertir (la marca como aceptada). */
+const cambiarEstadoCotizaciones = exigirAlgunoDe([
+  [MODULOS.COTIZACIONES, "editar"],
+  [MODULOS.COTIZACIONES, "crear"],
+]);
+const eliminarCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "eliminar");
 
 export const rutasCotizaciones: Router = Router();
 rutasCotizaciones.use(exigirAutenticacion);
@@ -74,7 +83,7 @@ rutasCotizaciones.get("/", verCotizaciones, async (req, res) => {
 });
 
 /** Enlaza una línea con su venta. Va antes de "/:id" para no confundir rutas. */
-rutasCotizaciones.patch("/lineas/:lineaId/venta", async (req, res) => {
+rutasCotizaciones.patch("/lineas/:lineaId/venta", crearCotizaciones, async (req, res) => {
   const lineaId = Number(parametroDeRuta(req, "lineaId"));
   if (!Number.isInteger(lineaId) || lineaId < 1) {
     throw new ErrorValidacion("El id de la línea no es válido.");
@@ -87,27 +96,27 @@ rutasCotizaciones.get("/:id", verCotizaciones, async (req, res) => {
   res.status(200).json({ fila: await obtenerCotizacion(parametroDeRuta(req, "id")) });
 });
 
-rutasCotizaciones.post("/", async (req, res) => {
+rutasCotizaciones.post("/", crearCotizaciones, async (req, res) => {
   res.status(201).json({ fila: await crearCotizacion(validarCotizacion(req.body)) });
 });
 
 /** PUT y no PATCH: reemplaza la cotización completa, con todas sus líneas. */
-rutasCotizaciones.put("/:id", async (req, res) => {
+rutasCotizaciones.put("/:id", editarCotizaciones, async (req, res) => {
   const fila = await actualizarCotizacion(parametroDeRuta(req, "id"), validarCotizacion(req.body));
   res.status(200).json({ fila });
 });
 
-rutasCotizaciones.patch("/:id/estado", async (req, res) => {
+rutasCotizaciones.patch("/:id/estado", cambiarEstadoCotizaciones, async (req, res) => {
   const estado = validarEstado(cuerpoObjeto(req.body).estado);
   res.status(200).json({ fila: await cambiarEstado(parametroDeRuta(req, "id"), estado) });
 });
 
-rutasCotizaciones.patch("/:id/venta", async (req, res) => {
+rutasCotizaciones.patch("/:id/venta", crearCotizaciones, async (req, res) => {
   const ventaId = campoTexto(cuerpoObjeto(req.body), "ventaId");
   res.status(200).json({ fila: await enlazarVenta(parametroDeRuta(req, "id"), ventaId) });
 });
 
-rutasCotizaciones.delete("/:id", async (req, res) => {
+rutasCotizaciones.delete("/:id", eliminarCotizaciones, async (req, res) => {
   await eliminarCotizacion(parametroDeRuta(req, "id"));
   res.status(204).end();
 });
