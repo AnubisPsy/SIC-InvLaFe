@@ -10,6 +10,11 @@ import path from "node:path";
  */
 export interface Entorno {
   puerto: number;
+  /**
+   * Interfaz en la que escucha el servidor, p. ej. 127.0.0.1. Sin definir, escucha
+   * en todas (comportamiento de siempre). Pensado para instancias de prueba.
+   */
+  host: string | undefined;
   esProduccion: boolean;
   /** Orígenes extra que CORS acepta, además del propio. Puede estar vacío. */
   origenesPermitidos: string[];
@@ -138,6 +143,7 @@ export function leerEntorno(): Entorno {
 
   memoizado = {
     puerto: puerto(process.env.PORT),
+    host: process.env.HOST?.trim() || undefined,
     esProduccion: process.env.NODE_ENV === "production",
     origenesPermitidos: listaDeOrigenes(process.env.CORS_ORIGENES),
     baseDatos: {

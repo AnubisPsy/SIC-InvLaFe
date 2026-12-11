@@ -25,13 +25,19 @@ function arrancar(): void {
 
   const app = crearApp();
 
-  const servidor = app.listen(entorno.puerto, () => {
+  const alEscuchar = () => {
     console.log(
-      `SIC-InvLaFe backend escuchando en http://localhost:${entorno.puerto}\n` +
+      `SIC-InvLaFe backend escuchando en http://${entorno.host ?? "localhost"}:${entorno.puerto}` +
+        `${entorno.host ? "" : " (todas las interfaces)"}\n` +
         `  Entorno: ${entorno.esProduccion ? "production" : "development"}\n` +
         `  CORS:    ${entorno.origenesPermitidos.join(", ") || "solo el mismo origen"}`,
     );
-  });
+  };
+
+  // Sin HOST se llama exactamente como antes: escucha en todas las interfaces.
+  const servidor = entorno.host
+    ? app.listen(entorno.puerto, entorno.host, alEscuchar)
+    : app.listen(entorno.puerto, alEscuchar);
 
   // Cierre ordenado: deja terminar las peticiones en curso antes de salir, para
   // no cortar una operación a medias.
