@@ -1,5 +1,4 @@
-import { ErrorConflicto, ErrorNoEncontrado } from "../../../shared/errores";
-import { normalizar } from "../../../shared/texto";
+import { ErrorNoEncontrado } from "../../../shared/errores";
 import type { ID } from "../../../shared/tipos";
 import { PRODUCTOS } from "../../catalogos/domain/entidades";
 import type { CasosUsoCatalogos } from "../../catalogos/application/casos-uso";
@@ -7,15 +6,17 @@ import type {
   Compra,
   CompraDetalle,
   FiltroCompras,
-  FilaLedgerProveedor,
   FiltroLotes,
   LoteCompraDetalle,
+  MovimientosProveedor,
   NuevaCompra,
   NuevoPagoProveedor,
   PagoProveedor,
+  ResumenCompras,
 } from "../domain/entidades";
 import {
-  construirLedgerProveedor,
+  MOVIMIENTOS_PROVEEDOR_VACIOS,
+  RESUMEN_COMPRAS_VACIO,
   validarAbonoProveedor,
   validarNuevaCompra,
 } from "../domain/entidades";
@@ -27,16 +28,17 @@ import type {
 
 export interface CasosUsoCompras {
   listarCompras(filtro?: FiltroCompras): Promise<CompraDetalle[]>;
+  /** Totales de todas las compras del filtro (las tarjetas de la pantalla). */
+  resumenCompras(filtro?: FiltroCompras): Promise<ResumenCompras>;
   obtenerCompra(id: ID): Promise<CompraDetalle>;
   registrarCompra(datos: NuevaCompra): Promise<Compra>;
   /**
    * Elimina la compra y, en cascada, sus líneas y sus abonos.
    *
-   * Se bloquea si alguna línea ya tiene ventas despachadas: borrar la compra
-   * borraría el lote de inventario del que esas ventas siguen dependiendo. La
-   * pantalla decide aparte si avisa de los abonos que se perderían; aquí no se
-   * bloquea por eso porque, a diferencia de un cliente, el saldo al proveedor
-   * se puede seguir reconciliando fuera de la app.
+   * El backend la bloquea si alguna línea ya tiene ventas despachadas: borrar
+   * la compra borraría el lote del que esas ventas siguen dependiendo. No se
+   * bloquea por los abonos porque, a diferencia de un cliente, el saldo al
+   * proveedor se puede seguir reconciliando fuera de la app.
    */
   anularCompra(id: ID): Promise<void>;
 
@@ -51,10 +53,11 @@ export interface CasosUsoCompras {
   eliminarAbono(id: ID): Promise<void>;
 
   /**
-   * Ledger histórico para el reporte: cada factura del filtro con cada uno de
-   * sus abonos como fila propia, recortado al rango de fechas pedido.
+   * Reporte histórico: cada factura del filtro con cada uno de sus abonos como
+   * fila propia, recortado al rango de fechas pedido, y sus totales. Lo arma
+   * el backend.
    */
-  listarMovimientosProveedor(filtro?: FiltroCompras): Promise<FilaLedgerProveedor[]>;
+  listarMovimientosProveedor(filtro?: FiltroCompras): Promise<MovimientosProveedor>;
 }
 
 export function crearCasosUsoCompras(deps: {
@@ -82,81 +85,45 @@ export function crearCasosUsoCompras(deps: {
       : catalogos.idsDeCombustible();
   }
 
+  /**
+   * Filtro listo para el backend: `soloProducto` traducido a `productoIds`.
+   * Devuelve `null` si el producto pedido no existe en el catálogo: entonces
+   * no hay nada que mostrar, y una lista vacía no viaja en la URL (el backend
+   * la tomaría como «sin filtro» y mostraría todo).
+   */
+  async function filtroParaBackend<F extends FiltroCompras | FiltroLotes>(
+    filtro: F,
+  ): Promise<Omit<F, "soloProducto"> | null> {
+    const productoIds = await resolverProductoIds(filtro);
+    if (productoIds && productoIds.length === 0) return null;
+    const { soloProducto: _, ...resto } = filtro;
+    return productoIds ? { ...resto, productoIds } : resto;
+  }
+
   async function listarLineas(
     filtro: FiltroLotes = {},
     soloDisponibles: boolean,
   ): Promise<LoteCompraDetalle[]> {
-    const productoIds = await resolverProductoIds(filtro);
-    // `soloProducto` ya quedó resuelto en `productoIds`; se descarta para que
-    // el repositorio no tenga que conocer claves de negocio.
-    const { soloProducto: _, busqueda, ...resto } = filtro;
-
-    const consulta: FiltroLotes = { ...resto, soloDisponibles };
-    if (productoIds) consulta.productoIds = productoIds;
-
-    const resultado = soloDisponibles
-      ? await lotes.listarDisponibles(consulta)
-      : await lotes.listar(consulta);
-
-    const texto = normalizar(busqueda);
-    const items = texto
-      ? resultado.filter((linea) =>
-          [linea.numeroFactura, linea.proveedor?.nombre, linea.producto?.nombre]
-            .map(normalizar)
-            .some((campo) => campo.includes(texto)),
-        )
-      : resultado;
-
-    // La consulta ordena por `creado_en` porque PostgREST no ordena el nivel
-    // superior por una columna de la cabecera. Aquí sí se puede.
-    return [...items].sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const consulta = await filtroParaBackend({ ...filtro, soloDisponibles });
+    if (!consulta) return [];
+    // El backend filtra y ordena (por fecha de la compra, la más reciente primero).
+    return soloDisponibles ? lotes.listarDisponibles(consulta) : lotes.listar(consulta);
   }
 
   const casosUso: CasosUsoCompras = {
     /**
-     * El filtro por producto se aplica aquí y no en la consulta a propósito.
-     *
-     * Filtrarlo en Postgres exigiría un `inner join` sobre las líneas, y eso
-     * devolvería la factura recortada a los productos buscados: en «Control de
-     * aceite» verías una compra de aceite sin el diésel que venía en el mismo
-     * camión, y el importe de la cabecera no cuadraría con lo que se muestra.
-     * Aquí la factura se conserva entera y solo se decide si entra o no.
+     * El backend filtra todo (fechas, proveedor, producto, estado de pago y
+     * búsqueda). El filtro por producto no recorta la factura: decide si entra,
+     * así que en Control de aceite se sigue viendo qué más venía en el camión.
      */
     async listarCompras(filtro = {}) {
-      let items = await compras.listar(filtro);
+      const consulta = await filtroParaBackend(filtro);
+      return consulta ? compras.listar(consulta) : [];
+    },
 
-      const productoIds = await resolverProductoIds(filtro);
-      if (productoIds) {
-        const buscados = new Set(productoIds);
-        items = items.filter((compra) =>
-          compra.lineas.some((linea) => buscados.has(linea.productoId)),
-        );
-      }
-
-      if (filtro.productoId) {
-        items = items.filter((compra) =>
-          compra.lineas.some((linea) => linea.productoId === filtro.productoId),
-        );
-      }
-
-      if (filtro.estadoPago) {
-        items = items.filter((compra) => compra.estadoPago === filtro.estadoPago);
-      }
-
-      const busqueda = normalizar(filtro.busqueda);
-      if (busqueda) {
-        items = items.filter((compra) =>
-          [
-            compra.numeroFactura,
-            compra.proveedor?.nombre,
-            ...compra.lineas.map((linea) => linea.producto?.nombre),
-          ]
-            .map(normalizar)
-            .some((campo) => campo.includes(busqueda)),
-        );
-      }
-
-      return items;
+    async resumenCompras(filtro = {}) {
+      const consulta = await filtroParaBackend(filtro);
+      return consulta ? compras.resumen(consulta) : RESUMEN_COMPRAS_VACIO;
     },
 
     async obtenerCompra(id) {
@@ -169,19 +136,9 @@ export function crearCasosUsoCompras(deps: {
       return compras.crear(validarNuevaCompra(datos));
     },
 
-    async anularCompra(id) {
-      const compra = await compras.obtener(id);
-      if (!compra) throw new ErrorNoEncontrado("la compra", id);
-
-      const conVentas = compra.lineas.some((linea) => linea.cantidadDespachada > 0);
-      if (conVentas) {
-        throw new ErrorConflicto(
-          "La compra tiene ventas despachadas de sus lotes. Anula esas ventas antes de anular la compra.",
-        );
-      }
-
-      await compras.eliminar(id);
-    },
+    // El backend comprueba que no haya galones despachados y responde con el
+    // mensaje para el usuario si los hay.
+    anularCompra: (id) => compras.eliminar(id),
 
     listarLotes: (filtro) => listarLineas(filtro, false),
     listarLotesDisponibles: (filtro) => listarLineas(filtro, true),
@@ -195,9 +152,9 @@ export function crearCasosUsoCompras(deps: {
     listarAbonos: (compraId) => pagos.listarPorCompra(compraId),
 
     /**
-     * El saldo se relee antes de validar en lugar de confiar en el que trae la
-     * pantalla: entre que se abrió el modal y se pulsó guardar, otro usuario
-     * pudo haber abonado.
+     * Validación previa con el saldo recién leído, para un mensaje inmediato.
+     * La que manda es la del backend, que vuelve a comprobar el saldo dentro de
+     * la misma transacción en la que guarda el abono.
      */
     async registrarAbono(datos) {
       const compra = await compras.obtener(datos.compraId);
@@ -209,27 +166,10 @@ export function crearCasosUsoCompras(deps: {
 
     eliminarAbono: (id) => pagos.eliminar(id),
 
-    /**
-     * El saldo de cada fila de abono debe reflejar el historial completo de la
-     * factura, no solo lo que cayó dentro del rango; por eso las facturas y
-     * los abonos se piden sin filtro de fecha y el recorte al rango se aplica
-     * al final, sobre las filas ya calculadas.
-     */
     async listarMovimientosProveedor(filtro = {}) {
-      const { desde, hasta, ...sinFecha } = filtro;
-      const relevantes = await casosUso.listarCompras(sinFecha);
-      const compraIds = relevantes.map((compra) => compra.id);
-
-      const todosPagos =
-        compraIds.length > 0 ? await pagos.listarEnRango({ compraIds }) : [];
-
-      const ledger = construirLedgerProveedor(relevantes, todosPagos);
-
-      return ledger.filter((fila) => {
-        if (desde && fila.fecha < desde) return false;
-        if (hasta && fila.fecha > hasta) return false;
-        return true;
-      });
+      const { estadoPago: _, ...sinEstado } = filtro;
+      const consulta = await filtroParaBackend(sinEstado);
+      return consulta ? compras.movimientos(consulta) : MOVIMIENTOS_PROVEEDOR_VACIOS;
     },
   };
 

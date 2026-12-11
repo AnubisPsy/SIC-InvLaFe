@@ -2,6 +2,7 @@ import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compar
 import { redondear2 } from "../../compartido/consultas.js";
 import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
+import { COLUMNAS_DERIVADAS_LOTE } from "../compras/servicio.js";
 
 /**
  * Ventas (despachos a clientes) y sus cobros.
@@ -36,6 +37,7 @@ const SELECT_VENTA = `
                   cast(l.producto_id as nvarchar(20)) as producto_id,
                   l.cantidad_comprada, l.precio_unitario, l.cantidad_disponible,
                   SWITCHOFFSET(l.creado_en, '+00:00') as creado_en, l.compra_id,
+                  ${COLUMNAS_DERIVADAS_LOTE},
                   JSON_QUERY((
                     select cast(pr.id as nvarchar(20)) as id, pr.nombre
                       from productos pr

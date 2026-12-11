@@ -190,9 +190,10 @@ export interface FilaLedgerCliente {
 }
 
 /**
- * Combina las ventas con sus abonos en un solo ledger cronológico. Ver
- * `construirLedgerProveedor` en el módulo de compras: mismo razonamiento,
- * espejado para el lado del cliente.
+ * Combina las ventas con sus abonos en un solo ledger cronológico: una fila
+ * de apertura por venta y una por cada abono, con el saldo que queda después.
+ * Es el espejo del reporte de pago a proveedor, que ya arma el backend; este
+ * pasa al backend en el PR de Ventas.
  */
 export function construirLedgerCliente(
   aperturas: readonly VentaDetalle[],

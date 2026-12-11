@@ -94,12 +94,11 @@ export type { CasosUsoCatalogos } from "./modules/catalogos/application/casos-us
 export {
   LIMITE_LOTES_POR_DEFECTO,
   MAXIMO_LINEAS_COMPRA,
+  MOVIMIENTOS_PROVEEDOR_VACIOS,
+  RESUMEN_COMPRAS_VACIO,
   cantidadDespachada,
-  construirLedgerProveedor,
-  estadoDePago,
   loteAgotado,
   porcentajeConsumido,
-  saldoDeCompra,
   validarAbonoProveedor,
   validarNuevaCompra,
   valorDeLinea,
@@ -112,10 +111,12 @@ export {
   type FiltroLotes,
   type LoteCompra,
   type LoteCompraDetalle,
+  type MovimientosProveedor,
   type NuevaCompra,
   type NuevaLineaCompra,
   type NuevoPagoProveedor,
   type PagoProveedor,
+  type ResumenCompras,
 } from "./modules/compras/domain/entidades";
 export type { CasosUsoCompras } from "./modules/compras/application/casos-uso";
 

@@ -3,7 +3,8 @@ import {
   formatearFecha,
   formatearMonto,
   mensajeDeError,
-  sumarMontos,
+  MOVIMIENTOS_PROVEEDOR_VACIOS,
+  RESUMEN_COMPRAS_VACIO,
   type ClaveModulo,
   type CompraDetalle,
   type EstadoPago,
@@ -14,6 +15,7 @@ import {
   useCompras,
   useMovimientosProveedor,
   useProveedores,
+  useResumenCompras,
 } from "@invlafe/query";
 import { Box, IconButton, Typography } from "@mui/material";
 import {
@@ -128,58 +130,33 @@ export function PantallaCompras({
   const previsualizar = usePrevisualizarPdf();
   const anular = useAnularCompra();
 
-  const consulta = useCompras({
+  // Mismos filtros para la lista, las tarjetas y el reporte. Todo lo filtra y
+  // lo calcula el backend; la pantalla solo muestra.
+  const filtroCompras = {
     desde: filtros.desde,
     hasta: filtros.hasta,
     busqueda: filtros.busqueda,
     ...(proveedorId ? { proveedorId } : {}),
-    ...(estadoPago ? { estadoPago } : {}),
     ...(soloProducto ? { soloProducto } : {}),
-  });
+  };
 
+  const consulta = useCompras({ ...filtroCompras, ...(estadoPago ? { estadoPago } : {}) });
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
-  // suelto crearía un array nuevo por render y anularía el `useMemo` de abajo.
+  // suelto crearía un array nuevo por render.
   const compras = useMemo(() => consulta.data ?? [], [consulta.data]);
 
-  const totales = useMemo(() => {
-    const facturado = sumarMontos(compras.map((compra) => compra.valorFactura));
-    const pagado = sumarMontos(compras.map((compra) => compra.totalPagado));
-    const proveedoresConSaldo = new Set(
-      compras
-        .filter((compra) => compra.saldoPendiente > 0)
-        .map((compra) => compra.proveedorId),
-    ).size;
-
-    return {
-      facturado,
-      pagado,
-      saldo: sumarMontos(compras.map((compra) => compra.saldoPendiente)),
-      pendientes: compras.filter((compra) => compra.estadoPago !== "pagado").length,
-      porcentajePagado: facturado > 0 ? Math.round((pagado / facturado) * 100) : 0,
-      proveedoresConSaldo,
-    };
-  }, [compras]);
+  // Totales de TODAS las compras del filtro, no solo de las que caben en la lista.
+  const resumen = useResumenCompras({ ...filtroCompras, ...(estadoPago ? { estadoPago } : {}) });
+  const totales = resumen.data ?? RESUMEN_COMPRAS_VACIO;
 
   // El reporte es un ledger (apertura + abonos) y no la lista de facturas de
   // arriba, así que se pide aparte con los mismos filtros visibles en pantalla.
-  const movimientos = useMovimientosProveedor({
-    desde: filtros.desde,
-    hasta: filtros.hasta,
-    busqueda: filtros.busqueda,
-    ...(proveedorId ? { proveedorId } : {}),
-    ...(soloProducto ? { soloProducto } : {}),
-  });
-  const filasReporte = useMemo(() => movimientos.data ?? [], [movimientos.data]);
+  const movimientos = useMovimientosProveedor(filtroCompras);
+  const reporte = movimientos.data ?? MOVIMIENTOS_PROVEEDOR_VACIOS;
+  const filasReporte = reporte.filas;
 
   function construirReporte(): ReporteExportable {
-    const totalesReporte = {
-      cargos: sumarMontos(
-        filasReporte.filter((f) => f.tipo === "apertura").map((f) => f.cargo ?? 0),
-      ),
-      abonos: sumarMontos(
-        filasReporte.filter((f) => f.tipo === "abono").map((f) => f.abono ?? 0),
-      ),
-    };
+    const totalesReporte = reporte.totales;
 
     return {
       titulo: tituloReporte,
@@ -266,7 +243,7 @@ export function PantallaCompras({
           icono={<Receipt size={20} aria-hidden />}
           etiqueta="Total facturado"
           valor={formatearMonto(totales.facturado)}
-          nota={`${compras.length} compra(s) en el periodo`}
+          nota={`${totales.compras} compra(s) en el periodo`}
         />
         <TarjetaMetrica
           icono={<Banknote size={20} aria-hidden />}
@@ -285,9 +262,9 @@ export function PantallaCompras({
         <TarjetaMetrica
           icono={<FileWarning size={20} aria-hidden />}
           etiqueta="Facturas por saldar"
-          valor={String(totales.pendientes)}
-          tono={totales.pendientes > 0 ? "advertencia" : "exito"}
-          nota={`De ${compras.length} compra(s) en el periodo`}
+          valor={String(totales.porSaldar)}
+          tono={totales.porSaldar > 0 ? "advertencia" : "exito"}
+          nota={`De ${totales.compras} compra(s) en el periodo`}
         />
       </Box>
 
@@ -633,7 +610,7 @@ function DetalleLineas({ compra }: { compra: CompraDetalle }) {
         </Cuerpo>
       </Tabla>
 
-      {Math.abs(compra.totalLineas - compra.valorFactura) > 0.005 && (
+      {compra.difiereDeFactura && (
         <Typography sx={{ mt: 2, fontSize: 12, color: "text.secondary" }}>
           La factura se emitió por {formatearMonto(compra.valorFactura)}, que
           difiere de la suma de las líneas. El saldo al proveedor se calcula

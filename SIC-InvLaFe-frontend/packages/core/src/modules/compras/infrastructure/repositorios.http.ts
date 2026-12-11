@@ -10,7 +10,6 @@ import {
   type FilaProducto,
   type FilaProveedor,
 } from "../../../infrastructure/http/filas";
-import { redondearCantidad, sumarMontos } from "../../../shared/numeros";
 import type { ID } from "../../../shared/tipos";
 import type { Proveedor } from "../../catalogos/domain/entidades";
 import type {
@@ -18,19 +17,16 @@ import type {
   CompraDetalle,
   FiltroCompras,
   FiltroLotes,
+  EstadoPago,
   LoteCompra,
   LoteCompraDetalle,
+  MovimientosProveedor,
   NuevaCompra,
   NuevoPagoProveedor,
   PagoProveedor,
+  ResumenCompras,
 } from "../domain/entidades";
-import {
-  LIMITE_LOTES_POR_DEFECTO,
-  cantidadDespachada,
-  estadoDePago,
-  saldoDeCompra,
-  valorDeLinea,
-} from "../domain/entidades";
+import { LIMITE_LOTES_POR_DEFECTO } from "../domain/entidades";
 import type {
   RepositorioCompras,
   RepositorioLotes,
@@ -40,16 +36,47 @@ import type {
 /**
  * Compras, lotes y pagos a proveedores a través del backend.
  *
- * El backend devuelve las filas en snake_case y con las relaciones anidadas,
- * así que las funciones de conversión de abajo son las mismas de antes: los saldos y estados se siguen calculando
- * aquí, con las reglas del dominio.
+ * El backend devuelve las filas en snake_case, con las relaciones anidadas y
+ * con las cifras ya calculadas (saldo, estado de pago, totales, despachado).
+ * Aquí solo se cambian los nombres: no se calcula nada.
  */
 
 interface FilaCompraExpandida extends FilaCompra {
   proveedor: FilaProveedor | null;
   lineas: (FilaLoteCompra & { producto: FilaProducto | null })[] | null;
-  pagos: { monto: number | string }[] | null;
+  total_pagado: number | string;
+  saldo_pendiente: number | string;
+  estado_pago: EstadoPago;
+  total_lineas: number | string;
+  total_comprado: number | string;
+  total_disponible: number | string;
+  difiere_de_factura: boolean;
 }
+
+interface FilaResumenCompras {
+  compras: number;
+  facturado: number | string;
+  pagado: number | string;
+  saldo: number | string;
+  por_saldar: number;
+  porcentaje_pagado: number;
+  proveedores_con_saldo: number;
+}
+
+interface FilaMovimientoProveedor {
+  fecha: string;
+  tipo: "apertura" | "abono";
+  compra_id: IdCrudoCompra;
+  numero_factura: string | null;
+  proveedor: FilaProveedor | null;
+  cantidad: number | null;
+  precio_unitario: number | null;
+  cargo: number | null;
+  abono: number | null;
+  saldo: number;
+}
+
+type IdCrudoCompra = FilaCompra["id"];
 
 interface FilaLoteExpandida extends FilaLoteCompra {
   producto: FilaProducto | null;
@@ -86,15 +113,12 @@ function aLoteDetalle(
   cabecera: Compra,
   proveedor: Proveedor | null,
 ): LoteCompraDetalle {
-  const cantidadComprada = aNumero(fila.cantidad_comprada);
-  const precioUnitario = aNumero(fila.precio_unitario);
-
   const lote: LoteCompra = {
     id: aId(fila.id),
     compraId: aId(fila.compra_id),
     productoId: aId(fila.producto_id),
-    cantidadComprada,
-    precioUnitario,
+    cantidadComprada: aNumero(fila.cantidad_comprada),
+    precioUnitario: aNumero(fila.precio_unitario),
     cantidadDisponible: aNumero(fila.cantidad_disponible),
     creadoEn: fila.creado_en,
     proveedorId: cabecera.proveedorId,
@@ -108,8 +132,8 @@ function aLoteDetalle(
     producto: fila.producto
       ? { id: aId(fila.producto.id), nombre: fila.producto.nombre }
       : null,
-    cantidadDespachada: cantidadDespachada(lote),
-    valorLinea: valorDeLinea(cantidadComprada, precioUnitario),
+    cantidadDespachada: aNumero(fila.cantidad_despachada),
+    valorLinea: aNumero(fila.valor_linea),
   };
 }
 
@@ -138,24 +162,41 @@ function aCompraDetalle(fila: FilaCompraExpandida): CompraDetalle {
   const lineas = (fila.lineas ?? []).map((linea) =>
     aLoteDetalle(linea, compra, proveedor),
   );
-  const totalPagado = sumarMontos((fila.pagos ?? []).map((pago) => aNumero(pago.monto)));
 
   return {
     ...compra,
     proveedor,
     lineas,
-    totalPagado,
-    saldoPendiente: saldoDeCompra(compra.valorFactura, totalPagado),
-    estadoPago: estadoDePago(compra.valorFactura, totalPagado),
-    totalLineas: sumarMontos(lineas.map((linea) => linea.valorLinea)),
-    totalComprado: redondearCantidad(
-      lineas.reduce((total, linea) => total + linea.cantidadComprada, 0),
-    ),
-    totalDisponible: redondearCantidad(
-      lineas.reduce((total, linea) => total + linea.cantidadDisponible, 0),
-    ),
+    totalPagado: aNumero(fila.total_pagado),
+    saldoPendiente: aNumero(fila.saldo_pendiente),
+    estadoPago: fila.estado_pago,
+    totalLineas: aNumero(fila.total_lineas),
+    totalComprado: aNumero(fila.total_comprado),
+    totalDisponible: aNumero(fila.total_disponible),
+    difiereDeFactura: Boolean(fila.difiere_de_factura),
   };
 }
+
+const aResumenCompras = (fila: FilaResumenCompras): ResumenCompras => ({
+  compras: aNumero(fila.compras),
+  facturado: aNumero(fila.facturado),
+  pagado: aNumero(fila.pagado),
+  saldo: aNumero(fila.saldo),
+  porSaldar: aNumero(fila.por_saldar),
+  porcentajePagado: aNumero(fila.porcentaje_pagado),
+  proveedoresConSaldo: aNumero(fila.proveedores_con_saldo),
+});
+
+/** Los filtros de compras, tal como los espera el backend. */
+const parametrosCompras = (filtro: FiltroCompras) => ({
+  desde: filtro.desde,
+  hasta: filtro.hasta,
+  proveedorId: filtro.proveedorId,
+  productoId: filtro.productoId,
+  productoIds: filtro.productoIds,
+  estadoPago: filtro.estadoPago,
+  busqueda: filtro.busqueda?.trim(),
+});
 
 const aPagoProveedor = (fila: FilaPagoProveedor): PagoProveedor => ({
   id: aId(fila.id),
@@ -168,18 +209,47 @@ const aPagoProveedor = (fila: FilaPagoProveedor): PagoProveedor => ({
 export function crearRepositorioCompras(api: ClienteApi): RepositorioCompras {
   return {
     async listar(filtro: FiltroCompras = {}) {
-      // El filtro por producto no se aplica en el servidor: mira dentro de las
-      // líneas y recortaría la factura. Lo resuelve el caso de uso.
       const r = await api.solicitar<{ filas: FilaCompraExpandida[] }>(
         conFiltros("/api/compras", {
-          desde: filtro.desde,
-          hasta: filtro.hasta,
-          proveedorId: filtro.proveedorId,
+          ...parametrosCompras(filtro),
           limite: filtro.limite ?? LIMITE_LOTES_POR_DEFECTO,
         }),
         { contexto: "cargar las compras" },
       );
       return r.filas.map(aCompraDetalle);
+    },
+
+    async resumen(filtro: FiltroCompras = {}) {
+      const r = await api.solicitar<{ resumen: FilaResumenCompras }>(
+        conFiltros("/api/compras/resumen", parametrosCompras(filtro)),
+        { contexto: "resumir las compras" },
+      );
+      return aResumenCompras(r.resumen);
+    },
+
+    async movimientos(filtro: FiltroCompras = {}): Promise<MovimientosProveedor> {
+      const r = await api.solicitar<{
+        filas: FilaMovimientoProveedor[];
+        totales: { cargos: number; abonos: number };
+      }>(
+        conFiltros("/api/compras/movimientos", parametrosCompras(filtro)),
+        { contexto: "cargar los movimientos del proveedor" },
+      );
+      return {
+        filas: r.filas.map((fila) => ({
+          fecha: aFecha(fila.fecha),
+          tipo: fila.tipo,
+          compraId: aId(fila.compra_id),
+          numeroFactura: fila.numero_factura,
+          proveedor: fila.proveedor ? aProveedor(fila.proveedor) : null,
+          cantidad: fila.cantidad,
+          precioUnitario: fila.precio_unitario,
+          cargo: fila.cargo,
+          abono: fila.abono,
+          saldo: aNumero(fila.saldo),
+        })),
+        totales: { cargos: aNumero(r.totales.cargos), abonos: aNumero(r.totales.abonos) },
+      };
     },
 
     async obtener(compraId: ID) {
@@ -278,20 +348,6 @@ export function crearRepositorioPagosProveedor(api: ClienteApi): RepositorioPago
       const r = await api.solicitar<{ filas: FilaPagoProveedor[] }>(
         `/api/compras/${id(compraId)}/pagos`,
         { contexto: "cargar los abonos de la compra" },
-      );
-      return r.filas.map(aPagoProveedor);
-    },
-
-    async listarEnRango(filtro) {
-      if (filtro.compraIds && filtro.compraIds.length === 0) return [];
-
-      const r = await api.solicitar<{ filas: FilaPagoProveedor[] }>(
-        "/api/pagos-proveedor/consulta-rango",
-        {
-          metodo: "POST",
-          contexto: "cargar los abonos del periodo",
-          cuerpo: { desde: filtro.desde, hasta: filtro.hasta, compraIds: filtro.compraIds },
-        },
       );
       return r.filas.map(aPagoProveedor);
     },
