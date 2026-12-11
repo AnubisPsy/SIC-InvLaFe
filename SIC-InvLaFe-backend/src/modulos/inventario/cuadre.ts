@@ -1,4 +1,5 @@
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+import { prepararBusqueda } from "../../compartido/busqueda.js";
 import { SELECT_LOTE, normalizarLote, type FilaLote } from "../compras/servicio.js";
 
 /**
@@ -53,11 +54,6 @@ interface FilaCalculo {
   cuadra: boolean;
 }
 
-/** Escapa `%`, `_`, `[` y `\` para que el texto buscado se lea literal en LIKE. */
-function patronLike(texto: string): string {
-  return `%${texto.replace(/[\\%_[]/g, (c) => `\\${c}`)}%`;
-}
-
 /**
  * Los lotes filtrados con sus cifras de cuadre, como tabla derivada. El
  * `top` va dentro para que la lista y el resumen se calculen sobre el mismo
@@ -75,13 +71,14 @@ function sqlCuadre(filtro: FiltroCuadre): { sql: string; valores: unknown[] } {
   if (filtro.hasta) condiciones.push(`c.fecha <= ${marcador(filtro.hasta)}`);
   if (filtro.proveedorId) condiciones.push(`c.proveedor_id = ${marcador(filtro.proveedorId)}`);
   if (filtro.productoId) condiciones.push(`l.producto_id = ${marcador(filtro.productoId)}`);
-  if (filtro.busqueda) {
-    const m = marcador(patronLike(filtro.busqueda.trim()));
-    const ci = "collate Latin1_General_CI_AI";
+  // Mismas reglas que la búsqueda del navegador: sin acentos ni mayúsculas, y
+  // espacios y signos como un solo separador («fac 01» encuentra «FAC-01»).
+  const contiene = prepararBusqueda(filtro.busqueda, marcador);
+  if (contiene) {
     condiciones.push(`(
-      c.numero_factura ${ci} like ${m} escape '\\'
-      or exists (select 1 from proveedores p where p.id = c.proveedor_id and p.nombre ${ci} like ${m} escape '\\')
-      or exists (select 1 from productos pr where pr.id = l.producto_id and pr.nombre ${ci} like ${m} escape '\\')
+      ${contiene("c.numero_factura")}
+      or exists (select 1 from proveedores p where p.id = c.proveedor_id and ${contiene("p.nombre")})
+      or exists (select 1 from productos pr where pr.id = l.producto_id and ${contiene("pr.nombre")})
     )`);
   }
 
