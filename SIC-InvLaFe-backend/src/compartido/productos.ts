@@ -1,4 +1,5 @@
 import { normalizarBusqueda } from "./busqueda.js";
+import { consultar } from "../infraestructura/db/pool.js";
 
 /**
  * Productos de negocio, deducidos del nombre libre guardado en `productos`.
@@ -39,4 +40,19 @@ export function claveDeProducto(nombre: string | null | undefined): ClaveProduct
     if (alias.some((valor) => normalizado === valor || normalizado.includes(valor))) return clave;
   }
   return null;
+}
+
+/** Ids (texto) de los productos que son aceite, para separarlos de los galones de combustible. */
+export async function idsDeAceite(): Promise<string[]> {
+  const productos = await consultar<{ id: string; nombre: string }>(
+    "select cast(id as nvarchar(20)) as id, nombre from productos",
+    [],
+    "identificar los productos de aceite",
+  );
+  return productos.filter((p) => claveDeProducto(p.nombre) === PRODUCTOS.ACEITE).map((p) => p.id);
+}
+
+/** Condición SQL «`columna` es un producto de aceite»; `marcador` registra la lista como parámetro. */
+export function esAceite(columna: string, ids: string[], marcador: (valor: unknown) => string): string {
+  return `${columna} in (select cast(value as int) from openjson(${marcador(JSON.stringify(ids))}))`;
 }

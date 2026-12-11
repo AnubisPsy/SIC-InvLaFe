@@ -48,6 +48,7 @@ interface FilaVentaExpandida extends FilaVenta {
 interface FilaResumenVentas {
   ventas: number | string;
   galones: number | string;
+  aceite: number | string;
   facturado: number | string;
   por_cobrar: number | string;
   clientes_atendidos: number | string;
@@ -95,6 +96,7 @@ const parametrosVentas = (filtro: FiltroVentas) => ({
 const aResumenVentas = (fila: FilaResumenVentas): ResumenVentas => ({
   ventas: aNumero(fila.ventas),
   galones: aNumero(fila.galones),
+  aceite: aNumero(fila.aceite),
   facturado: aNumero(fila.facturado),
   porCobrar: aNumero(fila.por_cobrar),
   clientesAtendidos: aNumero(fila.clientes_atendidos),

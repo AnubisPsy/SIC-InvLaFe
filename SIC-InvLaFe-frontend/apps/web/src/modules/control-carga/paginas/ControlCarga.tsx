@@ -233,6 +233,8 @@ export function ControlCarga() {
               icono={<Fuel size={20} aria-hidden />}
               etiqueta="Galones despachados"
               valor={formatearCantidad(totales.galones)}
+              // El aceite no es combustible: va aparte, y solo si hay en el filtro.
+              secundario={totales.aceite > 0 ? `Aceite: ${formatearCantidad(totales.aceite)}` : undefined}
               nota={`${totales.ventas} venta(s) en el periodo`}
             />
             <TarjetaMetrica

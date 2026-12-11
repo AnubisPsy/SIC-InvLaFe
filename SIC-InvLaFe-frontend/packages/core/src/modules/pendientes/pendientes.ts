@@ -28,7 +28,10 @@ export interface SeccionDeudas {
 }
 
 export interface SeccionExistencia {
+  /** Galones de combustible en existencia (sin el aceite). */
   total: number;
+  /** Aceite en existencia, aparte de los galones. */
+  aceite: number;
   lotes: number;
   porProducto: { productoId: ID; producto: string; disponible: number; lotes: number }[];
   /** Del más antiguo al más nuevo. */
@@ -102,6 +105,7 @@ export function crearCasosUsoPendientes(api: ClienteApi): CasosUsoPendientes {
         porPagar: aDeudas(r.por_pagar as Crudo | null),
         existencia: e && {
           total: aNumero(e.total as number),
+          aceite: aNumero(e.aceite as number),
           lotes: Number(e.lotes),
           porProducto: (e.por_producto as Crudo[]).map((p) => ({
             productoId: String(p.producto_id),

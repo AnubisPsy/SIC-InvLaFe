@@ -89,8 +89,10 @@ export interface FiltroVentas extends RangoFechas {
 /** Totales de todas las ventas del filtro, calculados por el backend (sin el tope del listado). */
 export interface ResumenVentas {
   ventas: number;
-  /** Suma de la cantidad despachada de todas las ventas del filtro. */
+  /** Galones de combustible despachados en el filtro (sin el aceite). */
   galones: number;
+  /** Aceite despachado en el filtro, aparte de los galones. */
+  aceite: number;
   facturado: number;
   porCobrar: number;
   clientesAtendidos: number;

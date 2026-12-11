@@ -24,6 +24,9 @@ interface RespuestaCuadre {
     total_comprado: number;
     total_vendido: number;
     total_disponible: number;
+    aceite_comprado: number;
+    aceite_vendido: number;
+    aceite_disponible: number;
     lotes_descuadrados: number;
   };
 }
@@ -62,6 +65,9 @@ export function crearRepositorioCuadre(api: ClienteApi): RepositorioCuadre {
           totalComprado: aNumero(r.resumen.total_comprado),
           totalVendido: aNumero(r.resumen.total_vendido),
           totalDisponible: aNumero(r.resumen.total_disponible),
+          aceiteComprado: aNumero(r.resumen.aceite_comprado),
+          aceiteVendido: aNumero(r.resumen.aceite_vendido),
+          aceiteDisponible: aNumero(r.resumen.aceite_disponible),
           lotesDescuadrados: r.resumen.lotes_descuadrados,
         },
       };

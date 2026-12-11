@@ -27,12 +27,18 @@ export interface CuadreLote {
   cuadra: boolean;
 }
 
-/** Totales de la pantalla de cuadre, sobre los lotes ya filtrados. */
+/**
+ * Totales de la pantalla de cuadre, sobre los lotes ya filtrados. Los
+ * `total*` son galones de combustible; el aceite va aparte en `aceite*`.
+ */
 export interface ResumenCuadre {
   lotes: number;
   totalComprado: number;
   totalVendido: number;
   totalDisponible: number;
+  aceiteComprado: number;
+  aceiteVendido: number;
+  aceiteDisponible: number;
   lotesDescuadrados: number;
 }
 
@@ -47,5 +53,8 @@ export const RESUMEN_CUADRE_VACIO: ResumenCuadre = {
   totalComprado: 0,
   totalVendido: 0,
   totalDisponible: 0,
+  aceiteComprado: 0,
+  aceiteVendido: 0,
+  aceiteDisponible: 0,
   lotesDescuadrados: 0,
 };
