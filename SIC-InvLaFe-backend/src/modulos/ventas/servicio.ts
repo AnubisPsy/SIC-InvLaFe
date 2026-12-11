@@ -3,19 +3,35 @@ import { MAXIMO_IMPORTE, TEXTO_MAXIMO_IMPORTE, redondear2, revisarImporte } from
 import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import { esFechaValida } from "../../compartido/validacion.js";
+import { prepararBusqueda } from "../../compartido/busqueda.js";
+import { claveDeProducto, ETIQUETA_PRODUCTO, PRODUCTOS } from "../../compartido/productos.js";
 import { COLUMNAS_DERIVADAS_LOTE } from "../compras/servicio.js";
 
 /**
  * Ventas (despachos a clientes) y sus cobros.
  *
  * Igual que en compras, las lecturas devuelven las filas con la forma que
- * entregaba Supabase, para que el frontend reutilice sus conversiones y sus
- * cálculos de saldo y estado de cobro.
+ * entregaba Supabase, para que el frontend reutilice sus conversiones. Las
+ * cifras de cobro de cada venta (`total_cobrado`, `estado_cobro`) se calculan
+ * aquí, en SQL, con las mismas reglas que usaba el navegador.
  *
  * `ventas.id`, `lote_compra_id`, `cliente_id` y `pagos_cliente.venta_id` se
  * castean a texto: a diferencia de `compras`/`pagos_proveedor`, `ventas`
  * siempre fue uuid y migró a `INT IDENTITY` como el resto.
  */
+
+/**
+ * Cifras de cobro de una venta (alias `v`). Mismas reglas que el navegador:
+ * un saldo de menos de medio centavo es «saldada»; si el saldo sigue igual al
+ * total (con la misma tolerancia), «pendiente»; si no, «abonada». Lo cobrado
+ * es el total menos el saldo, sin bajar de cero.
+ */
+const CIFRAS_COBRO_VENTA = `
+  round(case when v.valor_total > v.saldo_pendiente
+             then v.valor_total - v.saldo_pendiente else 0 end, 2) as total_cobrado,
+  case when abs(v.saldo_pendiente) < 0.005 then 'saldada'
+       when v.saldo_pendiente >= v.valor_total - 0.005 then 'pendiente'
+       else 'abonada' end as estado_cobro`;
 
 /** Venta + cliente + lote (con producto, compra y proveedor). */
 const SELECT_VENTA = `
@@ -24,6 +40,7 @@ const SELECT_VENTA = `
          cast(v.cliente_id as nvarchar(20)) as cliente_id,
          v.fecha, v.numero_factura, v.cantidad, v.precio_unitario, v.valor_total,
          v.saldo_pendiente, v.creado_en, v.detalle,
+         ${CIFRAS_COBRO_VENTA},
          JSON_QUERY((
            select cast(cl.id as nvarchar(20)) as id, cl.nombre, cl.telefono,
                   SWITCHOFFSET(cl.creado_en, '+00:00') as creado_en
@@ -111,18 +128,50 @@ export interface FiltroVentas {
   hasta?: string;
   clienteId?: string;
   loteCompraId?: string;
+  /** Ventas que salieron de un lote de este producto. */
+  productoId?: string;
   soloConSaldo: boolean;
-  limite: number;
+  /** Factura, cliente, producto o factura del lote; sin distinguir mayúsculas ni acentos. */
+  busqueda?: string;
 }
 
-export async function listarVentas(filtro: FiltroVentas): Promise<unknown[]> {
+/**
+ * Filtros de ventas, todos en el servidor: el listado, el resumen y el reporte
+ * por factura comparten exactamente las mismas condiciones.
+ */
+function condicionesVentas(filtro: FiltroVentas): Condiciones {
   const c = new Condiciones();
   if (filtro.desde) c.agregar((n) => `v.fecha >= ${n}`, filtro.desde);
   if (filtro.hasta) c.agregar((n) => `v.fecha <= ${n}`, filtro.hasta);
   if (filtro.clienteId) c.agregar((n) => `v.cliente_id = ${n}`, filtro.clienteId);
   if (filtro.loteCompraId) c.agregar((n) => `v.lote_compra_id = ${n}`, filtro.loteCompraId);
+  if (filtro.productoId) {
+    c.agregar(
+      (n) => `exists (select 1 from lotes_compra lp where lp.id = v.lote_compra_id and lp.producto_id = ${n})`,
+      filtro.productoId,
+    );
+  }
   if (filtro.soloConSaldo) c.partes.push("v.saldo_pendiente > 0");
+  // Mismas columnas y reglas que filtraba el navegador: factura de la venta,
+  // cliente, producto del lote y factura de la compra del lote.
+  const contiene = prepararBusqueda(filtro.busqueda, (valor) => c.marcador(valor));
+  if (contiene) {
+    c.partes.push(`(
+      ${contiene("v.numero_factura")}
+      or exists (select 1 from clientes cb where cb.id = v.cliente_id and ${contiene("cb.nombre")})
+      or exists (select 1 from lotes_compra lb
+                   join productos prb on prb.id = lb.producto_id
+                  where lb.id = v.lote_compra_id and ${contiene("prb.nombre")})
+      or exists (select 1 from lotes_compra lb
+                   join compras cb on cb.id = lb.compra_id
+                  where lb.id = v.lote_compra_id and ${contiene("cb.numero_factura")})
+    )`);
+  }
+  return c;
+}
 
+export async function listarVentas(filtro: FiltroVentas & { limite: number }): Promise<unknown[]> {
+  const c = condicionesVentas(filtro);
   const limite = c.marcador(filtro.limite);
   const filas = await consultar<FilaVenta>(
     `${SELECT_VENTA}${c.where}
@@ -132,6 +181,169 @@ export async function listarVentas(filtro: FiltroVentas): Promise<unknown[]> {
     "cargar las ventas",
   );
   return filas.map(normalizarVenta);
+}
+
+export interface ResumenVentas {
+  ventas: number;
+  /** Suma de la cantidad de todas las ventas, igual que la tarjeta de antes. */
+  galones: number;
+  facturado: number;
+  por_cobrar: number;
+  clientes_atendidos: number;
+  ventas_con_saldo: number;
+}
+
+/**
+ * Totales de TODAS las ventas del filtro, sin el tope del listado: las
+ * tarjetas de Despachos ya no salen de sumar la lista visible.
+ */
+export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas> {
+  const c = condicionesVentas(filtro);
+  const fila = await consultarUno<Record<keyof ResumenVentas, unknown>>(
+    `select count(*) as ventas,
+            isnull(sum(v.cantidad), 0) as galones,
+            round(isnull(sum(v.valor_total), 0), 2) as facturado,
+            round(isnull(sum(v.saldo_pendiente), 0), 2) as por_cobrar,
+            count(distinct v.cliente_id) as clientes_atendidos,
+            isnull(sum(case when v.saldo_pendiente > 0 then 1 else 0 end), 0) as ventas_con_saldo
+       from ventas v${c.where}`,
+    c.valores,
+    "resumir las ventas",
+  );
+  return {
+    ventas: Number(fila?.ventas ?? 0),
+    galones: Number(fila?.galones ?? 0),
+    facturado: Number(fila?.facturado ?? 0),
+    por_cobrar: Number(fila?.por_cobrar ?? 0),
+    clientes_atendidos: Number(fila?.clientes_atendidos ?? 0),
+    ventas_con_saldo: Number(fila?.ventas_con_saldo ?? 0),
+  };
+}
+
+interface FilaVentaReporte {
+  fecha: string;
+  numero_factura: string | null;
+  cliente_id: string;
+  cliente_nombre: string | null;
+  producto_nombre: string | null;
+  cantidad: number;
+  valor_total: number;
+  saldo_pendiente: number;
+  total_cobrado: number;
+  detalle: string | null;
+}
+
+export interface FilaPorFactura {
+  fecha: string;
+  numero_factura: string | null;
+  cliente: { id: string; nombre: string } | null;
+  /** «Regular: 25x60 · Diesel: 10x60», o null si nadie anotó el desglose. */
+  detalle: string | null;
+  /** Precio por galón del combustible: valor ÷ galones; null si no hubo combustible. */
+  precio: number | null;
+  galonaje: number;
+  regular: number;
+  diesel: number;
+  kero: number;
+  valor_lubricante: number;
+  valor_combustible: number;
+  total: number;
+  total_abonado: number;
+  saldo: number;
+}
+
+export interface ReportePorFactura {
+  filas: FilaPorFactura[];
+  totales: { lubricante: number; combustible: number; total: number; total_abonado: number };
+}
+
+/**
+ * Reporte de Control de carga, como la hoja «INVERSIONES LA FE — CONTROL DE
+ * CARGA»: una fila por factura (factura + fecha + cliente) con la cantidad
+ * pivoteada a columnas por producto y su desglose en barriles. Antes lo armaba
+ * el navegador con la lista visible (con tope de 500); ahora entra todo el
+ * filtro. Las reglas son las mismas, en el mismo orden.
+ */
+export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePorFactura> {
+  const c = condicionesVentas(filtro);
+  const ventas = await consultar<FilaVentaReporte>(
+    `select v.fecha, v.numero_factura, cast(v.cliente_id as nvarchar(20)) as cliente_id,
+            cl.nombre as cliente_nombre, pr.nombre as producto_nombre,
+            v.cantidad, v.valor_total, v.saldo_pendiente, v.detalle,
+            ${CIFRAS_COBRO_VENTA}
+       from ventas v
+       left join clientes cl on cl.id = v.cliente_id
+       left join lotes_compra l on l.id = v.lote_compra_id
+       left join productos pr on pr.id = l.producto_id${c.where}
+      order by v.fecha desc, v.creado_en desc`,
+    c.valores,
+    "armar el reporte de despachos",
+  );
+
+  type Grupo = Omit<FilaPorFactura, "detalle" | "precio"> & { detalles: Map<string, string> };
+  const grupos = new Map<string, Grupo>();
+  for (const venta of ventas) {
+    const fecha = venta.fecha.slice(0, 10);
+    const clave = `${venta.numero_factura ?? "sin-factura"}__${fecha}__${venta.cliente_id}`;
+    let grupo = grupos.get(clave);
+    if (!grupo) {
+      grupo = {
+        fecha,
+        numero_factura: venta.numero_factura,
+        cliente: venta.cliente_nombre === null ? null : { id: venta.cliente_id, nombre: venta.cliente_nombre },
+        galonaje: 0,
+        regular: 0,
+        diesel: 0,
+        kero: 0,
+        valor_lubricante: 0,
+        valor_combustible: 0,
+        total: 0,
+        total_abonado: 0,
+        saldo: 0,
+        detalles: new Map(),
+      };
+      grupos.set(clave, grupo);
+    }
+
+    const cantidad = Number(venta.cantidad);
+    const valor = Number(venta.valor_total);
+    const producto = claveDeProducto(venta.producto_nombre);
+    if (producto === PRODUCTOS.REGULAR) grupo.regular += cantidad;
+    else if (producto === PRODUCTOS.DIESEL) grupo.diesel += cantidad;
+    else if (producto === PRODUCTOS.KERO) grupo.kero += cantidad;
+
+    if (producto === PRODUCTOS.ACEITE) {
+      grupo.valor_lubricante += valor;
+    } else {
+      grupo.valor_combustible += valor;
+      grupo.galonaje += cantidad;
+    }
+    if (venta.detalle && producto) grupo.detalles.set(ETIQUETA_PRODUCTO[producto], venta.detalle);
+
+    grupo.total += valor;
+    grupo.total_abonado += Number(venta.total_cobrado);
+    grupo.saldo += Number(venta.saldo_pendiente);
+  }
+
+  // Orden estable por fecha ascendente, igual que la hoja.
+  const filas: FilaPorFactura[] = [...grupos.values()]
+    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    .map(({ detalles, ...grupo }) => ({
+      ...grupo,
+      detalle: detalles.size > 0 ? [...detalles].map(([p, d]) => `${p}: ${d}`).join(" · ") : null,
+      precio: grupo.galonaje > 0 ? grupo.valor_combustible / grupo.galonaje : null,
+    }));
+
+  const sumar = (valores: number[]) => redondear2(valores.reduce((t, v) => t + v, 0));
+  return {
+    filas,
+    totales: {
+      lubricante: sumar(filas.map((f) => f.valor_lubricante)),
+      combustible: sumar(filas.map((f) => f.valor_combustible)),
+      total: sumar(filas.map((f) => f.total)),
+      total_abonado: sumar(filas.map((f) => f.total_abonado)),
+    },
+  };
 }
 
 /** Ventas de uno o varios lotes, de la más antigua a la más reciente (cuadre de galones). */

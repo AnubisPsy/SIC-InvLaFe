@@ -40,6 +40,7 @@ export const claves = {
   ventas: {
     todo: ["ventas"] as const,
     lista: (filtro?: FiltroVentas) => ["ventas", "lista", filtro ?? {}] as const,
+    resumen: (filtro?: FiltroVentas) => ["ventas", "resumen", filtro ?? {}] as const,
     venta: (id: ID) => ["ventas", "venta", id] as const,
     abonos: (ventaId: ID) => ["ventas", "abonos", ventaId] as const,
     cobrosPorCliente: (filtro?: FiltroVentas) =>

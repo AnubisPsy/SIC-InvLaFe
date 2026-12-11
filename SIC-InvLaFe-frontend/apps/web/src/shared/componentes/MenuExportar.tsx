@@ -1,3 +1,4 @@
+import { esErrorApp, textoDeError } from "@invlafe/core";
 import { CircularProgress, ListItemIcon, Menu, MenuItem } from "@mui/material";
 import { ChevronDown, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { useState } from "react";
@@ -24,10 +25,15 @@ export function MenuExportar({
     setProcesando(true);
     try {
       await accion();
-    } catch {
-      // Lo más probable: sin conexión al descargar el generador (se carga al
-      // exportar, no con la página).
-      avisos.error("No se pudo exportar el archivo. Revisa tu conexión e intenta de nuevo.");
+    } catch (error) {
+      // Si falló la consulta del reporte, el core ya dice qué pasó y qué hacer.
+      // Si no, lo más probable: sin conexión al descargar el generador (se
+      // carga al exportar, no con la página).
+      avisos.error(
+        esErrorApp(error)
+          ? textoDeError(error)
+          : "No se pudo exportar el archivo. Revisa tu conexión e intenta de nuevo.",
+      );
     } finally {
       setProcesando(false);
     }

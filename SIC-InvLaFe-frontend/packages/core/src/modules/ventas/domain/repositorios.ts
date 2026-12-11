@@ -4,12 +4,18 @@ import type {
   NuevaVenta,
   NuevoPagoCliente,
   PagoCliente,
+  ReporteCarga,
+  ResumenVentas,
   Venta,
   VentaDetalle,
 } from "./entidades";
 
 export interface RepositorioVentas {
   listar(filtro?: FiltroVentas): Promise<VentaDetalle[]>;
+  /** Totales de todas las ventas del filtro (sin el tope del listado). */
+  resumen(filtro?: FiltroVentas): Promise<ResumenVentas>;
+  /** Reporte de Control de carga: una fila por factura, con todo el filtro. */
+  reportePorFactura(filtro?: FiltroVentas): Promise<ReporteCarga>;
   obtener(id: ID): Promise<VentaDetalle | null>;
   /** Ventas de un lote, para la trazabilidad del cuadre de galones. */
   listarPorLote(loteCompraId: ID): Promise<VentaDetalle[]>;

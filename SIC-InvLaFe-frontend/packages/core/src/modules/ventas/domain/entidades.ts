@@ -3,7 +3,6 @@ import { esFechaISOValida } from "../../../shared/fechas";
 import {
   MAXIMO_IMPORTE,
   TEXTO_MAXIMO_IMPORTE,
-  esCero,
   redondearCantidad,
   redondearMonto,
   revisarImporte,
@@ -75,14 +74,55 @@ export interface NuevoPagoCliente {
  * resuelve Postgres. `productoId` y `busqueda` se aplican sobre el resultado,
  * porque cuelgan de tablas embebidas.
  */
+/** Todos los filtros los aplica el backend, también la búsqueda. */
 export interface FiltroVentas extends RangoFechas {
   clienteId?: ID;
   loteCompraId?: ID;
   productoId?: ID;
   /** `true` deja solo las ventas que aún deben algo — la vista de cobros. */
   soloConSaldo?: boolean;
+  /** Factura, cliente, producto o factura del lote; sin mayúsculas ni acentos. */
   busqueda?: string;
   limite?: number;
+}
+
+/** Totales de todas las ventas del filtro, calculados por el backend (sin el tope del listado). */
+export interface ResumenVentas {
+  ventas: number;
+  /** Suma de la cantidad despachada de todas las ventas del filtro. */
+  galones: number;
+  facturado: number;
+  porCobrar: number;
+  clientesAtendidos: number;
+  ventasConSaldo: number;
+}
+
+/**
+ * Una fila del reporte de Control de carga: una factura (factura + fecha +
+ * cliente) con la cantidad pivoteada por producto, como la hoja del negocio.
+ */
+export interface FilaReporteCarga {
+  fecha: FechaISO;
+  numeroFactura: string | null;
+  cliente: { id: ID; nombre: string } | null;
+  /** «Regular: 25x60 · Diesel: 10x60», o null si nadie anotó el desglose. */
+  detalle: string | null;
+  /** Precio por galón del combustible (valor ÷ galones); null sin combustible. */
+  precio: number | null;
+  galonaje: number;
+  regular: number;
+  diesel: number;
+  kero: number;
+  valorLubricante: number;
+  valorCombustible: number;
+  total: number;
+  totalAbonado: number;
+  saldo: number;
+}
+
+export interface ReporteCarga {
+  filas: FilaReporteCarga[];
+  totales: { lubricante: number; combustible: number; total: number; totalAbonado: number };
 }
 
 export const LIMITE_VENTAS_POR_DEFECTO = 500;
@@ -93,15 +133,6 @@ export function calcularValorTotal(cantidad: number, precioUnitario: number): nu
   return redondearMonto(cantidad * precioUnitario);
 }
 
-export function estadoDeCobro(valorTotal: number, saldoPendiente: number): EstadoCobro {
-  if (esCero(saldoPendiente)) return "saldada";
-  if (saldoPendiente >= valorTotal - 0.005) return "pendiente";
-  return "abonada";
-}
-
-export function totalCobrado(venta: Pick<Venta, "valorTotal" | "saldoPendiente">): number {
-  return redondearMonto(Math.max(venta.valorTotal - venta.saldoPendiente, 0));
-}
 
 /**
  * Valida la venta contra la existencia real del lote.

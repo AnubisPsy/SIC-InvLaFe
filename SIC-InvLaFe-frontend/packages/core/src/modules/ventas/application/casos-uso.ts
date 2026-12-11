@@ -1,5 +1,4 @@
 import { ErrorNoEncontrado } from "../../../shared/errores";
-import { normalizar } from "../../../shared/texto";
 import type { ID } from "../../../shared/tipos";
 import type {
   FilaLedgerCliente,
@@ -7,7 +6,9 @@ import type {
   NuevaVenta,
   NuevoPagoCliente,
   PagoCliente,
+  ReporteCarga,
   ResumenCobroCliente,
+  ResumenVentas,
   Venta,
   VentaDetalle,
 } from "../domain/entidades";
@@ -23,6 +24,10 @@ import type {
 
 export interface CasosUsoVentas {
   listarVentas(filtro?: FiltroVentas): Promise<VentaDetalle[]>;
+  /** Tarjetas de Despachos: totales de todas las ventas del filtro, del backend. */
+  resumenVentas(filtro?: FiltroVentas): Promise<ResumenVentas>;
+  /** Reporte de Control de carga (una fila por factura), armado por el backend. */
+  reporteCarga(filtro?: FiltroVentas): Promise<ReporteCarga>;
   obtenerVenta(id: ID): Promise<VentaDetalle>;
   /** Registra la venta y descuenta la existencia del lote (una transacción del servidor). */
   registrarVenta(datos: NuevaVenta): Promise<Venta>;
@@ -55,40 +60,13 @@ export function crearCasosUsoVentas(deps: {
 }): CasosUsoVentas {
   const { ventas, pagos } = deps;
 
-  /** Filtros que dependen de tablas embebidas y no se pueden expresar en la consulta. */
-  function aplicarFiltrosDerivados(
-    resultado: VentaDetalle[],
-    filtro: FiltroVentas,
-  ): VentaDetalle[] {
-    let items = resultado;
-
-    if (filtro.productoId) {
-      items = items.filter((venta) => venta.lote?.productoId === filtro.productoId);
-    }
-
-    const busqueda = normalizar(filtro.busqueda);
-    if (busqueda) {
-      items = items.filter((venta) =>
-        [
-          venta.numeroFactura,
-          venta.cliente?.nombre,
-          venta.lote?.producto?.nombre,
-          venta.lote?.numeroFactura,
-        ]
-          .map(normalizar)
-          .some((campo) => campo.includes(busqueda)),
-      );
-    }
-
-    return items;
-  }
-
-  async function listar(filtro: FiltroVentas = {}): Promise<VentaDetalle[]> {
-    return aplicarFiltrosDerivados(await ventas.listar(filtro), filtro);
-  }
+  /** El backend aplica todos los filtros, también la búsqueda y el producto. */
+  const listar = (filtro: FiltroVentas = {}): Promise<VentaDetalle[]> => ventas.listar(filtro);
 
   return {
     listarVentas: listar,
+    resumenVentas: (filtro = {}) => ventas.resumen(filtro),
+    reporteCarga: (filtro = {}) => ventas.reportePorFactura(filtro),
 
     async obtenerVenta(id) {
       const venta = await ventas.obtener(id);

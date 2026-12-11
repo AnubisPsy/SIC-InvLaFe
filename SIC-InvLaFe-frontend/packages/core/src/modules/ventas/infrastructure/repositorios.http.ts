@@ -14,18 +14,18 @@ import {
   type FilaLoteExpandida,
 } from "../../compras/infrastructure/repositorios.http";
 import type {
+  EstadoCobro,
+  FilaReporteCarga,
   FiltroVentas,
   NuevaVenta,
   NuevoPagoCliente,
   PagoCliente,
+  ReporteCarga,
+  ResumenVentas,
   Venta,
   VentaDetalle,
 } from "../domain/entidades";
-import {
-  LIMITE_VENTAS_POR_DEFECTO,
-  estadoDeCobro,
-  totalCobrado,
-} from "../domain/entidades";
+import { LIMITE_VENTAS_POR_DEFECTO } from "../domain/entidades";
 import type {
   RepositorioPagosCliente,
   RepositorioVentas,
@@ -37,10 +37,86 @@ import type {
  * funciones de antes.
  */
 
+/** Las lecturas traen además las cifras de cobro, calculadas por el backend. */
 interface FilaVentaExpandida extends FilaVenta {
   cliente: FilaCliente | null;
   lote: FilaLoteExpandida | null;
+  total_cobrado: number | string;
+  estado_cobro: EstadoCobro;
 }
+
+interface FilaResumenVentas {
+  ventas: number | string;
+  galones: number | string;
+  facturado: number | string;
+  por_cobrar: number | string;
+  clientes_atendidos: number | string;
+  ventas_con_saldo: number | string;
+}
+
+interface FilaPorFactura {
+  fecha: string;
+  numero_factura: string | null;
+  cliente: { id: string | number; nombre: string } | null;
+  detalle: string | null;
+  precio: number | string | null;
+  galonaje: number | string;
+  regular: number | string;
+  diesel: number | string;
+  kero: number | string;
+  valor_lubricante: number | string;
+  valor_combustible: number | string;
+  total: number | string;
+  total_abonado: number | string;
+  saldo: number | string;
+}
+
+interface RespuestaPorFactura {
+  filas: FilaPorFactura[];
+  totales: {
+    lubricante: number | string;
+    combustible: number | string;
+    total: number | string;
+    total_abonado: number | string;
+  };
+}
+
+/** Filtros de la URL: los mismos para el listado, el resumen y el reporte. */
+const parametrosVentas = (filtro: FiltroVentas) => ({
+  desde: filtro.desde,
+  hasta: filtro.hasta,
+  clienteId: filtro.clienteId,
+  loteCompraId: filtro.loteCompraId,
+  productoId: filtro.productoId,
+  soloConSaldo: filtro.soloConSaldo,
+  busqueda: filtro.busqueda,
+});
+
+const aResumenVentas = (fila: FilaResumenVentas): ResumenVentas => ({
+  ventas: aNumero(fila.ventas),
+  galones: aNumero(fila.galones),
+  facturado: aNumero(fila.facturado),
+  porCobrar: aNumero(fila.por_cobrar),
+  clientesAtendidos: aNumero(fila.clientes_atendidos),
+  ventasConSaldo: aNumero(fila.ventas_con_saldo),
+});
+
+const aFilaReporteCarga = (fila: FilaPorFactura): FilaReporteCarga => ({
+  fecha: aFecha(fila.fecha),
+  numeroFactura: fila.numero_factura,
+  cliente: fila.cliente ? { id: aId(fila.cliente.id), nombre: fila.cliente.nombre } : null,
+  detalle: fila.detalle,
+  precio: fila.precio === null ? null : aNumero(fila.precio),
+  galonaje: aNumero(fila.galonaje),
+  regular: aNumero(fila.regular),
+  diesel: aNumero(fila.diesel),
+  kero: aNumero(fila.kero),
+  valorLubricante: aNumero(fila.valor_lubricante),
+  valorCombustible: aNumero(fila.valor_combustible),
+  total: aNumero(fila.total),
+  totalAbonado: aNumero(fila.total_abonado),
+  saldo: aNumero(fila.saldo),
+});
 
 export function aVenta(fila: FilaVenta): Venta {
   return {
@@ -72,8 +148,8 @@ function aVentaDetalle(fila: FilaVentaExpandida): VentaDetalle {
         }
       : null,
     lote: fila.lote ? aLoteDetalleDesdeLinea(fila.lote) : null,
-    totalCobrado: totalCobrado(venta),
-    estadoCobro: estadoDeCobro(venta.valorTotal, venta.saldoPendiente),
+    totalCobrado: aNumero(fila.total_cobrado),
+    estadoCobro: fila.estado_cobro,
   };
 }
 
@@ -100,16 +176,36 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
     async listar(filtro: FiltroVentas = {}) {
       const r = await api.solicitar<{ filas: FilaVentaExpandida[] }>(
         conFiltros("/api/ventas", {
-          desde: filtro.desde,
-          hasta: filtro.hasta,
-          clienteId: filtro.clienteId,
-          loteCompraId: filtro.loteCompraId,
-          soloConSaldo: filtro.soloConSaldo,
+          ...parametrosVentas(filtro),
           limite: filtro.limite ?? LIMITE_VENTAS_POR_DEFECTO,
         }),
         { contexto: "cargar las ventas" },
       );
       return r.filas.map(aVentaDetalle);
+    },
+
+    async resumen(filtro: FiltroVentas = {}) {
+      const r = await api.solicitar<{ resumen: FilaResumenVentas }>(
+        conFiltros("/api/ventas/resumen", parametrosVentas(filtro)),
+        { contexto: "cargar los totales de los despachos" },
+      );
+      return aResumenVentas(r.resumen);
+    },
+
+    async reportePorFactura(filtro: FiltroVentas = {}): Promise<ReporteCarga> {
+      const r = await api.solicitar<RespuestaPorFactura>(
+        conFiltros("/api/ventas/por-factura", parametrosVentas(filtro)),
+        { contexto: "armar el reporte de despachos" },
+      );
+      return {
+        filas: r.filas.map(aFilaReporteCarga),
+        totales: {
+          lubricante: aNumero(r.totales.lubricante),
+          combustible: aNumero(r.totales.combustible),
+          total: aNumero(r.totales.total),
+          totalAbonado: aNumero(r.totales.total_abonado),
+        },
+      };
     },
 
     listarPorLote: (loteCompraId: ID) => porLotes([loteCompraId], "cargar las ventas del lote"),
