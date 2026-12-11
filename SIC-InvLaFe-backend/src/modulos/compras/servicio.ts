@@ -1,6 +1,7 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
 import { redondear2 } from "../../compartido/consultas.js";
+import { esFechaValida } from "../../compartido/validacion.js";
 import { aJsonONulo, aJsonOLista } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
 
@@ -438,14 +439,6 @@ export interface NuevaCompra {
   lineas: NuevaLinea[];
 }
 
-/** `true` si la fecha AAAA-MM-DD existe en el calendario (no 2026-02-30). */
-function esFechaValida(fecha: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
-  const [anio, mes, dia] = fecha.split("-").map(Number);
-  const d = new Date(Date.UTC(anio!, mes! - 1, dia!));
-  return d.getUTCFullYear() === anio && d.getUTCMonth() === mes! - 1 && d.getUTCDate() === dia;
-}
-
 /**
  * Mismas reglas y mismos mensajes que `validarNuevaCompra` del frontend: el
  * formulario las muestra al momento, pero la que manda es esta. Los errores de
@@ -616,40 +609,6 @@ export async function obtenerLote(id: string): Promise<unknown | null> {
     "cargar el lote de compra",
   );
   return fila ? normalizarLote(fila) : null;
-}
-
-/**
- * Descuenta existencia con bloqueo optimista: solo aplica si la existencia
- * sigue valiendo lo que el frontend leyó. Si otra venta se coló en medio, no
- * cambia nada y responde `false`, para que el usuario reintente con el dato
- * fresco. Así el inventario nunca queda en negativo.
- */
-export async function descontarExistencia(
-  id: string,
-  cantidad: number,
-  disponibleEsperada: number,
-): Promise<boolean> {
-  const filas = await consultar(
-    `update lotes_compra
-        set cantidad_disponible = $1
-      output inserted.id
-      where id = $2 and cantidad_disponible = $3`,
-    [redondear2(disponibleEsperada - cantidad), id, disponibleEsperada],
-    "descontar la existencia del lote",
-  );
-  return filas.length > 0;
-}
-
-/**
- * Devuelve existencia al lote (al anular una venta o si falla su registro).
- * Se suma en la misma consulta, así no se pisa ningún cambio concurrente.
- */
-export async function devolverExistencia(id: string, cantidad: number): Promise<void> {
-  await consultar(
-    "update lotes_compra set cantidad_disponible = round(cantidad_disponible + $1, 2) where id = $2",
-    [cantidad, id],
-    "devolver la existencia al lote",
-  );
 }
 
 // --- Pagos a proveedor ---------------------------------------------------------

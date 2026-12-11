@@ -30,6 +30,9 @@ import {
 /** Mismo tope por defecto que `LIMITE_VENTAS_POR_DEFECTO` del frontend. */
 const LIMITE_POR_DEFECTO = 500;
 
+const textoCrudo = (valor: unknown): string => (typeof valor === "string" ? valor.trim() : "");
+const numeroCrudo = (valor: unknown): number => (typeof valor === "number" ? valor : Number.NaN);
+
 /** Lista de ids de texto en un cuerpo JSON, como `{ "loteCompraIds": [...] }`. */
 function listaDeIds(datos: Record<string, unknown>, nombre: string): string[] | undefined {
   const valor = datos[nombre];
@@ -102,19 +105,21 @@ rutasVentas.get("/:id", verVentaPorId, async (req, res) => {
 
 rutasVentas.post("/", puedeCrearVenta, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
+  // Valores crudos: la validación (con sus mensajes por campo) es del servicio.
+  // El valor total lo calcula el servidor; si el cuerpo lo trae, se ignora.
   const fila = await crearVenta({
-    loteCompraId: campoTexto(datos, "loteCompraId"),
-    clienteId: campoTexto(datos, "clienteId"),
-    fecha: campoFecha(datos, "fecha"),
+    loteCompraId: textoCrudo(datos.loteCompraId),
+    clienteId: textoCrudo(datos.clienteId),
+    fecha: textoCrudo(datos.fecha),
     numeroFactura: campoTextoOpcional(datos, "numeroFactura"),
-    cantidad: campoNumero(datos, "cantidad", { estricto: true }),
-    precioUnitario: campoNumero(datos, "precioUnitario"),
-    valorTotal: campoNumero(datos, "valorTotal"),
+    cantidad: numeroCrudo(datos.cantidad),
+    precioUnitario: numeroCrudo(datos.precioUnitario),
     detalle: campoTextoOpcional(datos, "detalle"),
   });
   res.status(201).json({ fila });
 });
 
+/** Anula la venta y devuelve su cantidad al lote, en una sola transacción. */
 rutasVentas.delete("/:id", puedeAnularVenta, async (req, res) => {
   await eliminarVenta(parametroDeRuta(req, "id"));
   res.status(204).end();

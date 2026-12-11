@@ -1,7 +1,6 @@
 import { Router, type Request } from "express";
 import { ErrorValidacion } from "../../compartido/errores.js";
 import {
-  campoNumero,
   campoTextoOpcional,
   cuerpoObjeto,
   filtroBooleano,
@@ -13,13 +12,11 @@ import {
 import { parametroDeRuta } from "../../compartido/http.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
-import { exigirAlgunoDe, exigirAlgunPermiso } from "../../middleware/autorizacion.js";
+import { exigirAlgunPermiso } from "../../middleware/autorizacion.js";
 import { MODULOS } from "../acceso/modulos.js";
 import {
   crearCompra,
   crearPagoProveedor,
-  descontarExistencia,
-  devolverExistencia,
   eliminarCompra,
   eliminarPagoProveedor,
   listarCompras,
@@ -61,30 +58,6 @@ const eliminarCompras = exigirAlgunPermiso(
   [MODULOS.PAGO_PROVEEDOR, MODULOS.CONTROL_ACEITE],
   "eliminar",
 );
-
-/**
- * Descontar existencia: es el primer paso de registrar una venta, que hacen
- * Control de carga y Cotizaciones al convertir.
- */
-const descontarDeLote = exigirAlgunoDe([
-  [MODULOS.CONTROL_CARGA, "crear"],
-  [MODULOS.COTIZACIONES, "crear"],
-]);
-
-/**
- * Devolver existencia: al anular una venta (eliminar en Control de carga) y
- * al deshacer una venta que falló a medias (crear en Control de carga o en
- * Cotizaciones).
- *
- * Descontar y devolver sueltos son una debilidad: dejan mover inventario sin
- * venta. Desaparecen de la API cuando vender, anular y convertir pasen a ser
- * una sola operación del servidor (PR de Ventas y Cotizaciones).
- */
-const devolverALote = exigirAlgunoDe([
-  [MODULOS.CONTROL_CARGA, "crear"],
-  [MODULOS.CONTROL_CARGA, "eliminar"],
-  [MODULOS.COTIZACIONES, "crear"],
-]);
 
 const verLotes = exigirAlgunPermiso(
   [
@@ -203,25 +176,6 @@ rutasLotes.get("/", verLotes, async (req, res) => {
 
 rutasLotes.get("/:id", verLotes, async (req, res) => {
   res.status(200).json({ fila: await obtenerLote(parametroDeRuta(req, "id")) });
-});
-
-rutasLotes.post("/:id/descontar", descontarDeLote, async (req, res) => {
-  const datos = cuerpoObjeto(req.body);
-  const aplicado = await descontarExistencia(
-    parametroDeRuta(req, "id"),
-    campoNumero(datos, "cantidad", { estricto: true }),
-    campoNumero(datos, "disponibleEsperada"),
-  );
-  res.status(200).json({ aplicado });
-});
-
-rutasLotes.post("/:id/devolver", devolverALote, async (req, res) => {
-  const datos = cuerpoObjeto(req.body);
-  await devolverExistencia(
-    parametroDeRuta(req, "id"),
-    campoNumero(datos, "cantidad", { estricto: true }),
-  );
-  res.status(204).end();
 });
 
 // --- /api/pagos-proveedor --------------------------------------------------------

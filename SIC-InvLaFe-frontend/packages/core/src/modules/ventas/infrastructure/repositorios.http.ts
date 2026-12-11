@@ -124,7 +124,7 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
       return r.fila ? aVentaDetalle(r.fila) : null;
     },
 
-    async crear(datos: NuevaVenta, valorTotal: number) {
+    async crear(datos: NuevaVenta) {
       const r = await api.solicitar<{ fila: FilaVenta }>("/api/ventas", {
         metodo: "POST",
         contexto: "registrar la venta",
@@ -135,7 +135,6 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
           numeroFactura: datos.numeroFactura,
           cantidad: datos.cantidad,
           precioUnitario: datos.precioUnitario,
-          valorTotal,
           detalle: datos.detalle ?? null,
         },
       });
