@@ -20,6 +20,21 @@ export function useVentas(filtro?: FiltroVentas) {
   });
 }
 
+/**
+ * Totales de todas las ventas del filtro, calculados por el backend: las
+ * tarjetas de Despachos ya no suman la lista visible (que tiene tope).
+ */
+export function useResumenVentas(filtro?: FiltroVentas) {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.ventas.resumen(filtro),
+    // Al cambiar los filtros, las cifras anteriores siguen a la vista hasta
+    // que llegan las nuevas, en vez de volver a cero.
+    placeholderData: keepPreviousData,
+    queryFn: () => core.ventas.resumenVentas(filtro),
+  });
+}
+
 export function useVenta(id: ID | null | undefined) {
   const core = useCore();
   return useQuery({

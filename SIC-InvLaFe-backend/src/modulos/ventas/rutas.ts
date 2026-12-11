@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { ErrorValidacion } from "../../compartido/errores.js";
 import {
   campoFecha,
@@ -25,6 +25,9 @@ import {
   listarVentas,
   listarVentasPorLotes,
   obtenerVenta,
+  reportePorFactura,
+  resumirVentas,
+  type FiltroVentas,
 } from "./servicio.js";
 
 /** Mismo tope por defecto que `LIMITE_VENTAS_POR_DEFECTO` del frontend. */
@@ -41,6 +44,19 @@ function listaDeIds(datos: Record<string, unknown>, nombre: string): string[] | 
     throw new ErrorValidacion(`«${nombre}» debe ser una lista de ids.`);
   }
   return valor as string[];
+}
+
+/** Filtros del listado, del resumen y del reporte por factura: los mismos. */
+function filtroVentas(req: Request): FiltroVentas {
+  return {
+    desde: filtroFecha(req, "desde"),
+    hasta: filtroFecha(req, "hasta"),
+    clienteId: filtroTexto(req, "clienteId"),
+    loteCompraId: filtroTexto(req, "loteCompraId"),
+    productoId: filtroTexto(req, "productoId"),
+    soloConSaldo: filtroBooleano(req, "soloConSaldo"),
+    busqueda: filtroTexto(req, "busqueda"),
+  };
 }
 
 // --- /api/ventas -----------------------------------------------------------------
@@ -69,15 +85,18 @@ export const rutasVentas: Router = Router();
 rutasVentas.use(exigirAutenticacion);
 
 rutasVentas.get("/", verVentas, async (req, res) => {
-  const filas = await listarVentas({
-    desde: filtroFecha(req, "desde"),
-    hasta: filtroFecha(req, "hasta"),
-    clienteId: filtroTexto(req, "clienteId"),
-    loteCompraId: filtroTexto(req, "loteCompraId"),
-    soloConSaldo: filtroBooleano(req, "soloConSaldo"),
-    limite: filtroLimite(req, LIMITE_POR_DEFECTO),
-  });
+  const filas = await listarVentas({ ...filtroVentas(req), limite: filtroLimite(req, LIMITE_POR_DEFECTO) });
   res.status(200).json({ filas });
+});
+
+/** Totales de todas las ventas del filtro, sin el tope del listado. */
+rutasVentas.get("/resumen", verVentas, async (req, res) => {
+  res.status(200).json({ resumen: await resumirVentas(filtroVentas(req)) });
+});
+
+/** Reporte de Control de carga: una fila por factura, con todo el filtro. */
+rutasVentas.get("/por-factura", verVentas, async (req, res) => {
+  res.status(200).json(await reportePorFactura(filtroVentas(req)));
 });
 
 /** Es POST porque la lista de lotes puede ser larga y no cabría en la URL. */
