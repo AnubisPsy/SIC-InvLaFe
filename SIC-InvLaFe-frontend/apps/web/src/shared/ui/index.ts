@@ -38,6 +38,7 @@ export {
   ErrorConReintento,
   EstadoConsulta,
   EstadoVacio,
+  FilaEstadoTabla,
   VacioSinCoincidencias,
   type ConsultaObservable,
 } from "./Retroalimentacion";

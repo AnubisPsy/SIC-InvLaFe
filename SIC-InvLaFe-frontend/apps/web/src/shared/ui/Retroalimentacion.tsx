@@ -258,6 +258,25 @@ export function VacioSinCoincidencias({
 }
 
 /**
+ * Fila de una tabla para un mensaje que ocupa toda su anchura: vacío, error.
+ *
+ * En una tabla que se desplaza de lado, el mensaje ocupa lo que se ve del
+ * marco y se queda quieto: si midiera lo que la tabla, en el teléfono quedaría
+ * cortado fuera de la pantalla. Úsala en el `vacio` de `EstadoConsulta`.
+ */
+export function FilaEstadoTabla({ children }: { children: ReactNode }) {
+  return (
+    <tr data-estado="">
+      {/* Un colSpan generoso cubre cualquier tabla sin tener que contarle
+          las columnas desde fuera. */}
+      <td colSpan={100} style={{ padding: 0 }}>
+        <Box sx={{ position: "sticky", left: 0, width: "100cqi", maxWidth: "100%" }}>{children}</Box>
+      </td>
+    </tr>
+  );
+}
+
+/**
  * Todos los estados de una consulta en un solo sitio.
  *
  * - **Cargando** la primera vez: el esqueleto ocupa su sitio desde el primer
@@ -338,20 +357,7 @@ export function EstadoConsulta<T>({
   }, [esperando, isError]);
 
   const envolver = (contenido: ReactNode) =>
-    enTabla ? (
-      <tr data-estado="">
-        {/* Un colSpan generoso cubre cualquier tabla sin tener que contarle
-            las columnas desde fuera. */}
-        <td colSpan={100} style={{ padding: 0 }}>
-          {/* En una tabla que se desplaza de lado, el mensaje ocupa lo que se
-              ve del marco y se queda quieto: si midiera lo que la tabla, en el
-              teléfono quedaría cortado fuera de la pantalla. */}
-          <Box sx={{ position: "sticky", left: 0, width: "100cqi", maxWidth: "100%" }}>{contenido}</Box>
-        </td>
-      </tr>
-    ) : (
-      contenido
-    );
+    enTabla ? <FilaEstadoTabla>{contenido}</FilaEstadoTabla> : contenido;
 
   // El esqueleto sigue mientras dure su mínimo, aunque los datos ya estén.
   // Antes de los 300 ms ya ocupa su sitio, pero invisible: si la espera se
