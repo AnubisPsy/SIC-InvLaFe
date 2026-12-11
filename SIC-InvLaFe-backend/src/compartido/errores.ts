@@ -17,6 +17,10 @@ export type CodigoError =
   | "AUTENTICACION"
   | "INFRAESTRUCTURA";
 
+/** Textos estándar de sesión y permisos, los mismos que usa el frontend. */
+export const SESION_TERMINADA = "Tu sesión terminó. Vuelve a iniciar sesión para continuar.";
+export const SIN_PERMISO = "No tienes permiso para hacer esto. Si lo necesitas, pídelo al administrador.";
+
 export class ErrorHttp extends Error {
   readonly estado: number;
   readonly codigo: CodigoError;
@@ -52,15 +56,16 @@ export class ErrorValidacion extends ErrorHttp {
 
 /** 401 — falta el token, está mal formado o expiró. */
 export class ErrorAutenticacion extends ErrorHttp {
-  constructor(mensaje = "Tu sesión expiró. Vuelve a iniciar sesión.") {
+  constructor(mensaje = SESION_TERMINADA) {
     super(401, "AUTENTICACION", mensaje);
   }
 }
 
 /** 403 — hay sesión válida, pero el rol no incluye la acción. */
 export class ErrorPermisoDenegado extends ErrorHttp {
-  constructor(mensaje = "No tienes permiso para realizar esta acción.") {
-    super(403, "PERMISO_DENEGADO", mensaje);
+  /** `detalle` (qué permiso faltó) va solo al registro de desarrollo. */
+  constructor(mensaje = SIN_PERMISO, detalle?: string) {
+    super(403, "PERMISO_DENEGADO", mensaje, { causaOriginal: detalle });
   }
 }
 
@@ -98,5 +103,7 @@ export interface CuerpoError {
     codigo: CodigoError;
     mensaje: string;
     campos?: Record<string, string>;
+    /** Solo en errores inesperados: con ella se encuentra el detalle en el registro. */
+    referencia?: string;
   };
 }

@@ -1,11 +1,10 @@
-import { mensajeDeError } from "@invlafe/core";
 import { useSolicitarRecuperacion } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
 import { ArrowLeft, MailCheck, Send } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation } from "react-router";
 import { LayoutAuth } from "../../../layout/LayoutAuth";
-import { Alerta, Boton, Campo, Entrada } from "../../../shared/ui";
+import { Alerta, Boton, Campo, Entrada, MensajeError } from "../../../shared/ui";
 import { EnlaceAuth } from "../componentes/EnlaceAuth";
 import { erroresDeCampo } from "../utiles/errores";
 
@@ -26,7 +25,7 @@ export function RecuperarContrasena() {
 
   const campos = erroresDeCampo(solicitar.error);
   const errorGeneral =
-    solicitar.error && Object.keys(campos).length === 0 ? mensajeDeError(solicitar.error) : null;
+    solicitar.error && Object.keys(campos).length === 0 ? <MensajeError error={solicitar.error} /> : null;
 
   // Al cambiar a la confirmación, el foco va a su título para que el lector de
   // pantalla la anuncie; si no, se quedaría en un botón que ya no existe.

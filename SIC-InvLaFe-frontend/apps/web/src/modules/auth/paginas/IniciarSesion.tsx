@@ -1,11 +1,11 @@
-import { CONFIG_SESION, mensajeDeError, type ErrorValidacion } from "@invlafe/core";
-import { useIniciarSesion } from "@invlafe/query";
+import { CONFIG_SESION, type ErrorValidacion } from "@invlafe/core";
+import { useCore, useIniciarSesion } from "@invlafe/query";
 import { Stack } from "@mui/material";
 import { LogIn } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { LayoutAuth } from "../../../layout/LayoutAuth";
-import { Alerta, Boton, Campo, Entrada } from "../../../shared/ui";
+import { Alerta, Boton, Campo, Entrada, MensajeError } from "../../../shared/ui";
 import { EnlaceAuth } from "../componentes/EnlaceAuth";
 import { EntradaContrasena } from "../componentes/EntradaContrasena";
 import { erroresDeCampo } from "../utiles/errores";
@@ -23,6 +23,19 @@ export function IniciarSesion() {
     el aviso desaparecería al primer teclazo o reaparecería al recargar.
   */
   const [expiroPorInactividad] = useState(consumirSesionExpirada);
+  /*
+    Si la sesión se cerró sola (venció, el usuario fue desactivado, cambió la
+    contraseña en otro equipo), el cliente dejó guardado por qué. Se consume
+    una vez. Sin bandera de «desmontado»: en el doble efecto de StrictMode la
+    primera lectura es la que trae el motivo, y la segunda (null) no lo pisa.
+  */
+  const core = useCore();
+  const [motivoCierre, setMotivoCierre] = useState<string | null>(null);
+  useEffect(() => {
+    void core.auth.consumirMotivoCierre().then((motivo) => {
+      if (motivo) setMotivoCierre(motivo);
+    });
+  }, [core]);
 
   const iniciarSesion = useIniciarSesion();
   const navegar = useNavigate();
@@ -32,7 +45,7 @@ export function IniciarSesion() {
   // Un fallo de credenciales no es de campo: se muestra como alerta general.
   const errorGeneral =
     iniciarSesion.error && Object.keys(campos).length === 0
-      ? mensajeDeError(iniciarSesion.error)
+      ? <MensajeError error={iniciarSesion.error} />
       : null;
 
   function enviar(evento: FormEvent) {
@@ -61,6 +74,10 @@ export function IniciarSesion() {
             Pasaron {CONFIG_SESION.minutosLimite} minutos sin actividad. Vuelve a
             entrar para seguir trabajando.
           </Alerta>
+        )}
+
+        {motivoCierre && !expiroPorInactividad && !errorGeneral && (
+          <Alerta tipo="advertencia">{motivoCierre}</Alerta>
         )}
 
         {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}

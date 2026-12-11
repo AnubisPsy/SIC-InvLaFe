@@ -3,7 +3,6 @@ import {
   ETIQUETA_ACCION,
   ETIQUETA_MODULO,
   MODULOS,
-  mensajeDeError,
   type Accion,
   type AccionesPermitidas,
   type ID,
@@ -39,6 +38,7 @@ import {
   useAvisos,
   usePuede,
   useModal,
+  MensajeError,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -308,7 +308,7 @@ function MatrizPermisos({
   if (consulta.error) {
     return (
       <Alerta tipo="error" titulo="No se pudieron cargar los permisos">
-        {mensajeDeError(consulta.error)}
+        <MensajeError error={consulta.error} />
       </Alerta>
     );
   }
@@ -376,7 +376,7 @@ function MatrizPermisos({
           <Alerta tipo="exito">Permisos guardados.</Alerta>
         )}
         {guardar.error && (
-          <Alerta tipo="error">{mensajeDeError(guardar.error)}</Alerta>
+          <Alerta tipo="error"><MensajeError error={guardar.error} /></Alerta>
         )}
 
         {matriz.sinConfigurar.length > 0 && (

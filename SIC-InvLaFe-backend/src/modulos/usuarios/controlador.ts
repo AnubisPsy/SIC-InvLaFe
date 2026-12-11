@@ -50,7 +50,7 @@ function aRespuesta(usuario: UsuarioSistema): UsuarioRespuesta {
 
 function solicitanteDe(req: Request) {
   const solicitante = req.solicitante;
-  if (!solicitante) throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+  if (!solicitante) throw new ErrorAutenticacion();
   return solicitante;
 }
 

@@ -1,11 +1,10 @@
-import { mensajeDeError } from "@invlafe/core";
 import { useCambiarContrasenaObligatoria, useCerrarSesion, useSesion } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
 import { KeyRound, ShieldAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { LayoutAuth } from "../../../layout/LayoutAuth";
-import { Alerta, Boton, Campo, Cargador } from "../../../shared/ui";
+import { Alerta, Boton, Campo, Cargador, MensajeError } from "../../../shared/ui";
 import { EntradaContrasena } from "../componentes/EntradaContrasena";
 import { erroresDeCampo } from "../utiles/errores";
 import { limpiarActividad } from "../utiles/inactividad";
@@ -31,7 +30,7 @@ export function CambiarContrasenaInicial() {
   const campos = erroresDeCampo(cambiar.error);
   const errorGeneral =
     cambiar.error && Object.keys(campos).length === 0
-      ? mensajeDeError(cambiar.error)
+      ? <MensajeError error={cambiar.error} />
       : null;
 
   function enviar(evento: FormEvent) {

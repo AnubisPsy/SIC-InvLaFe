@@ -3,9 +3,10 @@ import {
   ErrorAutenticacion,
   ErrorConflicto,
   ErrorInfraestructura,
-  ErrorNoEncontrado,
   ErrorPermisoDenegado,
   ErrorValidacion,
+  MENSAJE_SESION_TERMINADA,
+  MENSAJE_SIN_PERMISO,
   type CodigoError,
 } from "../../shared/errores";
 import type { AlmacenSesion } from "./sesion";
@@ -72,6 +73,8 @@ interface CuerpoError {
     codigo?: string;
     mensaje?: string;
     campos?: Record<string, string>;
+    /** Solo en errores inesperados: identificador con el que quedó en el registro. */
+    referencia?: string;
   };
 }
 
@@ -88,51 +91,72 @@ function esCodigoConocido(valor: unknown): valor is CodigoError {
   return typeof valor === "string" && (CODIGOS as readonly string[]).includes(valor);
 }
 
-/**
- * Reconstruye el error del dominio a partir de la respuesta del backend.
- *
- * El backend usa los mismos códigos que `shared/errores.ts`, así que la
- * traducción es directa y la UI reacciona igual ante cualquier fallo
- * del servidor: `ErrorValidacion` pinta los errores por campo,
- * `ErrorPermisoDenegado` explica que falta permiso, etc.
- */
-function aErrorApp(estado: number, cuerpo: CuerpoError, contexto: string): ErrorApp {
-  const detalle = cuerpo.error;
-  const mensaje = detalle?.mensaje?.trim();
-  const codigo = esCodigoConocido(detalle?.codigo) ? detalle.codigo : null;
 
-  if (codigo === "VALIDACION") {
-    return new ErrorValidacion(
-      mensaje ?? "Revisa los datos enviados.",
-      detalle?.campos ?? {},
+/** «No pudimos registrar la venta. Revisa tu conexión a internet…» */
+export function mensajeSinConexion(contexto: string): string {
+  return `No pudimos ${contexto}. Revisa tu conexión a internet e inténtalo de nuevo.`;
+}
+
+/** «Algo salió mal al registrar la venta. Inténtalo de nuevo en unos minutos…» */
+export function mensajeInesperado(contexto: string): string {
+  return (
+    `Algo salió mal al ${contexto}. Inténtalo de nuevo en unos minutos. ` +
+    "Si sigue pasando, avisa al administrador."
+  );
+}
+
+/**
+ * Traductor único de errores HTTP a errores del dominio, con el texto que
+ * verá la persona. Ninguna pantalla arma mensajes de error por su cuenta.
+ *
+ * - Validación, conflicto (saldo insuficiente, venta con abonos) y «no se
+ *   encontró la venta»: el backend ya los redacta para la persona y pasan tal
+ *   cual.
+ * - Sesión y permisos: el texto del backend si lo trae (p. ej. «Tu usuario
+ *   está desactivado»), o el estándar.
+ * - Todo lo demás —un error inesperado, una ruta que no existe, un 404 o 502
+ *   de un proxy, una respuesta que no es JSON— es «Algo salió mal al…», sin
+ *   el mensaje del backend, con la referencia si la hay.
+ */
+export function traducirErrorHttp(
+  estado: number,
+  cuerpo: unknown,
+  { contexto, conSesion }: { contexto: string; conSesion: boolean },
+): ErrorApp {
+  const detalle =
+    cuerpo && typeof cuerpo === "object" ? (cuerpo as CuerpoError).error : undefined;
+  const mensaje = typeof detalle?.mensaje === "string" ? detalle.mensaje.trim() || undefined : undefined;
+  const codigo = esCodigoConocido(detalle?.codigo) ? detalle.codigo : null;
+  const referencia =
+    typeof detalle?.referencia === "string" && /^[A-Z0-9]{4,12}$/.test(detalle.referencia)
+      ? detalle.referencia
+      : null;
+
+  if (codigo === "VALIDACION" && mensaje) {
+    return new ErrorValidacion(mensaje, detalle?.campos ?? {});
+  }
+  if (codigo === "CONFLICTO" && mensaje) return new ErrorConflicto(mensaje);
+  if (codigo === "NO_ENCONTRADO" && mensaje) return new ErrorNoEncontradoRedactado(mensaje);
+
+  if (estado === 401 || codigo === "AUTENTICACION") {
+    // Sin sesión (el login, la recuperación) el 401 es la respuesta a lo que
+    // se escribió: «Usuario o contraseña incorrectos».
+    return new ErrorAutenticacion(
+      codigo === "AUTENTICACION" && mensaje ? mensaje : conSesion ? MENSAJE_SESION_TERMINADA : mensajeInesperado(contexto),
     );
   }
-  if (codigo === "AUTENTICACION") {
-    return new ErrorAutenticacion(mensaje ?? "Tu sesión expiró. Vuelve a iniciar sesión.");
-  }
-  if (codigo === "PERMISO_DENEGADO") {
-    return new ErrorPermisoDenegado(mensaje);
-  }
-  if (codigo === "NO_ENCONTRADO") {
-    return new ErrorNoEncontrado(mensaje ?? "el registro");
-  }
-  if (codigo === "CONFLICTO") {
-    return new ErrorConflicto(mensaje ?? `No se pudo ${contexto}.`);
+  if (estado === 403 || codigo === "PERMISO_DENEGADO") {
+    return new ErrorPermisoDenegado(codigo === "PERMISO_DENEGADO" && mensaje ? mensaje : MENSAJE_SIN_PERMISO);
   }
 
-  // Sin código reconocible se decide por el estado HTTP: puede ser un proxy o
-  // un balanceador respondiendo por su cuenta, no el backend.
-  if (estado === 401) {
-    return new ErrorAutenticacion("Tu sesión expiró. Vuelve a iniciar sesión.");
-  }
-  if (estado === 403) {
-    return new ErrorPermisoDenegado(mensaje);
-  }
+  return new ErrorInfraestructura(mensajeInesperado(contexto), { estado, cuerpo }, referencia);
+}
 
-  return new ErrorInfraestructura(mensaje ?? `No se pudo ${contexto}.`, {
-    estado,
-    cuerpo,
-  });
+/** `ErrorNoEncontrado` construye su texto a partir del recurso; aquí ya viene redactado. */
+class ErrorNoEncontradoRedactado extends ErrorApp {
+  constructor(mensajeUsuario: string) {
+    super("NO_ENCONTRADO", mensajeUsuario);
+  }
 }
 
 /**
@@ -151,7 +175,7 @@ export function crearClienteApi(
   async function tokenDeSesion(): Promise<string> {
     const guardada = await sesion.leer();
     if (!guardada) {
-      throw new ErrorAutenticacion("No hay una sesión activa. Vuelve a iniciar sesión.");
+      throw new ErrorAutenticacion(MENSAJE_SESION_TERMINADA);
     }
     return guardada.token;
   }
@@ -173,13 +197,9 @@ export function crearClienteApi(
           ...(cuerpo === undefined ? {} : { body: JSON.stringify(cuerpo) }),
         });
       } catch (fallo) {
-        // `fetch` solo rechaza si la petición no llegó a hacerse: servidor
-        // apagado, DNS, CORS o red caída.
-        throw new ErrorInfraestructura(
-          `No se pudo conectar con el servidor para ${contexto}. ` +
-            "Comprueba que el backend esté encendido e inténtalo de nuevo.",
-          fallo,
-        );
+        // `fetch` solo rechaza si la petición no llegó a hacerse: red caída,
+        // servidor apagado, DNS o CORS. Para la persona es «sin conexión».
+        throw new ErrorInfraestructura(mensajeSinConexion(contexto), fallo);
       }
 
       if (respuesta.status === 204) return undefined as T;
@@ -198,10 +218,12 @@ export function crearClienteApi(
         // guarda uno nuevo, y una petición que salió antes con el viejo no
         // debe llevarse por delante la sesión renovada.
         if (respuesta.status === 401 && token !== null) {
+          const error = traducirErrorHttp(respuesta.status, datos, { contexto, conSesion: true });
           const actual = await sesion.leer();
-          if (actual?.token === token) await sesion.borrar();
+          if (actual?.token === token) await sesion.borrar(error.mensajeUsuario);
+          throw error;
         }
-        throw aErrorApp(respuesta.status, (datos ?? {}) as CuerpoError, contexto);
+        throw traducirErrorHttp(respuesta.status, datos, { contexto, conSesion: token !== null });
       }
 
       return datos as T;

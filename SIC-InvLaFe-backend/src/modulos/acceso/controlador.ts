@@ -42,7 +42,7 @@ export async function postCambiarContrasena(
   res: Response,
 ): Promise<void> {
   const solicitante = req.solicitante;
-  if (!solicitante) throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+  if (!solicitante) throw new ErrorAutenticacion();
 
   const sesion = await cambiarContrasenaPropia(solicitante, validarNuevaContrasena(req.body));
   // Token nuevo: el anterior quedó invalidado junto con las demás sesiones.
@@ -57,7 +57,7 @@ export async function postCambiarContrasena(
  */
 export function getSesion(req: Request, res: Response): void {
   const solicitante = req.solicitante;
-  if (!solicitante) throw new ErrorAutenticacion("No se pudo verificar tu sesión.");
+  if (!solicitante) throw new ErrorAutenticacion();
 
   res.status(200).json({
     sesion: { authUserId: solicitante.usuario.id, correo: solicitante.correo },

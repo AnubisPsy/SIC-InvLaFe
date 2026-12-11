@@ -1,3 +1,5 @@
+import { MENSAJE_SESION_TERMINADA } from "../../shared/errores";
+
 /**
  * Sesión guardada en el dispositivo.
  *
@@ -29,12 +31,19 @@ export interface AlmacenSesion {
   /** La sesión guardada, o `null` si no hay o ya expiró. */
   leer(): Promise<SesionGuardada | null>;
   guardar(sesion: SesionGuardada): Promise<void>;
-  borrar(): Promise<void>;
+  /**
+   * Borra la sesión. Con `motivo` (un texto para la persona, p. ej. «Tu sesión
+   * terminó…»), lo deja guardado para que el login lo explique.
+   */
+  borrar(motivo?: string): Promise<void>;
+  /** Lee y consume el motivo del último cierre forzado: se muestra una sola vez. */
+  consumirMotivoCierre(): Promise<string | null>;
   /** Avisa cada vez que se guarda o se borra la sesión. Devuelve cómo dejar de escuchar. */
   alCambiar(escucha: (sesion: SesionGuardada | null) => void): () => void;
 }
 
 const CLAVE = "invlafe:sesion";
+const CLAVE_MOTIVO = "invlafe:motivo-cierre";
 
 function almacenamientoEnMemoria(): AlmacenamientoSesion {
   const datos = new Map<string, string>();
@@ -63,7 +72,9 @@ export function crearAlmacenSesion(
     for (const escucha of escuchas) escucha(sesion);
   };
 
-  async function borrar(): Promise<void> {
+  async function borrar(motivo?: string): Promise<void> {
+    // El motivo va antes de avisar: quien escucha navega al login, que lo lee.
+    if (motivo) await Promise.resolve(almacenamiento.setItem(CLAVE_MOTIVO, motivo)).catch(() => undefined);
     await almacenamiento.removeItem(CLAVE);
     avisar(null);
   }
@@ -86,8 +97,12 @@ export function crearAlmacenSesion(
         return null;
       }
 
-      if (!esSesionGuardada(sesion) || Date.parse(sesion.expiraEn) <= Date.now()) {
+      if (!esSesionGuardada(sesion)) {
         await borrar();
+        return null;
+      }
+      if (Date.parse(sesion.expiraEn) <= Date.now()) {
+        await borrar(MENSAJE_SESION_TERMINADA);
         return null;
       }
       return sesion;
@@ -95,10 +110,21 @@ export function crearAlmacenSesion(
 
     async guardar(sesion) {
       await almacenamiento.setItem(CLAVE, JSON.stringify(sesion));
+      await Promise.resolve(almacenamiento.removeItem(CLAVE_MOTIVO)).catch(() => undefined);
       avisar(sesion);
     },
 
     borrar,
+
+    async consumirMotivoCierre() {
+      try {
+        const motivo = await almacenamiento.getItem(CLAVE_MOTIVO);
+        if (motivo) await almacenamiento.removeItem(CLAVE_MOTIVO);
+        return motivo || null;
+      } catch {
+        return null;
+      }
+    },
 
     alCambiar(escucha) {
       escuchas.add(escucha);

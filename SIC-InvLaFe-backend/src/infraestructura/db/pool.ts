@@ -175,27 +175,21 @@ export function traducirErrorMssql(error: unknown, contexto: string): ErrorHttp 
     case 547: // violación de FOREIGN KEY o CHECK
       if (/FOREIGN KEY/i.test(mensaje)) {
         return new ErrorConflicto(
-          "No se puede completar: el registro está referenciado por otros datos, " +
-            "o hace referencia a uno que no existe.",
+          "No se puede completar porque hay otros datos relacionados con este registro.",
           error,
         );
       }
-      return new ErrorConflicto(
-        "Los datos no cumplen una validación de la base de datos.",
-        error,
-      );
+      return new ErrorConflicto("Algún dato no es válido. Revísalo e inténtalo de nuevo.", error);
     case 515: // no se puede insertar NULL en una columna obligatoria
       return new ErrorConflicto("Faltan datos obligatorios para guardar el registro.", error);
     case 245: // conversión de tipos fallida (p. ej. texto donde se esperaba un número)
     case 8114: // error al convertir el tipo de datos
     case 8115: // desbordamiento aritmético al convertir
-      return new ErrorValidacion("Algún dato enviado no tiene un formato válido.");
+      return new ErrorValidacion("Algún dato no tiene un formato válido. Revísalo e inténtalo de nuevo.");
     case 207: // nombre de columna inválido
     case 208: // nombre de objeto inválido
-      return new ErrorInfraestructura(
-        "La estructura de la base no coincide con la esperada por el servidor.",
-        error,
-      );
+      // Mensaje interno: el manejador lo cambia por uno genérico.
+      return new ErrorInfraestructura("Columna u objeto inexistente en la base.", error);
     default:
       return new ErrorInfraestructura(`No se pudo ${contexto}.`, error);
   }

@@ -10,7 +10,7 @@ import {
   type DialogProps,
   type Theme,
 } from "@mui/material";
-import { mensajeDeError } from "@invlafe/core";
+import { MensajeError } from "./MensajeError";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { erroresDeCampo } from "../utiles/errores";
@@ -46,7 +46,7 @@ export interface PropsModal {
   /** Título del error general, p. ej. «No se pudo anular la venta». */
   tituloError?: string;
   /** Sustituye el texto del error general; `null` para no mostrarlo aquí. */
-  mensajeError?: string | null;
+  mensajeError?: ReactNode | null;
   /**
    * Mientras se guarda, el diálogo no se cierra (ni con Esc, ni con la X, ni
    * pulsando fuera): cerrarlo a medias dejaría sin ver si salió bien o mal.
@@ -85,7 +85,7 @@ export function Modal({
   const campos = erroresDeCampo(error);
   const hayCampos = Object.keys(campos).length > 0;
   const textoError =
-    mensajeError !== undefined ? mensajeError : error && !hayCampos ? mensajeDeError(error) : null;
+    mensajeError !== undefined ? mensajeError : error && !hayCampos ? <MensajeError error={error} /> : null;
 
   // Cada error nuevo lleva el foco a donde está el problema.
   useEffect(() => {

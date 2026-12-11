@@ -34,4 +34,6 @@ export interface ServicioAutenticacion {
    * Devuelve la función para cancelar la suscripción.
    */
   alCambiarSesion(escucha: (sesion: SesionAuth | null) => void): () => void;
+  /** Por qué se cerró la última sesión sin que la persona saliera (se lee una vez). */
+  consumirMotivoCierre(): Promise<string | null>;
 }

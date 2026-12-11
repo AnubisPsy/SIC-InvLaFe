@@ -2,7 +2,6 @@ import {
   formatearFecha,
   formatearMonto,
   hoyISO,
-  mensajeDeError,
   parsearNumero,
   type PagoCliente,
   type VentaDetalle,
@@ -26,6 +25,7 @@ import {
   ModalConfirmacion,
   useAccion,
   useAvisos,
+  MensajeError,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -56,7 +56,7 @@ export function ModalAbonoCliente({
   const campos = erroresDeCampo(registrar.error);
   const errorGeneral =
     registrar.error && Object.keys(campos).length === 0
-      ? mensajeDeError(registrar.error)
+      ? <MensajeError error={registrar.error} />
       : null;
 
   function cerrarYLimpiar() {

@@ -1,4 +1,4 @@
-import { esErrorApp, mensajeDeError } from "@invlafe/core";
+import { esErrorApp } from "@invlafe/core";
 import {
   Alert as MuiAlert,
   AlertTitle,
@@ -13,6 +13,7 @@ import {
 import { FilterX, Inbox, RotateCw, SearchX, TriangleAlert } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, type ReactNode, type Ref } from "react";
 import { useAvisos } from "./Avisos";
+import { MensajeError } from "./MensajeError";
 import { Boton } from "./Boton";
 import { RECARGA_INACTIVA, useAvisarTabla } from "./contextoTabla";
 import { EsqueletoLista, EsqueletoTabla, type ColumnaEsqueleto } from "./Esqueletos";
@@ -165,7 +166,7 @@ export function ErrorConReintento({
     <Box sx={{ p: { xs: 0, sm: 2.5 }, py: { xs: 1, sm: 2.5 } }}>
       <Alerta tipo="error" titulo={titulo} rol="alert">
         <Stack sx={{ gap: 1.5, alignItems: "flex-start" }}>
-          <span>{mensajeDeError(error)}</span>
+          <span><MensajeError error={error} /></span>
           <Boton
             variante="contorno"
             tamano="sm"
@@ -221,7 +222,12 @@ function AvisoRecargaFallida({
         No se pudo actualizar; se muestran los datos anteriores.
         {/* Un fallo de conexión ya queda dicho; otro motivo (permisos, un
             filtro inválido) sí aporta. */}
-        {esErrorApp(error) && error.codigo !== "INFRAESTRUCTURA" && ` ${mensajeDeError(error)}`}
+        {esErrorApp(error) && error.codigo !== "INFRAESTRUCTURA" && (
+          <>
+            {" "}
+            <MensajeError error={error} />
+          </>
+        )}
       </Box>
       <Boton variante="fantasma" tamano="sm" cargando={reintentando} onClick={alReintentar}>
         Reintentar

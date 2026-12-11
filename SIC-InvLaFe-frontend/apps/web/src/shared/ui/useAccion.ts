@@ -1,4 +1,4 @@
-import { mensajeDeError } from "@invlafe/core";
+import { textoDeError } from "@invlafe/core";
 import type { UseMutationResult } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { useAvisos } from "./Avisos";
@@ -59,7 +59,7 @@ export function useAccion<TDatos, TVariables>(
           alExito?.(datos);
         },
         onError: (error) => {
-          if (errorEnAviso) avisos.error(mensajeDeError(error));
+          if (errorEnAviso) avisos.error(textoDeError(error));
         },
         onSettled: () => {
           enCurso.current = false;

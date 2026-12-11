@@ -4,7 +4,6 @@ import {
   formatearCantidad,
   formatearMonto,
   hoyISO,
-  mensajeDeError,
   parsearNumero,
   sumarMontos,
   type CotizacionDetalle,
@@ -22,6 +21,7 @@ import {
   Entrada,
   Modal,
   useAvisos,
+  MensajeError,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 import { SelectorLote } from "../../ventas/componentes/SelectorLote";
@@ -67,7 +67,7 @@ export function ModalConvertir({
   const errorGeneral = !convertir.error
     ? null
     : Object.keys(campos).length === 0
-      ? mensajeDeError(convertir.error)
+      ? <MensajeError error={convertir.error} />
       : sinCampo.length > 0
         ? sinCampo.join(" ")
         : null;
