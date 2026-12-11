@@ -68,6 +68,8 @@ import { ModalNuevaCompra } from "./ModalNuevaCompra";
 export interface PropsPantallaCompras {
   modulo: ClaveModulo;
   titulo: string;
+  /** Título del Excel y del PDF, si debe ser distinto del de la pantalla. */
+  tituloReporte?: string;
   descripcion: string;
   /** `"aceite"` restringe el módulo a ese producto; sin valor muestra todos. */
   soloProducto?: "aceite" | "combustible";
@@ -107,6 +109,7 @@ function resumirProductos(compra: CompraDetalle): string {
 export function PantallaCompras({
   modulo,
   titulo,
+  tituloReporte = titulo,
   descripcion,
   soloProducto,
   productoFijo,
@@ -179,7 +182,7 @@ export function PantallaCompras({
     };
 
     return {
-      titulo,
+      titulo: tituloReporte,
       desde: filtros.desde,
       hasta: filtros.hasta,
       slug: soloProducto === "aceite" ? "control-aceite" : "pago-proveedor",

@@ -12,16 +12,17 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { ChevronDown, LogOut, Menu as MenuIcon, Moon, PanelLeft, Sun } from "lucide-react";
+import { ChevronDown, LogOut, Moon, PanelLeft, Sun } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { limpiarActividad } from "../modules/auth/utiles/inactividad";
 import { useBarraLateral } from "../contextos/BarraLateralContexto";
 import { useTema } from "../contextos/TemaContexto";
 import { Marca } from "./Marca";
+import { ALTURA_ENCABEZADO } from "./medidas";
 
 export function Encabezado() {
-  const { abiertaMovil, expandida, alternar, alternarMovil } = useBarraLateral();
+  const { expandida, alternar } = useBarraLateral();
   const { tema, alternar: alternarTema } = useTema();
   const etiquetaTema = tema === "claro" ? "Cambiar a modo oscuro" : "Cambiar a modo claro";
 
@@ -35,7 +36,7 @@ export function Encabezado() {
         position: "sticky",
         top: 0,
         zIndex: 40,
-        height: 60,
+        height: ALTURA_ENCABEZADO,
         width: "100%",
         borderBottom: 1,
         borderColor: "divider",
@@ -46,17 +47,9 @@ export function Encabezado() {
         px: { xs: 1.5, sm: 3 },
       })}
     >
-      <IconButton
-        onClick={alternarMovil}
-        aria-label={abiertaMovil ? "Cerrar menú" : "Abrir menú"}
-        aria-expanded={abiertaMovil}
-        sx={{ display: { lg: "none" }, width: 44, height: 44 }}
-      >
-        <MenuIcon size={20} />
-      </IconButton>
-
-      <Box sx={{ display: { xs: "flex", lg: "none" } }}>
-        <Marca soloIsotipo />
+      {/* En el teléfono no hay barra lateral: la marca lleva al inicio. */}
+      <Box component={Link} to="/" aria-label="Ir al inicio" sx={{ display: { xs: "flex", md: "none" } }}>
+        <Marca />
       </Box>
 
       <Tooltip title={expandida ? "Contraer menú" : "Expandir menú"}>
@@ -186,25 +179,5 @@ function MenuUsuario() {
         </MenuItem>
       </Menu>
     </>
-  );
-}
-
-/** Capa oscura tras la barra lateral en el teléfono. */
-export function Cortina() {
-  const { abiertaMovil, cerrarMovil } = useBarraLateral();
-  if (!abiertaMovil) return null;
-
-  return (
-    <Box
-      aria-hidden
-      onClick={cerrarMovil}
-      sx={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 45,
-        bgcolor: "rgba(12, 18, 21, 0.45)",
-        display: { lg: "none" },
-      }}
-    />
   );
 }

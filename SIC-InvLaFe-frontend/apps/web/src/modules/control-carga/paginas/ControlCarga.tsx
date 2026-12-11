@@ -246,7 +246,7 @@ export function ControlCarga() {
   return (
     <>
       <EncabezadoPagina
-        titulo="Control de carga"
+        titulo="Despachos"
         descripcion="Cada venta descuenta del lote seleccionado y deja el saldo pendiente a nombre del cliente."
         acciones={
           <Box sx={{ display: "flex", gap: 1 }}>

@@ -148,7 +148,7 @@ export function Cobros() {
   return (
     <>
       <EncabezadoPagina
-        titulo="Cobro a clientes"
+        titulo="Cobros"
         descripcion="Saldos pendientes por venta. Cada abono baja el saldo de la venta a la que se aplica."
         acciones={
           <MenuExportar
