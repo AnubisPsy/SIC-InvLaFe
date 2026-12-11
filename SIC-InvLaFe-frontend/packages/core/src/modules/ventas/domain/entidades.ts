@@ -102,6 +102,9 @@ export function totalCobrado(venta: Pick<Venta, "valorTotal" | "saldoPendiente">
  * `disponibleEnLote` se pasa explícitamente en vez de leerlo aquí para que la
  * regla siga siendo una función pura y el caso de uso decida cuándo consultarlo.
  */
+/** Largo de `ventas.numero_factura`; el servidor aplica la misma regla. */
+export const MAXIMO_NUMERO_FACTURA_VENTA = 100;
+
 export function validarNuevaVenta(
   datos: NuevaVenta,
   disponibleEnLote: number,
@@ -113,6 +116,11 @@ export function validarNuevaVenta(
 
   if (!datos.fecha || !esFechaISOValida(datos.fecha)) {
     campos.fecha = "Indica una fecha válida.";
+  }
+
+  const numeroFactura = textoONulo(datos.numeroFactura);
+  if (numeroFactura && numeroFactura.length > MAXIMO_NUMERO_FACTURA_VENTA) {
+    campos.numeroFactura = `El número de factura no puede pasar de ${MAXIMO_NUMERO_FACTURA_VENTA} caracteres.`;
   }
 
   const cantidad = redondearCantidad(datos.cantidad);
@@ -133,7 +141,7 @@ export function validarNuevaVenta(
 
   return {
     ...datos,
-    numeroFactura: textoONulo(datos.numeroFactura),
+    numeroFactura,
     detalle: textoONulo(datos.detalle),
     cantidad,
     precioUnitario,

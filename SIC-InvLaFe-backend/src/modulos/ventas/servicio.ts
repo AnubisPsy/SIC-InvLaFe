@@ -169,6 +169,9 @@ export interface NuevaVenta {
 /** Margen para comparar la cantidad con la existencia, igual que el formulario. */
 const MARGEN_CANTIDAD = 0.0001;
 
+/** Largo de `ventas.numero_factura` en la base. */
+const MAXIMO_NUMERO_FACTURA = 100;
+
 /**
  * Mismas reglas y mensajes que `validarNuevaVenta` del frontend, salvo la de
  * existencia, que se revisa dentro de la transacción con el lote bloqueado.
@@ -178,6 +181,10 @@ function validarNuevaVenta(datos: NuevaVenta): NuevaVenta {
   if (!datos.loteCompraId) campos.loteCompraId = "Selecciona el lote del que sale el producto.";
   if (!datos.clienteId) campos.clienteId = "Selecciona el cliente.";
   if (!datos.fecha || !esFechaValida(datos.fecha)) campos.fecha = "Indica una fecha válida.";
+  const numeroFactura = datos.numeroFactura?.trim() || null;
+  if (numeroFactura && numeroFactura.length > MAXIMO_NUMERO_FACTURA) {
+    campos.numeroFactura = `El número de factura no puede pasar de ${MAXIMO_NUMERO_FACTURA} caracteres.`;
+  }
 
   const cantidad = redondear2(datos.cantidad);
   if (!Number.isFinite(cantidad) || cantidad <= 0) {
@@ -193,7 +200,7 @@ function validarNuevaVenta(datos: NuevaVenta): NuevaVenta {
   }
   return {
     ...datos,
-    numeroFactura: datos.numeroFactura?.trim() || null,
+    numeroFactura,
     detalle: datos.detalle?.trim() || null,
     cantidad,
     precioUnitario,
