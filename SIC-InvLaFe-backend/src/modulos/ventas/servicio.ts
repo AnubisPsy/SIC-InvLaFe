@@ -4,7 +4,7 @@ import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import { esFechaValida } from "../../compartido/validacion.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
-import { claveDeProducto, ETIQUETA_PRODUCTO, PRODUCTOS } from "../../compartido/productos.js";
+import { claveDeProducto, esAceite, ETIQUETA_PRODUCTO, idsDeAceite, PRODUCTOS } from "../../compartido/productos.js";
 import { COLUMNAS_DERIVADAS_LOTE } from "../compras/servicio.js";
 
 /**
@@ -185,8 +185,10 @@ export async function listarVentas(filtro: FiltroVentas & { limite: number }): P
 
 export interface ResumenVentas {
   ventas: number;
-  /** Suma de la cantidad de todas las ventas, igual que la tarjeta de antes. */
+  /** Galones de combustible despachados: todo menos el aceite. */
   galones: number;
+  /** Cantidad de aceite despachada, aparte de los galones de combustible. */
+  aceite: number;
   facturado: number;
   por_cobrar: number;
   clientes_atendidos: number;
@@ -199,20 +201,26 @@ export interface ResumenVentas {
  */
 export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas> {
   const c = condicionesVentas(filtro);
+  const aceite = esAceite("la.producto_id", await idsDeAceite(), (valor) => c.marcador(valor));
   const fila = await consultarUno<Record<keyof ResumenVentas, unknown>>(
     `select count(*) as ventas,
-            isnull(sum(v.cantidad), 0) as galones,
+            isnull(sum(case when ea.es_aceite = 1 then 0 else v.cantidad end), 0) as galones,
+            isnull(sum(case when ea.es_aceite = 1 then v.cantidad else 0 end), 0) as aceite,
             round(isnull(sum(v.valor_total), 0), 2) as facturado,
             round(isnull(sum(v.saldo_pendiente), 0), 2) as por_cobrar,
             count(distinct v.cliente_id) as clientes_atendidos,
             isnull(sum(case when v.saldo_pendiente > 0 then 1 else 0 end), 0) as ventas_con_saldo
-       from ventas v${c.where}`,
+       from ventas v
+       left join lotes_compra la on la.id = v.lote_compra_id
+       -- La marca va fuera del sum(): SQL Server no admite subconsultas dentro de un agregado.
+       outer apply (select case when ${aceite} then 1 else 0 end as es_aceite) ea${c.where}`,
     c.valores,
     "resumir las ventas",
   );
   return {
     ventas: Number(fila?.ventas ?? 0),
     galones: Number(fila?.galones ?? 0),
+    aceite: Number(fila?.aceite ?? 0),
     facturado: Number(fila?.facturado ?? 0),
     por_cobrar: Number(fila?.por_cobrar ?? 0),
     clientes_atendidos: Number(fila?.clientes_atendidos ?? 0),

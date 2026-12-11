@@ -153,6 +153,8 @@ export function Cuadre() {
   });
 
   const { resumen } = consulta;
+  // Hay aceite en el filtro si se compró aceite en alguno de los lotes.
+  const hayAceite = resumen.aceiteComprado > 0;
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
   // suelto crearía un array nuevo por render y anularía el `useMemo` de abajo.
   const cuadres = useMemo(() => consulta.data ?? [], [consulta.data]);
@@ -229,14 +231,17 @@ export function Cuadre() {
           gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", xl: "repeat(4, 1fr)" },
         }}
       >
+        {/* Galones de combustible; el aceite, aparte y solo si hay en el filtro. */}
         <Totalizador
           etiqueta="Total comprado"
           valor={formatearCantidad(resumen.totalComprado)}
+          secundario={hayAceite ? `Aceite: ${formatearCantidad(resumen.aceiteComprado)}` : undefined}
           nota={`${resumen.lotes} lote(s)`}
         />
         <Totalizador
           etiqueta="Total despachado"
           valor={formatearCantidad(resumen.totalVendido)}
+          secundario={hayAceite ? `Aceite: ${formatearCantidad(resumen.aceiteVendido)}` : undefined}
           nota={
             resumen.totalComprado > 0
               ? `${Math.round((resumen.totalVendido / resumen.totalComprado) * 100)}% de lo comprado`
@@ -246,6 +251,7 @@ export function Cuadre() {
         <Totalizador
           etiqueta="Existencia actual"
           valor={formatearCantidad(resumen.totalDisponible)}
+          secundario={hayAceite ? `Aceite: ${formatearCantidad(resumen.aceiteDisponible)}` : undefined}
           nota={`En ${resumen.lotes} lote(s)`}
         />
         <Totalizador
@@ -528,11 +534,14 @@ function FichaCuadre({
 function Totalizador({
   etiqueta,
   valor,
+  secundario,
   nota,
   alerta = false,
 }: {
   etiqueta: string;
   valor: string;
+  /** Cifra aparte bajo el valor, p. ej. «Aceite: 40 gal». */
+  secundario?: string;
   nota?: string;
   alerta?: boolean;
 }) {
@@ -550,6 +559,11 @@ function Totalizador({
       >
         {valor}
       </Typography>
+      {secundario && (
+        <Typography sx={{ fontSize: 13, fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "text.secondary" }}>
+          {secundario}
+        </Typography>
+      )}
       {nota && (
         <Typography sx={{ mt: 0.25, fontSize: 12, color: "text.secondary" }}>{nota}</Typography>
       )}

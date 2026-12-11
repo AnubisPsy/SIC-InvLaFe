@@ -1,5 +1,6 @@
 import { hoyEnNegocio } from "../../compartido/fechas.js";
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+import { claveDeProducto, PRODUCTOS } from "../../compartido/productos.js";
 import { MODULOS, type Accion, type ClaveModulo } from "../acceso/modulos.js";
 import { consultarCuadre, resumirCuadre, TOLERANCIA_GALONES } from "../inventario/cuadre.js";
 
@@ -33,7 +34,10 @@ export interface SeccionDeudas {
 }
 
 export interface SeccionExistencia {
+  /** Galones de combustible en existencia: todo menos el aceite. */
   total: number;
+  /** Aceite en existencia, aparte de los galones. */
+  aceite: number;
   lotes: number;
   por_producto: { producto_id: string; producto: string; disponible: number; lotes: number }[];
   por_lote: {
@@ -243,8 +247,11 @@ async function existenciaActual(): Promise<SeccionExistencia> {
     lotes: Number(fila.lotes),
   }));
 
+  const sumar = (lista: typeof productos) => Number(lista.reduce((t, p) => t + p.disponible, 0).toFixed(2));
+  const esAceite = (p: (typeof productos)[number]) => claveDeProducto(p.producto) === PRODUCTOS.ACEITE;
   return {
-    total: Number(productos.reduce((t, p) => t + p.disponible, 0).toFixed(2)),
+    total: sumar(productos.filter((p) => !esAceite(p))),
+    aceite: sumar(productos.filter(esAceite)),
     lotes: productos.reduce((t, p) => t + p.lotes, 0),
     por_producto: productos,
     por_lote: porLote.map((fila) => ({

@@ -1,5 +1,6 @@
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
+import { esAceite, idsDeAceite } from "../../compartido/productos.js";
 import { SELECT_LOTE, normalizarLote, type FilaLote } from "../compras/servicio.js";
 
 /**
@@ -37,11 +38,15 @@ export interface CuadreDeLote {
   cuadra: boolean;
 }
 
+/** Los `total_*` son galones de combustible; el aceite va aparte en `aceite_*`. */
 export interface ResumenCuadre {
   lotes: number;
   total_comprado: number;
   total_vendido: number;
   total_disponible: number;
+  aceite_comprado: number;
+  aceite_vendido: number;
+  aceite_disponible: number;
   lotes_descuadrados: number;
 }
 
@@ -94,7 +99,7 @@ function sqlCuadre(filtro: FiltroCuadre): { sql: string; valores: unknown[] } {
         select base.*,
                round(base.cantidad_comprada - base.total_vendido - base.disponible, 2) as diferencia
           from (
-            select cast(l.id as nvarchar(20)) as lote_id, c.fecha, l.creado_en,
+            select cast(l.id as nvarchar(20)) as lote_id, c.fecha, l.creado_en, l.producto_id,
                    l.cantidad_comprada,
                    l.cantidad_disponible as disponible,
                    round(isnull(v.vendido, 0), 2) as total_vendido,
@@ -156,13 +161,23 @@ export async function consultarCuadre(filtro: FiltroCuadre): Promise<CuadreDeLot
 /** Totales del mismo conjunto de lotes que devuelve `consultarCuadre`. */
 export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre> {
   const { sql, valores } = sqlCuadre(filtro);
+  // Los galones son de combustible; el aceite va aparte en cada cifra.
+  const aceite = esAceite("base.producto_id", await idsDeAceite(), (valor) => {
+    valores.push(valor);
+    return `$${valores.length}`;
+  });
   const fila = await consultarUno<Record<keyof ResumenCuadre, number>>(
     `select count(*) as lotes,
-            round(isnull(sum(q.cantidad_comprada), 0), 2) as total_comprado,
-            round(isnull(sum(q.total_vendido), 0), 2) as total_vendido,
-            round(isnull(sum(q.disponible), 0), 2) as total_disponible,
+            round(isnull(sum(case when q.es_aceite = 1 then 0 else q.cantidad_comprada end), 0), 2) as total_comprado,
+            round(isnull(sum(case when q.es_aceite = 1 then 0 else q.total_vendido end), 0), 2) as total_vendido,
+            round(isnull(sum(case when q.es_aceite = 1 then 0 else q.disponible end), 0), 2) as total_disponible,
+            round(isnull(sum(case when q.es_aceite = 1 then q.cantidad_comprada else 0 end), 0), 2) as aceite_comprado,
+            round(isnull(sum(case when q.es_aceite = 1 then q.total_vendido else 0 end), 0), 2) as aceite_vendido,
+            round(isnull(sum(case when q.es_aceite = 1 then q.disponible else 0 end), 0), 2) as aceite_disponible,
             isnull(sum(case when abs(q.diferencia) > ${TOLERANCIA_GALONES} then 1 else 0 end), 0) as lotes_descuadrados
-       from (${sql}) q`,
+       -- La marca va fuera del sum(): SQL Server no admite subconsultas dentro de un agregado.
+       from (select base.*, case when ${aceite} then 1 else 0 end as es_aceite
+               from (${sql}) base) q`,
     valores,
     "calcular el resumen del cuadre",
   );
@@ -171,6 +186,9 @@ export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre
     total_comprado: Number(fila?.total_comprado ?? 0),
     total_vendido: Number(fila?.total_vendido ?? 0),
     total_disponible: Number(fila?.total_disponible ?? 0),
+    aceite_comprado: Number(fila?.aceite_comprado ?? 0),
+    aceite_vendido: Number(fila?.aceite_vendido ?? 0),
+    aceite_disponible: Number(fila?.aceite_disponible ?? 0),
     lotes_descuadrados: Number(fila?.lotes_descuadrados ?? 0),
   };
 }

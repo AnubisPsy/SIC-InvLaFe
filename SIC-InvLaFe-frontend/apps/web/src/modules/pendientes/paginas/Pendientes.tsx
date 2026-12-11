@@ -145,12 +145,15 @@ function haceDias(dias: number) {
 function Seccion({
   titulo,
   cifra,
+  aparte,
   nota,
   children,
   pie,
 }: {
   titulo: string;
   cifra: string;
+  /** Cifra aparte bajo la principal, p. ej. «Aceite: 40 gal». */
+  aparte?: string;
   nota: string;
   children: ReactNode;
   pie?: ReactNode;
@@ -174,6 +177,11 @@ function Seccion({
         <Typography className="cifras" sx={{ mt: 0.5, fontSize: 24, fontWeight: 600, lineHeight: 1.2 }}>
           {cifra}
         </Typography>
+        {aparte && (
+          <Typography className="cifras" sx={{ mt: 0.25, fontSize: 13, fontWeight: 500, color: "text.secondary" }}>
+            {aparte}
+          </Typography>
+        )}
         <Typography sx={{ mt: 0.25, fontSize: 13, color: "text.secondary" }}>{nota}</Typography>
       </Box>
       {children}
@@ -367,6 +375,8 @@ function Existencia({ seccion, ruta }: { seccion: SeccionExistencia; ruta: strin
     <Seccion
       titulo="Existencia"
       cifra={formatearCantidad(seccion.total)}
+      // Galones de combustible; el aceite, aparte y solo si hay en existencia.
+      aparte={seccion.aceite > 0 ? `Aceite: ${formatearCantidad(seccion.aceite)}` : undefined}
       nota={
         seccion.lotes === 0
           ? "No hay producto en existencia"

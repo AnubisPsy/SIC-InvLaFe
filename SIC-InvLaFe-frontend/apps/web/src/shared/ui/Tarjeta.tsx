@@ -70,12 +70,15 @@ export function TarjetaMetrica({
   etiqueta,
   valor,
   nota,
+  secundario,
   tono = "neutro",
 }: {
   icono: ReactNode;
   etiqueta: string;
   valor: string;
   nota?: ReactNode;
+  /** Cifra aparte bajo el valor, p. ej. «Aceite: 40 gal» junto a los galones de combustible. */
+  secundario?: ReactNode;
   tono?: "neutro" | "exito" | "advertencia" | "error";
 }) {
   const colorValor = {
@@ -123,6 +126,11 @@ export function TarjetaMetrica({
       >
         {valor}
       </Typography>
+      {secundario && (
+        <Typography className="cifras" sx={{ fontSize: 13, fontWeight: 500, color: "text.secondary" }}>
+          {secundario}
+        </Typography>
+      )}
       {nota && (
         <Box
           sx={{
