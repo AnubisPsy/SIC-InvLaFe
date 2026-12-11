@@ -12,7 +12,7 @@ import {
 import { parametroDeRuta } from "../../compartido/http.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
-import { exigirAlgunoDe, exigirPermiso } from "../../middleware/autorizacion.js";
+import { exigirPermiso } from "../../middleware/autorizacion.js";
 import { MODULOS } from "../acceso/modulos.js";
 import {
   ESTADOS,
@@ -66,11 +66,6 @@ const verCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "ver");
 /** Crear, y también convertir en venta. */
 const crearCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "crear");
 const editarCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "editar");
-/** Cambiar el estado: al editar, y al convertir (la marca como aceptada). */
-const cambiarEstadoCotizaciones = exigirAlgunoDe([
-  [MODULOS.COTIZACIONES, "editar"],
-  [MODULOS.COTIZACIONES, "crear"],
-]);
 const eliminarCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "eliminar");
 
 export const rutasCotizaciones: Router = Router();
@@ -99,7 +94,7 @@ rutasCotizaciones.put("/:id", editarCotizaciones, async (req, res) => {
   res.status(200).json({ fila });
 });
 
-rutasCotizaciones.patch("/:id/estado", cambiarEstadoCotizaciones, async (req, res) => {
+rutasCotizaciones.patch("/:id/estado", editarCotizaciones, async (req, res) => {
   const estado = validarEstado(cuerpoObjeto(req.body).estado);
   res.status(200).json({ fila: await cambiarEstado(parametroDeRuta(req, "id"), estado) });
 });
