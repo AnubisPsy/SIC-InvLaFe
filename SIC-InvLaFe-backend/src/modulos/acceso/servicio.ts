@@ -192,6 +192,43 @@ export async function accionesPermitidas(
   );
 }
 
+/**
+ * Todos los permisos del rol, con la misma semántica que `accionesPermitidas`
+ * pero en dos consultas en total. Para pantallas que combinan varios módulos
+ * (Pendientes) y deciden qué secciones incluir.
+ */
+export async function permisosDelRol(
+  rolId: string | null,
+): Promise<(modulo: ClaveModulo, accion: Accion) => boolean> {
+  if (!rolId) return () => false;
+
+  const [modulos, permisos] = await Promise.all([
+    consultar<FilaModulo>("select id, nombre from modulos", [], "cargar los módulos"),
+    consultar<FilaPermisoRol>(
+      "select * from permisos_rol where rol_id = $1",
+      [rolId],
+      "cargar los permisos del rol",
+    ),
+  ]);
+
+  const claveDeId = new Map(modulos.map((fila) => [aId(fila.id), claveDeModulo(fila.nombre)]));
+  const acumulados = new Map<ClaveModulo, AccionesPermitidas>();
+
+  for (const permiso of permisos) {
+    const clave = claveDeId.get(aId(permiso.modulo_id));
+    if (!clave) continue;
+    const previo = acumulados.get(clave) ?? { ...SIN_PERMISOS };
+    acumulados.set(clave, {
+      ver: previo.ver || aBooleano(permiso.puede_ver),
+      crear: previo.crear || aBooleano(permiso.puede_crear),
+      editar: previo.editar || aBooleano(permiso.puede_editar),
+      eliminar: previo.eliminar || aBooleano(permiso.puede_eliminar),
+    });
+  }
+
+  return (modulo, accion) => puede(acumulados.get(modulo) ?? SIN_PERMISOS, accion);
+}
+
 export function puede(permisos: AccionesPermitidas, accion: Accion): boolean {
   return accion === "ver" ? permisos.ver : permisos.ver && permisos[accion];
 }

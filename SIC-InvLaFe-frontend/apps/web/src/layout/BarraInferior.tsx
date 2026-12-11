@@ -171,7 +171,7 @@ export function BarraInferior() {
                     exacta
                     icono={disponibles[0]!.icono}
                     etiqueta={disponibles[0]!.etiqueta}
-                    descripcion="Resumen del negocio."
+                    descripcion="Lo que está abierto hoy."
                   />
                 </Box>
               )}

@@ -47,10 +47,11 @@ export const claves = {
       ["ventas", "movimientos", filtro ?? {}] as const,
   },
 
+  pendientes: ["pendientes"] as const,
   inventario: {
     todo: ["inventario"] as const,
     cuadre: (filtro?: FiltroLotes) => ["inventario", "cuadre", filtro ?? {}] as const,
-    cuadreLote: (id: ID) => ["inventario", "cuadre-lote", id] as const,
+
   },
 
   cotizaciones: {

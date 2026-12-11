@@ -143,12 +143,22 @@ export type { CasosUsoVentas } from "./modules/ventas/application/casos-uso";
 
 // --- Inventario: cuadre de galones -------------------------------------------
 export {
-  construirCuadre,
-  resumirCuadre,
+  RESUMEN_CUADRE_VACIO,
   type CuadreLote,
+  type ResultadoCuadre,
   type ResumenCuadre,
 } from "./modules/inventario/domain/entidades";
 export type { CasosUsoInventario } from "./modules/inventario/application/casos-uso";
+
+// --- Pendientes: lo abierto hoy, calculado en el backend ----------------------
+export type {
+  CasosUsoPendientes,
+  DeudaAgrupada,
+  Pendientes,
+  SeccionDeudas,
+  SeccionExistencia,
+  SeccionNoCuadran,
+} from "./modules/pendientes/pendientes";
 
 // --- Cotizaciones ------------------------------------------------------------
 export {

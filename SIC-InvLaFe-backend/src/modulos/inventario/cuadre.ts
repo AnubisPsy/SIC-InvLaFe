@@ -1,0 +1,179 @@
+import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+import { SELECT_LOTE, normalizarLote, type FilaLote } from "../compras/servicio.js";
+
+/**
+ * Cuadre de galones: la única implementación de la regla.
+ *
+ * Para cada lote:
+ *   vendido    = suma de `ventas.cantidad` del lote (redondeada a 2 decimales)
+ *   facturado  = suma de `ventas.valor_total` del lote (2 decimales)
+ *   diferencia = comprada − vendido − disponible (2 decimales)
+ *   cuadra     = |diferencia| ≤ 0,005 galones (ruido de redondeo)
+ *
+ * Una diferencia distinta de cero significa que la existencia del lote se
+ * movió fuera del registro de ventas. La usan la pantalla Cuadre
+ * (`GET /api/cuadre`) y Pendientes (`GET /api/pendientes`).
+ */
+export const TOLERANCIA_GALONES = 0.005;
+
+export interface FiltroCuadre {
+  desde?: string;
+  hasta?: string;
+  proveedorId?: string;
+  productoId?: string;
+  /** Texto en número de factura, proveedor o producto, sin distinguir mayúsculas ni acentos. */
+  busqueda?: string;
+  soloDescuadrados?: boolean;
+  limite: number;
+}
+
+export interface CuadreDeLote {
+  lote: Record<string, unknown>;
+  total_vendido: number;
+  total_facturado: number;
+  disponible: number;
+  diferencia: number;
+  cuadra: boolean;
+}
+
+export interface ResumenCuadre {
+  lotes: number;
+  total_comprado: number;
+  total_vendido: number;
+  total_disponible: number;
+  lotes_descuadrados: number;
+}
+
+interface FilaCalculo {
+  lote_id: string;
+  total_vendido: number;
+  total_facturado: number;
+  disponible: number;
+  diferencia: number;
+  cuadra: boolean;
+}
+
+/** Escapa `%`, `_`, `[` y `\` para que el texto buscado se lea literal en LIKE. */
+function patronLike(texto: string): string {
+  return `%${texto.replace(/[\\%_[]/g, (c) => `\\${c}`)}%`;
+}
+
+/**
+ * Los lotes filtrados con sus cifras de cuadre, como tabla derivada. El
+ * `top` va dentro para que la lista y el resumen se calculen sobre el mismo
+ * conjunto de lotes.
+ */
+function sqlCuadre(filtro: FiltroCuadre): { sql: string; valores: unknown[] } {
+  const valores: unknown[] = [];
+  const marcador = (valor: unknown) => {
+    valores.push(valor);
+    return `$${valores.length}`;
+  };
+
+  const condiciones: string[] = [];
+  if (filtro.desde) condiciones.push(`c.fecha >= ${marcador(filtro.desde)}`);
+  if (filtro.hasta) condiciones.push(`c.fecha <= ${marcador(filtro.hasta)}`);
+  if (filtro.proveedorId) condiciones.push(`c.proveedor_id = ${marcador(filtro.proveedorId)}`);
+  if (filtro.productoId) condiciones.push(`l.producto_id = ${marcador(filtro.productoId)}`);
+  if (filtro.busqueda) {
+    const m = marcador(patronLike(filtro.busqueda.trim()));
+    const ci = "collate Latin1_General_CI_AI";
+    condiciones.push(`(
+      c.numero_factura ${ci} like ${m} escape '\\'
+      or exists (select 1 from proveedores p where p.id = c.proveedor_id and p.nombre ${ci} like ${m} escape '\\')
+      or exists (select 1 from productos pr where pr.id = l.producto_id and pr.nombre ${ci} like ${m} escape '\\')
+    )`);
+  }
+
+  const where = condiciones.length ? `where ${condiciones.join(" and ")}` : "";
+  const limite = marcador(filtro.limite);
+  const soloDescuadrados = filtro.soloDescuadrados
+    ? `where abs(calc.diferencia) > ${TOLERANCIA_GALONES}`
+    : "";
+
+  const sql = `
+    select top (${limite}) calc.*
+      from (
+        select base.*,
+               round(base.cantidad_comprada - base.total_vendido - base.disponible, 2) as diferencia
+          from (
+            select cast(l.id as nvarchar(20)) as lote_id, c.fecha, l.creado_en,
+                   l.cantidad_comprada,
+                   l.cantidad_disponible as disponible,
+                   round(isnull(v.vendido, 0), 2) as total_vendido,
+                   round(isnull(v.facturado, 0), 2) as total_facturado
+              from lotes_compra l
+              join compras c on c.id = l.compra_id
+             outer apply (
+               select sum(vv.cantidad) as vendido, sum(vv.valor_total) as facturado
+                 from ventas vv
+                where vv.lote_compra_id = l.id
+             ) v
+             ${where}
+          ) base
+      ) calc
+     ${soloDescuadrados}
+     order by calc.fecha desc, calc.creado_en desc`;
+
+  return { sql, valores };
+}
+
+export async function consultarCuadre(filtro: FiltroCuadre): Promise<CuadreDeLote[]> {
+  const { sql, valores } = sqlCuadre(filtro);
+  const calculos = await consultar<FilaCalculo>(
+    `select q.lote_id, q.total_vendido, q.total_facturado, q.disponible, q.diferencia,
+            cast(case when abs(q.diferencia) <= ${TOLERANCIA_GALONES} then 1 else 0 end as bit) as cuadra
+       from (${sql}) q
+      order by q.fecha desc, q.creado_en desc`,
+    valores,
+    "calcular el cuadre de galones",
+  );
+  if (calculos.length === 0) return [];
+
+  // El detalle del lote (proveedor, producto, compra) con la misma forma que
+  // `GET /api/lotes`, para que el frontend lo convierta igual.
+  const lotes = await consultar<FilaLote>(
+    `${SELECT_LOTE} where l.id in (select cast(value as int) from openjson($1))`,
+    [JSON.stringify(calculos.map((fila) => fila.lote_id))],
+    "cargar los lotes del cuadre",
+  );
+  const porId = new Map(lotes.map((fila) => [String(fila.id), normalizarLote(fila)]));
+
+  return calculos.flatMap((fila) => {
+    const lote = porId.get(fila.lote_id);
+    return lote
+      ? [
+          {
+            lote,
+            total_vendido: Number(fila.total_vendido),
+            total_facturado: Number(fila.total_facturado),
+            disponible: Number(fila.disponible),
+            diferencia: Number(fila.diferencia),
+            cuadra: Boolean(fila.cuadra),
+          },
+        ]
+      : [];
+  });
+}
+
+/** Totales del mismo conjunto de lotes que devuelve `consultarCuadre`. */
+export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre> {
+  const { sql, valores } = sqlCuadre(filtro);
+  const fila = await consultarUno<Record<keyof ResumenCuadre, number>>(
+    `select count(*) as lotes,
+            round(isnull(sum(q.cantidad_comprada), 0), 2) as total_comprado,
+            round(isnull(sum(q.total_vendido), 0), 2) as total_vendido,
+            round(isnull(sum(q.disponible), 0), 2) as total_disponible,
+            isnull(sum(case when abs(q.diferencia) > ${TOLERANCIA_GALONES} then 1 else 0 end), 0) as lotes_descuadrados
+       from (${sql}) q`,
+    valores,
+    "calcular el resumen del cuadre",
+  );
+  return {
+    lotes: Number(fila?.lotes ?? 0),
+    total_comprado: Number(fila?.total_comprado ?? 0),
+    total_vendido: Number(fila?.total_vendido ?? 0),
+    total_disponible: Number(fila?.total_disponible ?? 0),
+    lotes_descuadrados: Number(fila?.lotes_descuadrados ?? 0),
+  };
+}

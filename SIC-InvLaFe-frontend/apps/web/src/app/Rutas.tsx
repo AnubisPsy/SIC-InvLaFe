@@ -12,8 +12,8 @@ import { RutaModulo, RutaPrivada, RutaPublica } from "./guardias";
  * Un usuario con permiso solo sobre cobros no debería descargar el código de
  * las otras seis pantallas para ver la suya.
  */
-const Inicio = lazy(() =>
-  import("../modules/inicio/paginas/Inicio").then((m) => ({ default: m.Inicio })),
+const Pendientes = lazy(() =>
+  import("../modules/pendientes/paginas/Pendientes").then((m) => ({ default: m.Pendientes })),
 );
 const PagosProveedor = lazy(() =>
   import("../modules/pagos-proveedor/paginas/PagosProveedor").then((m) => ({
@@ -113,7 +113,7 @@ export function Rutas() {
       {/* Con sesión */}
       <Route element={<RutaPrivada />}>
         <Route element={<LayoutApp />}>
-          <Route index element={<Inicio />} />
+          <Route index element={<Pendientes />} />
 
           <Route
             path="/pagos-proveedor"
@@ -219,7 +219,7 @@ function NoEncontrado() {
         La dirección que abriste no existe o el módulo cambió de ruta.
       </Typography>
       <Box component={Link} to="/" sx={{ mt: 3 }}>
-        <Boton>Volver al inicio</Boton>
+        <Boton>Volver a Pendientes</Boton>
       </Box>
     </Stack>
   );

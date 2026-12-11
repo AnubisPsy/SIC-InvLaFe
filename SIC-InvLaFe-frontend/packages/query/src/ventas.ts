@@ -67,6 +67,7 @@ export function useRegistrarVenta() {
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
       clienteQuery.invalidateQueries({ queryKey: claves.compras.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
       clienteQuery.invalidateQueries({ queryKey: claves.inventario.todo });
     },
   });
@@ -81,6 +82,7 @@ export function useAnularVenta() {
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
       clienteQuery.invalidateQueries({ queryKey: claves.compras.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
       clienteQuery.invalidateQueries({ queryKey: claves.inventario.todo });
     },
   });
@@ -95,6 +97,7 @@ export function useAnularVenta() {
 function refrescarVentasSiHuboConflicto(clienteQuery: ReturnType<typeof useQueryClient>, error: unknown) {
   if (esErrorApp(error) && error.codigo === "CONFLICTO") {
     clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
+    clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
   }
 }
 
@@ -107,6 +110,7 @@ export function useRegistrarAbonoCliente() {
     onSuccess: () => {
       // El saldo vive en la propia venta, así que basta con el módulo de ventas.
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
     },
     onError: (error) => refrescarVentasSiHuboConflicto(clienteQuery, error),
   });
@@ -120,6 +124,7 @@ export function useEliminarAbonoCliente() {
     mutationFn: (id: ID) => core.ventas.eliminarAbonoCliente(id),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
     },
     onError: (error) => refrescarVentasSiHuboConflicto(clienteQuery, error),
   });

@@ -5,7 +5,7 @@ import {
   FileText,
   Fuel,
   HandCoins,
-  LayoutDashboard,
+  ClipboardList,
   Package,
   Scale,
   ShieldCheck,
@@ -206,11 +206,16 @@ export function agruparPorGrupo(entradas: readonly EntradaNavegacion[]) {
   })).filter((grupo) => grupo.entradas.length > 0);
 }
 
-/** El panel de inicio no está protegido por módulo: lo ve cualquier sesión. */
+/**
+ * La pantalla de entrada, «Pendientes». No está protegida por módulo: la ve
+ * cualquier sesión, y el backend decide qué secciones incluye para cada rol.
+ * Su clave en la barra inferior sigue siendo `inicio`, para no invalidar las
+ * barras ya personalizadas.
+ */
 export const RUTA_INICIO = {
-  etiqueta: "Inicio",
+  etiqueta: "Pendientes",
   ruta: "/",
-  icono: LayoutDashboard,
+  icono: ClipboardList,
 } as const;
 
 export function entradaDeModulo(modulo: ClaveModulo): EntradaNavegacion | undefined {

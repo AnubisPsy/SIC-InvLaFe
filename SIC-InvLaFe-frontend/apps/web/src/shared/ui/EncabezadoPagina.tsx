@@ -43,14 +43,14 @@ export function EncabezadoPagina({
             mb: 0.75,
             fontSize: 13,
             color: "text.secondary",
-            // En el teléfono sobra (el menú ya dice dónde estás) y en Inicio
-            // repetiría «Inicio › Inicio».
-            display: { xs: "none", sm: titulo === "Inicio" ? "none" : "block" },
+            // En el teléfono sobra (el menú ya dice dónde estás) y en la
+            // pantalla de entrada repetiría «Pendientes › Pendientes».
+            display: { xs: "none", sm: titulo === "Pendientes" ? "none" : "block" },
             "& .MuiBreadcrumbs-separator": { mx: 0.5 },
           }}
         >
           <MuiLink component={Link} to="/" underline="hover" color="inherit" sx={{ fontSize: 13 }}>
-            Inicio
+            Pendientes
           </MuiLink>
           <Typography aria-current="page" sx={{ fontSize: 13, color: "text.secondary" }}>
             {titulo}

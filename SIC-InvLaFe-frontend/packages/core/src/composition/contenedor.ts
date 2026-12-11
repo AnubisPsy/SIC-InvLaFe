@@ -37,6 +37,8 @@ import {
   type CasosUsoCotizaciones,
 } from "../modules/cotizaciones/application/casos-uso";
 import { crearRepositorioCotizaciones } from "../modules/cotizaciones/infrastructure/repositorios.http";
+import { crearRepositorioCuadre } from "../modules/inventario/infrastructure/repositorio.http";
+import { crearCasosUsoPendientes, type CasosUsoPendientes } from "../modules/pendientes/pendientes";
 
 import {
   crearCasosUsoInventario,
@@ -75,6 +77,7 @@ export interface ContenedorCore {
   compras: CasosUsoCompras;
   ventas: CasosUsoVentas;
   inventario: CasosUsoInventario;
+  pendientes: CasosUsoPendientes;
   cotizaciones: CasosUsoCotizaciones;
   acceso: CasosUsoAcceso;
 }
@@ -120,7 +123,7 @@ export function crearContenedor(config: ConfiguracionContenedor): ContenedorCore
     lotes: repoLotes,
   });
 
-  const inventario = crearCasosUsoInventario({ compras, ventas: repoVentas });
+  const inventario = crearCasosUsoInventario({ cuadre: crearRepositorioCuadre(api), ventas: repoVentas });
 
   const cotizaciones = crearCasosUsoCotizaciones({
     cotizaciones: repoCotizaciones,
@@ -147,6 +150,7 @@ export function crearContenedor(config: ConfiguracionContenedor): ContenedorCore
     compras,
     ventas,
     inventario,
+    pendientes: crearCasosUsoPendientes(api),
     cotizaciones,
     acceso,
   };

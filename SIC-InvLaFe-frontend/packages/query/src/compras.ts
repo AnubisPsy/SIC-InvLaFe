@@ -80,6 +80,7 @@ export function useRegistrarCompra() {
     mutationFn: (datos: NuevaCompra) => core.compras.registrarCompra(datos),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.compras.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
       // Una compra nueva es una entrada de inventario: el cuadre cambia.
       clienteQuery.invalidateQueries({ queryKey: claves.inventario.todo });
     },
@@ -94,6 +95,7 @@ export function useAnularCompra() {
     mutationFn: (id: ID) => core.compras.anularCompra(id),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.compras.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
       clienteQuery.invalidateQueries({ queryKey: claves.inventario.todo });
     },
   });
@@ -109,6 +111,7 @@ export function useRegistrarAbonoProveedor() {
       // El saldo de la compra se deriva de los abonos, así que se invalida el
       // módulo entero y no solo la lista de abonos.
       clienteQuery.invalidateQueries({ queryKey: claves.compras.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
     },
   });
 }
@@ -121,6 +124,7 @@ export function useEliminarAbonoProveedor() {
     mutationFn: (id: ID) => core.compras.eliminarAbono(id),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.compras.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.pendientes });
     },
   });
 }
