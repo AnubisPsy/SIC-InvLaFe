@@ -37,13 +37,14 @@ import {
   EstadoVacio,
   Etiqueta,
   Fila,
+  FilaEstadoTabla,
   Insignia,
   ModalConfirmacion,
   Selector,
   Tabla,
   useAccion,
-  usePuede,
   useModal,
+  usePuede,
 } from "../../../shared/ui";
 import { ModalConvertir } from "../componentes/ModalConvertir";
 import { ModalCotizacion } from "../componentes/ModalCotizacion";
@@ -174,25 +175,23 @@ export function Cotizaciones() {
             anuncio={(n) => (n === 1 ? "1 cotización" : `${n} cotizaciones`)}
             datos={consulta.data}
             vacio={
-              <Fila>
-                <Celda colSpan={7}>
-                  <EstadoVacio
-                    icono={<FileText size={24} aria-hidden />}
-                    titulo="No hay cotizaciones"
-                    descripcion="Ajusta los filtros o crea la primera cotización del periodo."
-                    accion={
-                      permisos.crear && (
-                        <Boton
-                          onClick={abrirNueva}
-                          iconoInicio={<Plus size={16} aria-hidden />}
-                        >
-                          Nueva cotización
-                        </Boton>
-                      )
-                    }
-                  />
-                </Celda>
-              </Fila>
+              <FilaEstadoTabla>
+                <EstadoVacio
+                  icono={<FileText size={24} aria-hidden />}
+                  titulo="No hay cotizaciones"
+                  descripcion="Ajusta los filtros o crea la primera cotización del periodo."
+                  accion={
+                    permisos.crear && (
+                      <Boton
+                        onClick={abrirNueva}
+                        iconoInicio={<Plus size={16} aria-hidden />}
+                      >
+                        Nueva cotización
+                      </Boton>
+                    )
+                  }
+                />
+              </FilaEstadoTabla>
             }
           >
             {(items) =>
