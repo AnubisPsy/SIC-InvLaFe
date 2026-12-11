@@ -95,3 +95,22 @@ export function useConvertirCotizacion() {
     },
   });
 }
+
+/**
+ * Anular la conversión borra las ventas y devuelve su existencia a los lotes,
+ * así que invalida lo mismo que convertir.
+ */
+export function useAnularConversion() {
+  const core = useCore();
+  const clienteQuery = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: ID) => core.cotizaciones.anularConversion(id),
+    onSuccess: () => {
+      clienteQuery.invalidateQueries({ queryKey: claves.cotizaciones.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.ventas.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.compras.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.inventario.todo });
+    },
+  });
+}

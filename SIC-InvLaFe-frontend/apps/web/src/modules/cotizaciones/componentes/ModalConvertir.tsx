@@ -49,10 +49,18 @@ export function ModalConvertir({
   const convertir = useConvertirCotizacion();
 
   const campos = erroresDeCampo(convertir.error);
-  const errorGeneral =
-    convertir.error && Object.keys(campos).length === 0
+  // Errores del servidor sin campo propio en este formulario (p. ej. «lineas» o
+  // «clienteId»): van a la alerta de arriba para que no se pierdan.
+  const sinCampo = Object.entries(campos)
+    .filter(([clave]) => clave !== "fecha" && clave !== "numeroFactura" && !/^lineas\.\d+\./.test(clave))
+    .map(([, mensaje]) => mensaje);
+  const errorGeneral = !convertir.error
+    ? null
+    : Object.keys(campos).length === 0
       ? mensajeDeError(convertir.error)
-      : null;
+      : sinCampo.length > 0
+        ? sinCampo.join(" ")
+        : null;
 
   // Al abrir se parte de lo cotizado: cantidad y precio de la oferta, que es lo
   // que normalmente se factura. El lote es lo único que hay que elegir.

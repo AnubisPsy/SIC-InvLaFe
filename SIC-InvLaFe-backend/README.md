@@ -172,8 +172,13 @@ La existencia de los lotes solo cambia al registrar o anular una venta
 |---|---|
 | `GET` `POST` | `/cotizaciones` (filtros: `desde`, `hasta`, `clienteId`) |
 | `GET` `PUT` `DELETE` | `/cotizaciones/:id` |
-| `PATCH` | `/cotizaciones/:id/estado` · `/cotizaciones/:id/venta` |
-| `PATCH` | `/cotizaciones/lineas/:lineaId/venta` |
+| `PATCH` | `/cotizaciones/:id/estado` |
+| `POST` | `/cotizaciones/:id/convertir` · `/cotizaciones/:id/anular-conversion` |
+
+Convertir y anular la conversión son una sola transacción cada una: crean o
+anulan todas las ventas de la cotización, mueven la existencia de sus lotes y
+ajustan los enlaces y el estado. Una cotización convertida no se puede editar,
+cambiar de estado ni borrar hasta anular su conversión.
 
 Las lecturas devuelven las filas en snake_case y con sus relaciones anidadas
 (por ejemplo, una venta trae su cliente y su lote). El frontend las convierte a

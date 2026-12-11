@@ -1,7 +1,7 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
 import { redondear2 } from "../../compartido/consultas.js";
 import { aJsonONulo } from "../../infraestructura/db/filas.js";
-import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
+import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import { esFechaValida } from "../../compartido/validacion.js";
 import { COLUMNAS_DERIVADAS_LOTE } from "../compras/servicio.js";
 
@@ -175,10 +175,13 @@ const MAXIMO_NUMERO_FACTURA = 100;
 /**
  * Mismas reglas y mensajes que `validarNuevaVenta` del frontend, salvo la de
  * existencia, que se revisa dentro de la transacción con el lote bloqueado.
+ *
+ * `prefijo` antepone una ruta a las claves de campo: la conversión de una
+ * cotización valida cada línea como `lineas.<índice>.`.
  */
-function validarNuevaVenta(datos: NuevaVenta): NuevaVenta {
+export function validarNuevaVenta(datos: NuevaVenta, prefijo = ""): NuevaVenta {
   const campos: Record<string, string> = {};
-  if (!datos.loteCompraId) campos.loteCompraId = "Selecciona el lote del que sale el producto.";
+  if (!datos.loteCompraId) campos[`${prefijo}loteCompraId`] = "Selecciona el lote del que sale el producto.";
   if (!datos.clienteId) campos.clienteId = "Selecciona el cliente.";
   if (!datos.fecha || !esFechaValida(datos.fecha)) campos.fecha = "Indica una fecha válida.";
   const numeroFactura = datos.numeroFactura?.trim() || null;
@@ -188,11 +191,11 @@ function validarNuevaVenta(datos: NuevaVenta): NuevaVenta {
 
   const cantidad = redondear2(datos.cantidad);
   if (!Number.isFinite(cantidad) || cantidad <= 0) {
-    campos.cantidad = "La cantidad debe ser mayor que cero.";
+    campos[`${prefijo}cantidad`] = "La cantidad debe ser mayor que cero.";
   }
   const precioUnitario = redondear2(datos.precioUnitario);
   if (!Number.isFinite(precioUnitario) || precioUnitario <= 0) {
-    campos.precioUnitario = "El precio unitario debe ser mayor que cero.";
+    campos[`${prefijo}precioUnitario`] = "El precio unitario debe ser mayor que cero.";
   }
 
   if (Object.keys(campos).length > 0) {
@@ -208,108 +211,145 @@ function validarNuevaVenta(datos: NuevaVenta): NuevaVenta {
 }
 
 /**
- * Registra la venta y descuenta la existencia del lote en una sola
- * transacción: o quedan las dos cosas hechas, o ninguna.
+ * Descuenta la existencia del lote e inserta la venta, dentro de la
+ * transacción que recibe. `datos` ya viene validado por `validarNuevaVenta`.
  *
  * El lote se lee con `updlock`, así dos ventas simultáneas del mismo lote se
  * turnan y la segunda ve la existencia que dejó la primera: el inventario
  * nunca queda en negativo. El valor total lo calcula el servidor.
+ *
+ * Con `productoEsperado`, además exige que el lote sea de ese producto (lo usa
+ * la conversión: cada línea cotizada sale de un lote de su mismo producto).
  */
-export async function crearVenta(entrada: NuevaVenta): Promise<unknown> {
-  const datos = validarNuevaVenta(entrada);
-  const valorTotal = redondear2(datos.cantidad * datos.precioUnitario);
-
-  return transaccion(async (cliente) => {
-    const lote = await consultarUno<{ cantidad_disponible: number }>(
-      "select cantidad_disponible from lotes_compra with (updlock, rowlock) where id = $1",
-      [datos.loteCompraId],
-      "cargar el lote de compra",
-      cliente,
-    );
-    if (!lote) throw new ErrorNoEncontrado("No se encontró el lote de compra.");
-
-    const existeCliente = await consultarUno(
-      "select 1 as existe from clientes where id = $1",
-      [datos.clienteId],
-      "cargar el cliente",
-      cliente,
-    );
-    if (!existeCliente) {
-      throw new ErrorValidacion("Revisa los datos de la venta.", { clienteId: "Selecciona el cliente." });
-    }
-
-    const disponible = Number(lote.cantidad_disponible);
-    if (datos.cantidad > disponible + MARGEN_CANTIDAD) {
-      throw new ErrorValidacion("Revisa los datos de la venta.", {
-        cantidad: `El lote solo tiene ${disponible} disponibles.`,
+export async function registrarVentaEn(
+  cliente: Ejecutor,
+  datos: NuevaVenta,
+  { prefijo = "", productoEsperado }: { prefijo?: string; productoEsperado?: string } = {},
+): Promise<FilaVentaInsertada> {
+  const lote = await consultarUno<{ cantidad_disponible: number; producto_id: string }>(
+    `select cantidad_disponible, cast(producto_id as nvarchar(20)) as producto_id
+       from lotes_compra with (updlock, rowlock) where id = $1`,
+    [datos.loteCompraId],
+    "cargar el lote de compra",
+    cliente,
+  );
+  if (!lote) {
+    if (prefijo) {
+      throw new ErrorValidacion("Revisa los datos de la conversión.", {
+        [`${prefijo}loteCompraId`]: "No se encontró el lote de compra.",
       });
     }
+    throw new ErrorNoEncontrado("No se encontró el lote de compra.");
+  }
+  if (productoEsperado !== undefined && lote.producto_id !== productoEsperado) {
+    throw new ErrorValidacion("Revisa los datos de la conversión.", {
+      [`${prefijo}loteCompraId`]: "Ese lote no es del producto cotizado.",
+    });
+  }
 
-    await consultar(
-      "update lotes_compra set cantidad_disponible = $1 where id = $2",
-      [redondear2(disponible - datos.cantidad), datos.loteCompraId],
-      "descontar la existencia del lote",
-      cliente,
-    );
+  const existeCliente = await consultarUno(
+    "select 1 as existe from clientes where id = $1",
+    [datos.clienteId],
+    "cargar el cliente",
+    cliente,
+  );
+  if (!existeCliente) {
+    throw new ErrorValidacion("Revisa los datos de la venta.", { clienteId: "Selecciona el cliente." });
+  }
 
-    return consultarUno(
-      `insert into ventas
-         (lote_compra_id, cliente_id, fecha, numero_factura, cantidad, precio_unitario,
-          valor_total, saldo_pendiente, detalle)
-       output ${COLUMNAS_VENTA_INSERTADA}
-       values ($1, $2, $3, $4, $5, $6, $7, $7, $8)`,
-      [
-        datos.loteCompraId,
-        datos.clienteId,
-        datos.fecha,
-        datos.numeroFactura,
-        datos.cantidad,
-        datos.precioUnitario,
-        valorTotal,
-        datos.detalle,
-      ],
-      "registrar la venta",
-      cliente,
-    );
-  }, "registrar la venta y descontar la existencia");
+  const disponible = Number(lote.cantidad_disponible);
+  if (datos.cantidad > disponible + MARGEN_CANTIDAD) {
+    throw new ErrorValidacion("Revisa los datos de la venta.", {
+      [`${prefijo}cantidad`]: `El lote solo tiene ${disponible} disponibles.`,
+    });
+  }
+
+  await consultar(
+    "update lotes_compra set cantidad_disponible = $1 where id = $2",
+    [redondear2(disponible - datos.cantidad), datos.loteCompraId],
+    "descontar la existencia del lote",
+    cliente,
+  );
+
+  const fila = await consultarUno<FilaVentaInsertada>(
+    `insert into ventas
+       (lote_compra_id, cliente_id, fecha, numero_factura, cantidad, precio_unitario,
+        valor_total, saldo_pendiente, detalle)
+     output ${COLUMNAS_VENTA_INSERTADA}
+     values ($1, $2, $3, $4, $5, $6, $7, $7, $8)`,
+    [
+      datos.loteCompraId,
+      datos.clienteId,
+      datos.fecha,
+      datos.numeroFactura,
+      datos.cantidad,
+      datos.precioUnitario,
+      redondear2(datos.cantidad * datos.precioUnitario),
+      datos.detalle,
+    ],
+    "registrar la venta",
+    cliente,
+  );
+  return fila!;
 }
 
-/**
- * Anula la venta y devuelve su cantidad al lote en una sola transacción.
- *
- * No se permite si la venta ya tiene cobros (misma regla que el formulario:
- * lo cobrado es `valor_total − saldo_pendiente`), y tampoco si una cotización
- * la tiene enlazada: la base lo impide y responde 409.
- */
-export async function eliminarVenta(id: string): Promise<void> {
-  await transaccion(async (cliente) => {
-    const venta = await consultarUno<{ lote_compra_id: string; cantidad: number; con_cobros: number }>(
-      `select cast(v.lote_compra_id as nvarchar(20)) as lote_compra_id, v.cantidad,
-              case when round(case when v.valor_total > v.saldo_pendiente
-                                   then v.valor_total - v.saldo_pendiente else 0 end, 2) > 0
-                     or exists (select 1 from pagos_cliente p where p.venta_id = v.id)
-                   then 1 else 0 end as con_cobros
-         from ventas v with (updlock, rowlock)
-        where v.id = $1`,
-      [id],
-      "cargar la venta",
-      cliente,
-    );
-    if (!venta) throw new ErrorNoEncontrado("No se encontró la venta.");
-    if (venta.con_cobros) {
-      throw new ErrorConflicto(
-        "La venta tiene abonos registrados. Elimina primero los abonos del cliente.",
-      );
-    }
+export interface FilaVentaInsertada {
+  id: string;
+  [columna: string]: unknown;
+}
 
-    await consultar("delete from ventas where id = $1", [id], "eliminar la venta", cliente);
-    await consultar(
-      "update lotes_compra set cantidad_disponible = round(cantidad_disponible + $1, 2) where id = $2",
-      [venta.cantidad, venta.lote_compra_id],
-      "devolver la existencia al lote",
-      cliente,
-    );
-  }, "anular la venta y devolver la existencia");
+/** Registra la venta y descuenta la existencia del lote en una sola transacción. */
+export async function crearVenta(entrada: NuevaVenta): Promise<unknown> {
+  const datos = validarNuevaVenta(entrada);
+  return transaccion(
+    (cliente) => registrarVentaEn(cliente, datos),
+    "registrar la venta y descontar la existencia",
+  );
+}
+
+/** Mensaje cuando una venta ya tiene cobros y por eso no se puede anular. */
+export const MENSAJE_VENTA_CON_ABONOS =
+  "La venta tiene abonos registrados. Elimina primero los abonos del cliente.";
+
+/**
+ * Condición SQL «la venta `v` ya tiene cobros»: misma regla que el formulario
+ * (lo cobrado es `valor_total − saldo_pendiente`), o cualquier abono suyo.
+ */
+export const VENTA_CON_COBROS = `(
+  round(case when v.valor_total > v.saldo_pendiente
+             then v.valor_total - v.saldo_pendiente else 0 end, 2) > 0
+  or exists (select 1 from pagos_cliente p where p.venta_id = v.id))`;
+
+/**
+ * Borra la venta y devuelve su cantidad al lote, dentro de la transacción que
+ * recibe. No se permite si ya tiene cobros; si una cotización la tiene
+ * enlazada, la base lo impide y responde 409.
+ */
+export async function anularVentaEn(cliente: Ejecutor, id: string): Promise<void> {
+  const venta = await consultarUno<{ lote_compra_id: string; cantidad: number; con_cobros: number }>(
+    `select cast(v.lote_compra_id as nvarchar(20)) as lote_compra_id, v.cantidad,
+            case when ${VENTA_CON_COBROS} then 1 else 0 end as con_cobros
+       from ventas v with (updlock, rowlock)
+      where v.id = $1`,
+    [id],
+    "cargar la venta",
+    cliente,
+  );
+  if (!venta) throw new ErrorNoEncontrado("No se encontró la venta.");
+  if (venta.con_cobros) throw new ErrorConflicto(MENSAJE_VENTA_CON_ABONOS);
+
+  await consultar("delete from ventas where id = $1", [id], "eliminar la venta", cliente);
+  await consultar(
+    "update lotes_compra set cantidad_disponible = round(cantidad_disponible + $1, 2) where id = $2",
+    [venta.cantidad, venta.lote_compra_id],
+    "devolver la existencia al lote",
+    cliente,
+  );
+}
+
+/** Anula la venta y devuelve su cantidad al lote en una sola transacción. */
+export async function eliminarVenta(id: string): Promise<void> {
+  await transaccion((cliente) => anularVentaEn(cliente, id), "anular la venta y devolver la existencia");
 }
 
 // --- Pagos de clientes ---------------------------------------------------------

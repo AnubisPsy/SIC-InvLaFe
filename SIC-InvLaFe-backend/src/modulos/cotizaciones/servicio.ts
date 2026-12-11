@@ -1,6 +1,14 @@
-import { ErrorNoEncontrado } from "../../compartido/errores.js";
+import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
+import { esFechaValida } from "../../compartido/validacion.js";
 import { aJsonONulo, aJsonOLista } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
+import {
+  VENTA_CON_COBROS,
+  anularVentaEn,
+  registrarVentaEn,
+  validarNuevaVenta,
+  type FilaVentaInsertada,
+} from "../ventas/servicio.js";
 
 /**
  * Cotizaciones y sus líneas (`cotizacion_items`).
@@ -122,6 +130,33 @@ export interface DatosCotizacion {
   lineas: LineaCotizacion[];
 }
 
+/**
+ * Lee la cotización con `updlock` (nadie la convierte ni la anula mientras
+ * tanto) y dice si ya está convertida: enlazada a una venta ella o cualquiera
+ * de sus líneas.
+ */
+async function bloquearCotizacion(
+  id: string,
+  cliente: Ejecutor,
+): Promise<{ cliente_id: string; convertida: number }> {
+  const fila = await consultarUno<{ cliente_id: string; convertida: number }>(
+    `select cast(co.cliente_id as nvarchar(20)) as cliente_id,
+            case when co.venta_id is not null
+                   or exists (select 1 from cotizacion_items i
+                               where i.cotizacion_id = co.id and i.venta_id is not null)
+                 then 1 else 0 end as convertida
+       from cotizaciones co with (updlock, rowlock)
+      where co.id = $1`,
+    [id],
+    "cargar la cotización",
+    cliente,
+  );
+  if (!fila) throw new ErrorNoEncontrado("No se encontró la cotización.");
+  return fila;
+}
+
+const MENSAJE_CONGELADA = "Esta cotización ya se convirtió en venta y no se puede modificar.";
+
 async function insertarLineas(
   cotizacionId: string,
   lineas: readonly LineaCotizacion[],
@@ -160,6 +195,7 @@ export async function crearCotizacion(datos: DatosCotizacion): Promise<unknown> 
  */
 export async function actualizarCotizacion(id: string, datos: DatosCotizacion): Promise<unknown> {
   return transaccion(async (cliente) => {
+    if ((await bloquearCotizacion(id, cliente)).convertida) throw new ErrorConflicto(MENSAJE_CONGELADA);
     const fila = await consultarUno<{ id: string }>(
       `update cotizaciones set cliente_id = $1, fecha = $2, detalle = $3, estado = $4
         output ${COLUMNAS_COTIZACION_INSERTADA}
@@ -182,41 +218,193 @@ export async function actualizarCotizacion(id: string, datos: DatosCotizacion): 
 }
 
 export async function cambiarEstado(id: string, estado: Estado): Promise<unknown> {
-  const fila = await consultarUno(
-    `update cotizaciones set estado = $1 output ${COLUMNAS_COTIZACION_INSERTADA} where id = $2`,
-    [estado, id],
-    "cambiar el estado de la cotización",
-  );
-  if (!fila) throw new ErrorNoEncontrado("No se encontró la cotización.");
-  return fila;
-}
-
-/** Marca la cotización como facturada, apuntando a la primera venta. */
-export async function enlazarVenta(id: string, ventaId: string): Promise<unknown> {
-  const fila = await consultarUno(
-    `update cotizaciones set venta_id = $1 output ${COLUMNAS_COTIZACION_INSERTADA} where id = $2`,
-    [ventaId, id],
-    "enlazar la cotización con la venta",
-  );
-  if (!fila) throw new ErrorNoEncontrado("No se encontró la cotización.");
-  return fila;
-}
-
-export async function enlazarVentaDeLinea(lineaId: number, ventaId: string): Promise<void> {
-  const filas = await consultar(
-    "update cotizacion_items set venta_id = $1 output inserted.id where id = $2",
-    [ventaId, lineaId],
-    "enlazar la línea con su venta",
-  );
-  if (filas.length === 0) throw new ErrorNoEncontrado("No se encontró la línea de la cotización.");
+  return transaccion(async (cliente) => {
+    if ((await bloquearCotizacion(id, cliente)).convertida) throw new ErrorConflicto(MENSAJE_CONGELADA);
+    return consultarUno(
+      `update cotizaciones set estado = $1 output ${COLUMNAS_COTIZACION_INSERTADA} where id = $2`,
+      [estado, id],
+      "cambiar el estado de la cotización",
+      cliente,
+    );
+  }, "cambiar el estado de la cotización");
 }
 
 /** Las líneas se borran en cascada (lo define la base). */
 export async function eliminarCotizacion(id: string): Promise<void> {
-  const borradas = await consultar(
-    "delete from cotizaciones output deleted.id where id = $1",
-    [id],
-    "eliminar la cotización",
-  );
-  if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró la cotización.");
+  await transaccion(async (cliente) => {
+    if ((await bloquearCotizacion(id, cliente)).convertida) {
+      throw new ErrorConflicto("Esta cotización ya se convirtió en venta. Anula primero la conversión.");
+    }
+    await consultar("delete from cotizaciones where id = $1", [id], "eliminar la cotización", cliente);
+  }, "eliminar la cotización");
+}
+
+// --- Conversión en venta -------------------------------------------------------
+
+export interface LineaConversion {
+  lineaId: string;
+  loteCompraId: string;
+  cantidad: number;
+  precioUnitario: number;
+}
+
+export interface DatosConversion {
+  fecha: string;
+  numeroFactura: string | null;
+  lineas: LineaConversion[];
+}
+
+/**
+ * Convierte la cotización en ventas, todo en una sola transacción: una venta
+ * por línea cotizada (cada una contra el lote de su producto, con el mismo
+ * bloqueo y control de existencia que una venta normal), cada línea enlazada a
+ * su venta y la cotización aceptada y enlazada a la primera. Si cualquier paso
+ * falla, no queda nada hecho: ni ventas, ni existencia descontada, ni enlaces.
+ *
+ * Los errores de cada línea usan la clave `lineas.<índice>.<campo>`, el
+ * índice de la línea en la cotización, como el formulario de conversión.
+ */
+export async function convertirCotizacion(
+  id: string,
+  datos: DatosConversion,
+): Promise<{ cotizacion: unknown; ventas: FilaVentaInsertada[] }> {
+  return transaccion(async (cliente) => {
+    const cotizacion = await bloquearCotizacion(id, cliente);
+    if (cotizacion.convertida) throw new ErrorConflicto("Esta cotización ya tiene ventas asociadas.");
+
+    const items = await consultar<{ id: number; producto_id: string }>(
+      `select id, cast(producto_id as nvarchar(20)) as producto_id
+         from cotizacion_items with (updlock, rowlock)
+        where cotizacion_id = $1 order by id`,
+      [id],
+      "cargar las líneas de la cotización",
+      cliente,
+    );
+
+    // Primero se valida todo, para devolver todos los errores juntos.
+    const campos: Record<string, string> = {};
+    if (!datos.fecha || !esFechaValida(datos.fecha)) campos.fecha = "Indica una fecha válida.";
+    if (items.length === 0) campos.lineas = "La cotización no tiene productos que facturar.";
+    const porId = new Map(datos.lineas.map((linea) => [String(linea.lineaId), linea]));
+    const ventas = items.map((item, indice) => {
+      const conversion = porId.get(String(item.id));
+      if (!conversion) {
+        campos[`lineas.${indice}.loteCompraId`] = "Falta indicar de qué lote sale este producto.";
+        return null;
+      }
+      try {
+        return validarNuevaVenta(
+          {
+            loteCompraId: conversion.loteCompraId,
+            clienteId: cotizacion.cliente_id,
+            fecha: datos.fecha,
+            numeroFactura: datos.numeroFactura,
+            cantidad: conversion.cantidad,
+            precioUnitario: conversion.precioUnitario,
+            detalle: null,
+          },
+          `lineas.${indice}.`,
+        );
+      } catch (error) {
+        if (!(error instanceof ErrorValidacion)) throw error;
+        Object.assign(campos, error.campos);
+        return null;
+      }
+    });
+    if (Object.keys(campos).length > 0) {
+      throw new ErrorValidacion("Revisa los datos de la conversión.", campos);
+    }
+
+    const emitidas: FilaVentaInsertada[] = [];
+    for (const [indice, item] of items.entries()) {
+      const venta = await registrarVentaEn(cliente, ventas[indice]!, {
+        prefijo: `lineas.${indice}.`,
+        productoEsperado: item.producto_id,
+      });
+      await consultar(
+        "update cotizacion_items set venta_id = $1 where id = $2",
+        [venta.id, item.id],
+        "enlazar la línea con su venta",
+        cliente,
+      );
+      emitidas.push(venta);
+    }
+
+    const fila = await consultarUno(
+      `update cotizaciones set estado = 'aceptada', venta_id = $1
+        output ${COLUMNAS_COTIZACION_INSERTADA}
+        where id = $2`,
+      [emitidas[0]!.id, id],
+      "enlazar la cotización con sus ventas",
+      cliente,
+    );
+    return { cotizacion: fila, ventas: emitidas };
+  }, "convertir la cotización en venta");
+}
+
+/** «la venta de Diesel» / «las ventas de Diesel y Aceite». */
+function ventasDe(productos: string[]): string {
+  const unicos = [...new Set(productos)];
+  const lista =
+    unicos.length > 1 ? `${unicos.slice(0, -1).join(", ")} y ${unicos.at(-1)}` : (unicos[0] ?? "");
+  return productos.length > 1 ? `las ventas de ${lista} ya tienen` : `la venta de ${lista} ya tiene`;
+}
+
+/**
+ * Deshace la conversión en una sola transacción: quita los enlaces, anula las
+ * ventas (devolviendo su existencia a cada lote) y deja la cotización en
+ * estado pendiente para poder corregirla.
+ *
+ * No se permite si alguna de esas ventas ya tiene abonos de cliente: primero
+ * hay que borrar esos abonos en Cobros.
+ */
+export async function anularConversion(id: string): Promise<unknown> {
+  return transaccion(async (cliente) => {
+    const cotizacion = await bloquearCotizacion(id, cliente);
+    if (!cotizacion.convertida) {
+      throw new ErrorConflicto("Esta cotización no está convertida en venta.");
+    }
+
+    const ventas = await consultar<{ id: string; producto: string; con_cobros: number }>(
+      `select cast(v.id as nvarchar(20)) as id, isnull(pr.nombre, 'producto') as producto,
+              case when ${VENTA_CON_COBROS} then 1 else 0 end as con_cobros
+         from ventas v with (updlock, rowlock)
+         left join lotes_compra l on l.id = v.lote_compra_id
+         left join productos pr on pr.id = l.producto_id
+        where v.id in (select i.venta_id from cotizacion_items i
+                        where i.cotizacion_id = $1 and i.venta_id is not null
+                       union
+                       select co.venta_id from cotizaciones co
+                        where co.id = $1 and co.venta_id is not null)
+        order by v.id`,
+      [id],
+      "cargar las ventas de la cotización",
+      cliente,
+    );
+
+    const conCobros = ventas.filter((venta) => venta.con_cobros);
+    if (conCobros.length > 0) {
+      throw new ErrorConflicto(
+        `No se puede anular la conversión: ${ventasDe(conCobros.map((v) => v.producto))} ` +
+          "abonos de cliente. Borra primero esos abonos en Cobros y vuelve a intentarlo.",
+      );
+    }
+
+    await consultar(
+      "update cotizacion_items set venta_id = null where cotizacion_id = $1",
+      [id],
+      "quitar el enlace de las líneas",
+      cliente,
+    );
+    const fila = await consultarUno(
+      `update cotizaciones set venta_id = null, estado = 'pendiente'
+        output ${COLUMNAS_COTIZACION_INSERTADA}
+        where id = $1`,
+      [id],
+      "devolver la cotización a pendiente",
+      cliente,
+    );
+    for (const venta of ventas) await anularVentaEn(cliente, venta.id);
+    return fila;
+  }, "anular la conversión");
 }
