@@ -15,6 +15,8 @@ import {
 import { parametroDeRuta } from "../../compartido/http.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { exigirAutenticacion } from "../../middleware/autenticacion.js";
+import { exigirAlgunoDe, exigirAlgunPermiso } from "../../middleware/autorizacion.js";
+import { MODULOS } from "../acceso/modulos.js";
 import {
   crearCompra,
   crearPagoProveedor,
@@ -43,12 +45,63 @@ function idCompra(texto: string): number {
 
 const idCompraDeRuta = (req: Request) => idCompra(parametroDeRuta(req, "id"));
 
+/** Compras y abonos a proveedor: las pantallas de Pago a proveedor y Control de aceite. */
+const verCompras = exigirAlgunPermiso([MODULOS.PAGO_PROVEEDOR, MODULOS.CONTROL_ACEITE], "ver");
+
+/**
+ * Lotes: además de las pantallas de compras, los leen Cuadre de galones, Control de
+ * carga (elegir el lote al vender) y Cotizaciones (elegir el lote al convertir).
+ */
+/** Registrar compras y abonos a proveedor. */
+const crearCompras = exigirAlgunPermiso([MODULOS.PAGO_PROVEEDOR, MODULOS.CONTROL_ACEITE], "crear");
+
+/** Anular compras y borrar abonos a proveedor. */
+const eliminarCompras = exigirAlgunPermiso(
+  [MODULOS.PAGO_PROVEEDOR, MODULOS.CONTROL_ACEITE],
+  "eliminar",
+);
+
+/**
+ * Descontar existencia: es el primer paso de registrar una venta, que hacen
+ * Control de carga y Cotizaciones al convertir.
+ */
+const descontarDeLote = exigirAlgunoDe([
+  [MODULOS.CONTROL_CARGA, "crear"],
+  [MODULOS.COTIZACIONES, "crear"],
+]);
+
+/**
+ * Devolver existencia: al anular una venta (eliminar en Control de carga) y
+ * al deshacer una venta que falló a medias (crear en Control de carga o en
+ * Cotizaciones).
+ *
+ * Descontar y devolver sueltos son una debilidad: dejan mover inventario sin
+ * venta. Desaparecen de la API cuando vender, anular y convertir pasen a ser
+ * una sola operación del servidor (PR de Ventas y Cotizaciones).
+ */
+const devolverALote = exigirAlgunoDe([
+  [MODULOS.CONTROL_CARGA, "crear"],
+  [MODULOS.CONTROL_CARGA, "eliminar"],
+  [MODULOS.COTIZACIONES, "crear"],
+]);
+
+const verLotes = exigirAlgunPermiso(
+  [
+    MODULOS.PAGO_PROVEEDOR,
+    MODULOS.CONTROL_ACEITE,
+    MODULOS.CUADRE_GALONES,
+    MODULOS.CONTROL_CARGA,
+    MODULOS.COTIZACIONES,
+  ],
+  "ver",
+);
+
 // --- /api/compras ----------------------------------------------------------------
 
 export const rutasCompras: Router = Router();
 rutasCompras.use(exigirAutenticacion);
 
-rutasCompras.get("/", async (req, res) => {
+rutasCompras.get("/", verCompras, async (req, res) => {
   const filas = await listarCompras({
     desde: filtroFecha(req, "desde"),
     hasta: filtroFecha(req, "hasta"),
@@ -58,11 +111,11 @@ rutasCompras.get("/", async (req, res) => {
   res.status(200).json({ filas });
 });
 
-rutasCompras.get("/:id", async (req, res) => {
+rutasCompras.get("/:id", verCompras, async (req, res) => {
   res.status(200).json({ fila: await obtenerCompra(idCompraDeRuta(req)) });
 });
 
-rutasCompras.post("/", async (req, res) => {
+rutasCompras.post("/", crearCompras, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   if (!Array.isArray(datos.lineas)) {
     throw new ErrorValidacion("Envía los productos de la compra en «lineas».");
@@ -87,12 +140,12 @@ rutasCompras.post("/", async (req, res) => {
   res.status(201).json({ fila });
 });
 
-rutasCompras.delete("/:id", async (req, res) => {
+rutasCompras.delete("/:id", eliminarCompras, async (req, res) => {
   await eliminarCompra(idCompraDeRuta(req));
   res.status(204).end();
 });
 
-rutasCompras.get("/:id/pagos", async (req, res) => {
+rutasCompras.get("/:id/pagos", verCompras, async (req, res) => {
   res.status(200).json({ filas: await listarPagosDeCompra(idCompraDeRuta(req)) });
 });
 
@@ -101,7 +154,7 @@ rutasCompras.get("/:id/pagos", async (req, res) => {
 export const rutasLotes: Router = Router();
 rutasLotes.use(exigirAutenticacion);
 
-rutasLotes.get("/", async (req, res) => {
+rutasLotes.get("/", verLotes, async (req, res) => {
   const filas = await listarLotes({
     desde: filtroFecha(req, "desde"),
     hasta: filtroFecha(req, "hasta"),
@@ -114,11 +167,11 @@ rutasLotes.get("/", async (req, res) => {
   res.status(200).json({ filas });
 });
 
-rutasLotes.get("/:id", async (req, res) => {
+rutasLotes.get("/:id", verLotes, async (req, res) => {
   res.status(200).json({ fila: await obtenerLote(parametroDeRuta(req, "id")) });
 });
 
-rutasLotes.post("/:id/descontar", async (req, res) => {
+rutasLotes.post("/:id/descontar", descontarDeLote, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   const aplicado = await descontarExistencia(
     parametroDeRuta(req, "id"),
@@ -128,7 +181,7 @@ rutasLotes.post("/:id/descontar", async (req, res) => {
   res.status(200).json({ aplicado });
 });
 
-rutasLotes.post("/:id/devolver", async (req, res) => {
+rutasLotes.post("/:id/devolver", devolverALote, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   await devolverExistencia(
     parametroDeRuta(req, "id"),
@@ -146,7 +199,7 @@ rutasPagosProveedor.use(exigirAutenticacion);
  * Abonos de un periodo. Es POST y no GET porque la lista de facturas puede ser
  * larga y no cabría en la dirección (URL).
  */
-rutasPagosProveedor.post("/consulta-rango", async (req, res) => {
+rutasPagosProveedor.post("/consulta-rango", verCompras, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   const fechaOpcional = (nombre: string) =>
     datos[nombre] === undefined || datos[nombre] === null ? undefined : campoFecha(datos, nombre);
@@ -165,7 +218,7 @@ rutasPagosProveedor.post("/consulta-rango", async (req, res) => {
   res.status(200).json({ filas });
 });
 
-rutasPagosProveedor.post("/", async (req, res) => {
+rutasPagosProveedor.post("/", crearCompras, async (req, res) => {
   const datos = cuerpoObjeto(req.body);
   const fila = await crearPagoProveedor({
     compraId: idCompra(String(datos.compraId ?? "")),
@@ -175,7 +228,7 @@ rutasPagosProveedor.post("/", async (req, res) => {
   res.status(201).json({ fila });
 });
 
-rutasPagosProveedor.delete("/:id", async (req, res) => {
+rutasPagosProveedor.delete("/:id", eliminarCompras, async (req, res) => {
   await eliminarPagoProveedor(parametroDeRuta(req, "id"));
   res.status(204).end();
 });
