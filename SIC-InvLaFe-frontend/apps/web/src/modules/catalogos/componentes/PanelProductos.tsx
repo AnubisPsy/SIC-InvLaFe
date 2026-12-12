@@ -1,5 +1,6 @@
 import {
   MODULOS,
+  TEXTO_UNIDAD,
   type Producto,
 } from "@invlafe/core";
 import {
@@ -28,7 +29,7 @@ import {
 } from "../../../shared/ui";
 import { ModalProducto } from "./ModalProducto";
 
-/** Catálogo de productos: mismo patrón que Clientes/Proveedores, pero solo con nombre. */
+/** Catálogo de productos: mismo patrón que Clientes/Proveedores, con nombre y unidad. */
 export function PanelProductos() {
   const [enEdicion, setEnEdicion] = useState<Producto | null>(null);
   const [aEliminar, setAEliminar] = useState<Producto | null>(null);
@@ -85,6 +86,7 @@ export function PanelProductos() {
         <Cabecera>
           <Fila>
             <Celda cabecera>Nombre</Celda>
+            <Celda cabecera>Unidad</Celda>
             <Celda cabecera alineacion="derecha">Acciones</Celda>
           </Fila>
         </Cabecera>
@@ -92,12 +94,12 @@ export function PanelProductos() {
           <EstadoConsulta
             enTabla
             consulta={consulta}
-            columnas={2}
+            columnas={3}
             anuncio={(n) => (n === 1 ? "1 producto" : `${n} productos`)}
             datos={visibles}
             vacio={
               <Fila>
-                <Celda colSpan={2}>
+                <Celda colSpan={3}>
                   <EstadoVacio
                     icono={<Package size={24} aria-hidden />}
                     titulo={
@@ -131,6 +133,7 @@ export function PanelProductos() {
                       {producto.nombre}
                     </Typography>
                   </Celda>
+                  <Celda>{TEXTO_UNIDAD[producto.unidad].nombre}</Celda>
                   <Celda alineacion="derecha">
                     <Stack direction="row" sx={{ justifyContent: "flex-end", gap: 0.5 }}>
                       {permisos.editar && (

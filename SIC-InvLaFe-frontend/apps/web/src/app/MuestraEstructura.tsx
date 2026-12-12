@@ -86,7 +86,7 @@ export function MuestraEstructura() {
               </Stack>
               <Divider sx={{ my: 2.5 }} />
               <Stack sx={{ gap: 1.25 }}>
-                <Linea etiqueta="Galones" valor={formatearCantidad(abierta.galones)} />
+                <Linea etiqueta="Galones" valor={formatearCantidad(abierta.galones, "gal")} />
                 <Linea etiqueta="Facturado" valor={formatearMonto(abierta.total)} />
                 <Linea etiqueta="Pagado" valor={formatearMonto(abierta.pagado)} />
                 <Linea etiqueta="Saldo" valor={formatearMonto(abierta.total - abierta.pagado)} fuerte />

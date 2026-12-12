@@ -1,11 +1,11 @@
-import { formatearCantidad, formatearFecha, type LoteCompraDetalle } from "@invlafe/core";
+import { formatearCantidad, formatearFecha, unidadDe, type LoteCompraDetalle } from "@invlafe/core";
 import { useLotesDisponibles } from "@invlafe/query";
 import { Selector } from "../../../shared/ui";
 
 /**
  * Selector de lote de origen con la existencia visible en cada opción.
  *
- * Mostrar los galones disponibles en la propia etiqueta evita el error más
+ * Mostrar la cantidad disponible en la propia etiqueta evita el error más
  * común al despachar: elegir un lote que ya no da para la cantidad pedida.
  */
 export function SelectorLote({
@@ -36,7 +36,7 @@ export function SelectorLote({
       formatearFecha(lote.fecha),
       lote.producto?.nombre ?? "Producto",
       lote.numeroFactura ? `Fact. ${lote.numeroFactura}` : null,
-      `${formatearCantidad(lote.cantidadDisponible)} disp.`,
+      `${formatearCantidad(lote.cantidadDisponible, unidadDe(lote.producto?.unidad))} disp.`,
     ]
       .filter(Boolean)
       .join(" · "),

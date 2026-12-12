@@ -6,6 +6,8 @@
  * dominio nunca los ve. Los ids se declaran `string | number` porque los uuid
  * llegan como texto y los bigint como número; los mappers normalizan.
  */
+import { unidadDe, type Unidad } from "../../shared/unidades";
+
 export const TABLAS = {
   PROVEEDORES: "proveedores",
   CLIENTES: "clientes",
@@ -42,6 +44,13 @@ export interface FilaCliente {
 export interface FilaProducto {
   id: IdCrudo;
   nombre: string;
+  /** 'gal' o 'caja'. Las filas de antes de la columna no la traen: galones. */
+  unidad?: string | null;
+}
+
+/** Producto anidado en una línea, una venta o una cotización. */
+export function aProducto(fila: FilaProducto): { id: string; nombre: string; unidad: Unidad } {
+  return { id: aId(fila.id), nombre: fila.nombre, unidad: unidadDe(fila.unidad) };
 }
 
 /** Cabecera de compra: una factura del proveedor con una o varias líneas. */

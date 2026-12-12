@@ -2,6 +2,7 @@ import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
 import {
   MAXIMO_IMPORTE,
+  formatearCantidad,
   formatearMonto,
   redondearCantidad,
   redondearMonto,
@@ -9,6 +10,7 @@ import {
 } from "../../../shared/numeros";
 import { textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
+import { UNIDAD_GALONES, type CantidadDeProducto, type Unidad } from "../../../shared/unidades";
 import type { Cliente } from "../../catalogos/domain/entidades";
 import type { LoteCompraDetalle } from "../../compras/domain/entidades";
 
@@ -89,10 +91,10 @@ export interface FiltroVentas extends RangoFechas {
 /** Totales de todas las ventas del filtro, calculados por el backend (sin el tope del listado). */
 export interface ResumenVentas {
   ventas: number;
-  /** Galones de combustible despachados en el filtro (sin el aceite). */
+  /** Galones despachados en el filtro: solo los productos que se miden en galones. */
   galones: number;
-  /** Aceite despachado en el filtro, aparte de los galones. */
-  aceite: number;
+  /** Productos en otra unidad (el aceite, en cajas), cada uno aparte: no se suman a los galones. */
+  otros: CantidadDeProducto[];
   facturado: number;
   /** Lo cobrado de esas ventas (total menos saldo). */
   cobrado: number;
@@ -154,6 +156,8 @@ export const MAXIMO_NUMERO_FACTURA_VENTA = 100;
 export function validarNuevaVenta(
   datos: NuevaVenta,
   disponibleEnLote: number,
+  /** Unidad del producto del lote, para el mensaje de existencia. */
+  unidad: Unidad = UNIDAD_GALONES,
 ): NuevaVenta {
   const campos: Record<string, string> = {};
 
@@ -174,7 +178,7 @@ export function validarNuevaVenta(
   if (errorCantidad) {
     campos.cantidad = errorCantidad;
   } else if (cantidad > disponibleEnLote + 0.0001) {
-    campos.cantidad = `El lote solo tiene ${disponibleEnLote} disponibles.`;
+    campos.cantidad = `El lote solo tiene ${formatearCantidad(disponibleEnLote, unidad)} disponibles.`;
   }
 
   const precioUnitario = redondearMonto(datos.precioUnitario);
@@ -239,8 +243,9 @@ export interface FilaLedgerCliente {
   ventaId: ID;
   numeroFactura: string | null;
   cliente: Cliente | null;
-  /** Galones de la venta; solo viene en la fila de apertura. */
+  /** Cantidad de la venta, en `unidad`; solo viene en la fila de apertura. */
   cantidad: number | null;
+  unidad: Unidad;
   /** Cargo a la cuenta: el valor de la venta, solo en la apertura. */
   cargo: number | null;
   /** Abono aplicado a la venta; solo en las filas de abono. */

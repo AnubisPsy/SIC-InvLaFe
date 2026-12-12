@@ -1,5 +1,6 @@
 import {
   formatearCantidad,
+  unidadDe,
   formatearFecha,
   formatearMonto,
   type CotizacionDetalle,
@@ -113,7 +114,7 @@ export async function construirDocumentoCotizacion(
 
   const filas = cotizacion.lineas.map((linea) => [
     linea.producto?.nombre ?? "—",
-    formatearCantidad(linea.cantidad),
+    formatearCantidad(linea.cantidad, unidadDe(linea.producto?.unidad)),
     formatearMonto(linea.precioUnitario),
     formatearMonto(linea.subtotal),
   ]);

@@ -1,4 +1,13 @@
 import { CONFIG_REGIONAL } from "./config";
+import {
+  SEPARADOR_UNIDADES,
+  UNIDAD_GALONES,
+  sumarPorUnidad,
+  textoUnidad,
+  type CantidadDeProducto,
+  type CantidadEnUnidad,
+  type Unidad,
+} from "./unidades";
 
 export const DECIMALES_MONTO = 2;
 export const DECIMALES_CANTIDAD = 2;
@@ -140,12 +149,26 @@ export function formatearMonto(valor: number): string {
   }).format(redondearMonto(valor));
 }
 
-export function formatearCantidad(valor: number): string {
-  const numero = new Intl.NumberFormat(CONFIG_REGIONAL.locale, {
+/** Número con hasta dos decimales y sin unidad (p. ej. una celda de cantidad sin unidad). */
+export function formatearNumero(valor: number): string {
+  return new Intl.NumberFormat(CONFIG_REGIONAL.locale, {
     minimumFractionDigits: 0,
     maximumFractionDigits: DECIMALES_CANTIDAD,
   }).format(redondearCantidad(valor));
-  return `${numero} ${CONFIG_REGIONAL.unidadCantidad}`;
+}
+
+export function formatearCantidad(valor: number, unidad: Unidad): string {
+  return `${formatearNumero(valor)} ${textoUnidad(unidad, redondearCantidad(valor))}`;
+}
+
+/**
+ * Cantidades de varias unidades sin sumarlas entre sí: «300 gal · 20 cajas».
+ * Agrupa por unidad (galones primero); sin cantidades, «0 gal».
+ */
+export function formatearCantidades(lista: readonly CantidadEnUnidad[]): string {
+  const porUnidad = sumarPorUnidad(lista);
+  if (porUnidad.length === 0) return formatearCantidad(0, UNIDAD_GALONES);
+  return porUnidad.map((c) => formatearCantidad(c.cantidad, c.unidad)).join(SEPARADOR_UNIDADES);
 }
 
 /**
@@ -164,4 +187,16 @@ export function formatearPorcentaje(valor: number): string {
     maximumFractionDigits: decimales,
   }).format(redondear(valor, decimales));
   return `${numero}%`;
+}
+
+/**
+ * Línea secundaria de una tarjeta de galones con los productos que se miden
+ * en otra unidad: «Aceite: 10 cajas». `undefined` si no hay ninguno: el
+ * backend solo manda los que tienen movimiento en el filtro.
+ */
+export function textoOtrasUnidades(otros: readonly CantidadDeProducto[]): string | undefined {
+  if (otros.length === 0) return undefined;
+  return otros
+    .map((otro) => `${otro.producto}: ${formatearCantidad(otro.cantidad, otro.unidad)}`)
+    .join(SEPARADOR_UNIDADES);
 }

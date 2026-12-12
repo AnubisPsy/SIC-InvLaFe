@@ -1,6 +1,7 @@
 import { normalizar, textoONulo } from "../../../shared/texto";
 import { ErrorValidacion } from "../../../shared/errores";
 import type { FechaHoraISO, ID } from "../../../shared/tipos";
+import { esUnidad, type Unidad } from "../../../shared/unidades";
 
 export interface Proveedor {
   id: ID;
@@ -19,6 +20,13 @@ export interface Cliente {
 export interface Producto {
   id: ID;
   nombre: string;
+  /** Unidad en que se compra y vende: el combustible en galones, el aceite en cajas. */
+  unidad: Unidad;
+  /**
+   * Ya tiene compras o cotizaciones. Solo lo trae el catálogo: con historial
+   * la unidad no se puede cambiar (el backend lo rechaza).
+   */
+  conHistorial?: boolean;
 }
 
 /**
@@ -82,6 +90,7 @@ export interface DatosContacto {
 
 export interface DatosProducto {
   nombre: string;
+  unidad: Unidad;
 }
 
 interface ContactoNormalizado {
@@ -119,7 +128,7 @@ export function validarContacto(
 }
 
 /** Mismas reglas de nombre que `validarContacto`, sin el teléfono. */
-export function validarProducto(datos: DatosProducto): { nombre: string } {
+export function validarProducto(datos: DatosProducto): { nombre: string; unidad: Unidad } {
   const campos: Record<string, string> = {};
 
   const nombre = datos.nombre?.trim() ?? "";
@@ -128,10 +137,11 @@ export function validarProducto(datos: DatosProducto): { nombre: string } {
   } else if (nombre.length > 120) {
     campos.nombre = "El nombre no puede pasar de 120 caracteres.";
   }
+  if (!esUnidad(datos.unidad)) campos.unidad = "Elige una unidad válida: gal o caja.";
 
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion("Revisa los datos del producto.", campos);
   }
 
-  return { nombre };
+  return { nombre, unidad: datos.unidad };
 }

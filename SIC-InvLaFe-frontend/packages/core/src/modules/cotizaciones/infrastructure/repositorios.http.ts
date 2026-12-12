@@ -3,6 +3,7 @@ import { conFiltros, id } from "../../../infrastructure/http/consulta";
 import {
   aFecha,
   aId,
+  aProducto,
   aIdOpcional,
   aNumero,
   type FilaCliente,
@@ -51,7 +52,7 @@ function aLinea(
     ventaId: aIdOpcional(fila.venta_id),
     creadoEn: fila.creado_en,
     producto: fila.producto
-      ? { id: aId(fila.producto.id), nombre: fila.producto.nombre }
+      ? aProducto(fila.producto)
       : null,
     subtotal: subtotalDeLinea(cantidad, precioUnitario),
   };

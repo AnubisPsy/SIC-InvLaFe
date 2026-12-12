@@ -1,6 +1,6 @@
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
-import { esAceite, idsDeAceite } from "../../compartido/productos.js";
+import { UNIDAD_GALONES } from "../../compartido/unidades.js";
 import { SELECT_LOTE, normalizarLote, type FilaLote } from "../compras/servicio.js";
 
 /**
@@ -38,15 +38,26 @@ export interface CuadreDeLote {
   cuadra: boolean;
 }
 
-/** Los `total_*` son galones de combustible; el aceite va aparte en `aceite_*`. */
+/** Cifras de un producto que no se mide en galones (el aceite, en cajas). */
+export interface CuadreOtraUnidad {
+  producto: string;
+  unidad: string;
+  comprado: number;
+  vendido: number;
+  disponible: number;
+}
+
+/**
+ * Los `total_*` son galones: solo suman productos en 'gal'. Los demás van
+ * aparte en `otros`, uno por producto con su unidad: no se suman cajas con
+ * galones.
+ */
 export interface ResumenCuadre {
   lotes: number;
   total_comprado: number;
   total_vendido: number;
   total_disponible: number;
-  aceite_comprado: number;
-  aceite_vendido: number;
-  aceite_disponible: number;
+  otros: CuadreOtraUnidad[];
   lotes_descuadrados: number;
 }
 
@@ -120,6 +131,14 @@ function sqlCuadre(filtro: FiltroCuadre): { sql: string; valores: unknown[] } {
   return { sql, valores };
 }
 
+/** Agrega un valor a la lista de parámetros y devuelve su marcador (`$n`). */
+function marcadorDe(valores: unknown[]): (valor: unknown) => string {
+  return (valor) => {
+    valores.push(valor);
+    return `$${valores.length}`;
+  };
+}
+
 export async function consultarCuadre(filtro: FiltroCuadre): Promise<CuadreDeLote[]> {
   const { sql, valores } = sqlCuadre(filtro);
   const calculos = await consultar<FilaCalculo>(
@@ -161,34 +180,43 @@ export async function consultarCuadre(filtro: FiltroCuadre): Promise<CuadreDeLot
 /** Totales del mismo conjunto de lotes que devuelve `consultarCuadre`. */
 export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre> {
   const { sql, valores } = sqlCuadre(filtro);
-  // Los galones son de combustible; el aceite va aparte en cada cifra.
-  const aceite = esAceite("base.producto_id", await idsDeAceite(), (valor) => {
-    valores.push(valor);
-    return `$${valores.length}`;
-  });
-  const fila = await consultarUno<Record<keyof ResumenCuadre, number>>(
+  const galones = marcadorDe(valores)(UNIDAD_GALONES);
+  const fila = await consultarUno<Record<Exclude<keyof ResumenCuadre, "otros">, number>>(
     `select count(*) as lotes,
-            round(isnull(sum(case when q.es_aceite = 1 then 0 else q.cantidad_comprada end), 0), 2) as total_comprado,
-            round(isnull(sum(case when q.es_aceite = 1 then 0 else q.total_vendido end), 0), 2) as total_vendido,
-            round(isnull(sum(case when q.es_aceite = 1 then 0 else q.disponible end), 0), 2) as total_disponible,
-            round(isnull(sum(case when q.es_aceite = 1 then q.cantidad_comprada else 0 end), 0), 2) as aceite_comprado,
-            round(isnull(sum(case when q.es_aceite = 1 then q.total_vendido else 0 end), 0), 2) as aceite_vendido,
-            round(isnull(sum(case when q.es_aceite = 1 then q.disponible else 0 end), 0), 2) as aceite_disponible,
+            round(isnull(sum(case when pr.unidad = ${galones} then q.cantidad_comprada else 0 end), 0), 2) as total_comprado,
+            round(isnull(sum(case when pr.unidad = ${galones} then q.total_vendido else 0 end), 0), 2) as total_vendido,
+            round(isnull(sum(case when pr.unidad = ${galones} then q.disponible else 0 end), 0), 2) as total_disponible,
             isnull(sum(case when abs(q.diferencia) > ${TOLERANCIA_GALONES} then 1 else 0 end), 0) as lotes_descuadrados
-       -- La marca va fuera del sum(): SQL Server no admite subconsultas dentro de un agregado.
-       from (select base.*, case when ${aceite} then 1 else 0 end as es_aceite
-               from (${sql}) base) q`,
+       from (${sql}) q
+       left join productos pr on pr.id = q.producto_id`,
     valores,
     "calcular el resumen del cuadre",
+  );
+  const otros = await consultar<CuadreOtraUnidad>(
+    `select pr.nombre as producto, pr.unidad,
+            round(sum(q.cantidad_comprada), 2) as comprado,
+            round(sum(q.total_vendido), 2) as vendido,
+            round(sum(q.disponible), 2) as disponible
+       from (${sql}) q
+       join productos pr on pr.id = q.producto_id
+      where pr.unidad <> ${galones}
+      group by pr.id, pr.nombre, pr.unidad
+      order by pr.nombre`,
+    valores,
+    "calcular el resumen del cuadre por unidad",
   );
   return {
     lotes: Number(fila?.lotes ?? 0),
     total_comprado: Number(fila?.total_comprado ?? 0),
     total_vendido: Number(fila?.total_vendido ?? 0),
     total_disponible: Number(fila?.total_disponible ?? 0),
-    aceite_comprado: Number(fila?.aceite_comprado ?? 0),
-    aceite_vendido: Number(fila?.aceite_vendido ?? 0),
-    aceite_disponible: Number(fila?.aceite_disponible ?? 0),
+    otros: otros.map((o) => ({
+      producto: o.producto,
+      unidad: o.unidad,
+      comprado: Number(o.comprado),
+      vendido: Number(o.vendido),
+      disponible: Number(o.disponible),
+    })),
     lotes_descuadrados: Number(fila?.lotes_descuadrados ?? 0),
   };
 }

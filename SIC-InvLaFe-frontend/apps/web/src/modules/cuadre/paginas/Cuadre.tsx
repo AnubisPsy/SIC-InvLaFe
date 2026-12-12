@@ -2,6 +2,8 @@ import {
   PRODUCTOS,
   claveDeProducto,
   formatearCantidad,
+  textoOtrasUnidades,
+  unidadDe,
   formatearFecha,
   formatearMonto,
   porcentajeConsumido,
@@ -153,8 +155,11 @@ export function Cuadre() {
   });
 
   const { resumen } = consulta;
-  // Hay aceite en el filtro si se compró aceite en alguno de los lotes.
-  const hayAceite = resumen.aceiteComprado > 0;
+  // Lo que no se mide en galones (el aceite, en cajas), aparte y solo si hay en el filtro.
+  const otrasUnidades = (cifra: "comprado" | "vendido" | "disponible") =>
+    textoOtrasUnidades(
+      resumen.otros.map((otro) => ({ producto: otro.producto, unidad: otro.unidad, cantidad: otro[cifra] })),
+    );
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
   // suelto crearía un array nuevo por render y anularía el `useMemo` de abajo.
   const cuadres = useMemo(() => consulta.data ?? [], [consulta.data]);
@@ -172,10 +177,10 @@ export function Cuadre() {
         { encabezado: "Detalle", tipo: "texto" },
         { encabezado: "Cliente / Proveedor", tipo: "texto" },
         { encabezado: "# Factura", tipo: "texto" },
-        { encabezado: "Regular", tipo: "cantidad" },
-        { encabezado: "Diesel", tipo: "cantidad" },
-        { encabezado: "Inv. Regular", tipo: "cantidad" },
-        { encabezado: "Inv. Diesel", tipo: "cantidad" },
+        { encabezado: "Regular", tipo: "cantidad", unidad: "gal" },
+        { encabezado: "Diesel", tipo: "cantidad", unidad: "gal" },
+        { encabezado: "Inv. Regular", tipo: "cantidad", unidad: "gal" },
+        { encabezado: "Inv. Diesel", tipo: "cantidad", unidad: "gal" },
       ],
       filas: filasReporte.map((f) => [
         fechaISOaDate(f.fecha),
@@ -231,17 +236,17 @@ export function Cuadre() {
           gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", xl: "repeat(4, 1fr)" },
         }}
       >
-        {/* Galones de combustible; el aceite, aparte y solo si hay en el filtro. */}
+        {/* Galones (solo productos en galones); lo demás, aparte y solo si hay en el filtro. */}
         <Totalizador
           etiqueta="Total comprado"
-          valor={formatearCantidad(resumen.totalComprado)}
-          secundario={hayAceite ? `Aceite: ${formatearCantidad(resumen.aceiteComprado)}` : undefined}
+          valor={formatearCantidad(resumen.totalComprado, "gal")}
+          secundario={otrasUnidades("comprado")}
           nota={`${resumen.lotes} lote(s)`}
         />
         <Totalizador
           etiqueta="Total despachado"
-          valor={formatearCantidad(resumen.totalVendido)}
-          secundario={hayAceite ? `Aceite: ${formatearCantidad(resumen.aceiteVendido)}` : undefined}
+          valor={formatearCantidad(resumen.totalVendido, "gal")}
+          secundario={otrasUnidades("vendido")}
           nota={
             resumen.totalComprado > 0
               ? `${Math.round((resumen.totalVendido / resumen.totalComprado) * 100)}% de lo comprado`
@@ -250,8 +255,8 @@ export function Cuadre() {
         />
         <Totalizador
           etiqueta="Existencia actual"
-          valor={formatearCantidad(resumen.totalDisponible)}
-          secundario={hayAceite ? `Aceite: ${formatearCantidad(resumen.aceiteDisponible)}` : undefined}
+          valor={formatearCantidad(resumen.totalDisponible, "gal")}
+          secundario={otrasUnidades("disponible")}
           nota={`En ${resumen.lotes} lote(s)`}
         />
         <Totalizador
@@ -357,6 +362,7 @@ function FichaCuadre({
 }) {
   const { lote } = cuadre;
   const consumido = porcentajeConsumido(lote);
+  const unidad = unidadDe(lote.producto?.unidad);
 
   return (
     <Box
@@ -417,14 +423,14 @@ function FichaCuadre({
         </Box>
 
         <Stack direction="row" sx={{ flexWrap: "wrap", alignItems: "center", columnGap: 3, rowGap: 1 }}>
-          <Cifra etiqueta="Comprado" valor={formatearCantidad(lote.cantidadComprada)} />
-          <Cifra etiqueta="Vendido" valor={formatearCantidad(cuadre.totalVendido)} />
-          <Cifra etiqueta="Disponible" valor={formatearCantidad(cuadre.disponible)} />
+          <Cifra etiqueta="Comprado" valor={formatearCantidad(lote.cantidadComprada, unidad)} />
+          <Cifra etiqueta="Vendido" valor={formatearCantidad(cuadre.totalVendido, unidad)} />
+          <Cifra etiqueta="Disponible" valor={formatearCantidad(cuadre.disponible, unidad)} />
           {cuadre.cuadra ? (
             <Insignia color="exito">Cuadra</Insignia>
           ) : (
             <Insignia color="error" icono={<TriangleAlert size={14} />}>
-              Dif. {formatearCantidad(cuadre.diferencia)}
+              Dif. {formatearCantidad(cuadre.diferencia, unidad)}
             </Insignia>
           )}
         </Stack>
@@ -497,7 +503,7 @@ function FichaCuadre({
                     </Celda>
                     <Celda>{venta.cliente?.nombre ?? "—"}</Celda>
                     <Celda>{venta.numeroFactura ?? "—"}</Celda>
-                    <CeldaNumero>{formatearCantidad(venta.cantidad)}</CeldaNumero>
+                    <CeldaNumero>{formatearCantidad(venta.cantidad, unidad)}</CeldaNumero>
                     <CeldaNumero>{formatearMonto(venta.precioUnitario)}</CeldaNumero>
                     <CeldaNumero destacado>
                       {formatearMonto(venta.valorTotal)}
@@ -510,7 +516,7 @@ function FichaCuadre({
                     Totales
                   </Celda>
                   <CeldaNumero destacado>
-                    {formatearCantidad(cuadre.totalVendido)}
+                    {formatearCantidad(cuadre.totalVendido, unidad)}
                   </CeldaNumero>
                   <Celda />
                   <CeldaNumero destacado>
@@ -540,7 +546,7 @@ function Totalizador({
 }: {
   etiqueta: string;
   valor: string;
-  /** Cifra aparte bajo el valor, p. ej. «Aceite: 40 gal». */
+  /** Cifra aparte bajo el valor, p. ej. «Aceite: 10 cajas». */
   secundario?: string;
   nota?: string;
   alerta?: boolean;

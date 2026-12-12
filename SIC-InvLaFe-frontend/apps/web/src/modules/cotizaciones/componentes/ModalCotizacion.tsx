@@ -2,7 +2,7 @@ import {
   ESTADOS_COTIZACION,
   ESTADOS_COTIZACION_LISTA,
   MAXIMO_LINEAS_COTIZACION,
-  formatearCantidad,
+  formatearCantidades,
   formatearMonto,
   hoyISO,
   parsearNumero,
@@ -122,9 +122,15 @@ export function ModalCotizacion({
   );
 
   const total = totalCotizado(lineasNumericas);
-  const totalCantidad = lineasNumericas.reduce(
-    (suma, linea) => suma + linea.cantidad,
-    0,
+  const unidadDelProducto = (productoId: string) =>
+    productos.data?.find((p) => p.id === productoId)?.unidad ?? null;
+
+  // Por unidad: una cotización con diésel y aceite no suma galones con cajas.
+  const totalCantidad = formatearCantidades(
+    lineasNumericas.flatMap((linea) => {
+      const unidad = unidadDelProducto(linea.productoId);
+      return unidad ? [{ unidad, cantidad: linea.cantidad }] : [];
+    }),
   );
 
   const opcionesProducto = useMemo(
@@ -274,6 +280,7 @@ export function ModalCotizacion({
             return {
               clave: linea.clave,
               productoId: linea.productoId,
+              unidad: unidadDelProducto(linea.productoId),
               cantidad: linea.cantidad,
               precioUnitario: linea.precioUnitario,
               subtotal: numerica ? subtotalDeLinea(numerica.cantidad, numerica.precioUnitario) : 0,
@@ -297,7 +304,7 @@ export function ModalCotizacion({
               Total cotizado
             </Typography>
             <Typography component="span" sx={{ fontSize: 14, fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "text.primary" }}>
-              {formatearCantidad(totalCantidad)}
+              {totalCantidad}
             </Typography>
           </Stack>
           <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>

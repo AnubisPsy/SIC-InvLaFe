@@ -1,4 +1,4 @@
-import { CONFIG_REGIONAL, formatearMonto } from "@invlafe/core";
+import { CONFIG_REGIONAL, TEXTO_UNIDAD, formatearMonto, type Unidad } from "@invlafe/core";
 import { Box, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
@@ -20,6 +20,8 @@ export interface LineaProductoVista {
   productoId: string;
   cantidad: string;
   precioUnitario: string;
+  /** Unidad del producto elegido (gal, cajas); sin producto, la cantidad va sin unidad. */
+  unidad: Unidad | null;
   /** Cantidad × precio ya calculado por el formulario. */
   subtotal: number;
   errores: { producto?: string; cantidad?: string; precio?: string };
@@ -217,7 +219,7 @@ export function LineasProducto({
                 <CampoDecimal
                   etiqueta="Cantidad"
                   error={linea.errores.cantidad}
-                  unidad={CONFIG_REGIONAL.unidadCantidad}
+                  unidad={linea.unidad ? TEXTO_UNIDAD[linea.unidad].plural : undefined}
                   valor={linea.cantidad}
                   alCambiar={(cantidad) => alCambiar(linea.clave, { cantidad })}
                 />

@@ -1,6 +1,6 @@
 import { hoyEnNegocio } from "../../compartido/fechas.js";
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
-import { claveDeProducto, PRODUCTOS } from "../../compartido/productos.js";
+import { UNIDAD_GALONES } from "../../compartido/unidades.js";
 import { MODULOS, type Accion, type ClaveModulo } from "../acceso/modulos.js";
 import { consultarCuadre, resumirCuadre, TOLERANCIA_GALONES } from "../inventario/cuadre.js";
 
@@ -34,18 +34,19 @@ export interface SeccionDeudas {
 }
 
 export interface SeccionExistencia {
-  /** Galones de combustible en existencia: todo menos el aceite. */
+  /** Galones en existencia: solo los productos que se miden en 'gal'. */
   total: number;
-  /** Aceite en existencia, aparte de los galones. */
-  aceite: number;
+  /** Los productos en otra unidad (el aceite, en cajas), cada uno aparte: no se suman a los galones. */
+  otros: { producto: string; unidad: string; disponible: number }[];
   lotes: number;
-  por_producto: { producto_id: string; producto: string; disponible: number; lotes: number }[];
+  por_producto: { producto_id: string; producto: string; unidad: string; disponible: number; lotes: number }[];
   por_lote: {
     lote_id: string;
     fecha: string;
     numero_factura: string | null;
     proveedor: string | null;
     producto: string | null;
+    unidad: string;
     comprada: number;
     disponible: number;
     porcentaje_disponible: number;
@@ -60,6 +61,7 @@ export interface SeccionNoCuadran {
     numero_factura: string | null;
     proveedor: string | null;
     producto: string | null;
+    unidad: string;
     diferencia: number;
   }[];
 }
@@ -209,13 +211,13 @@ async function existenciaActual(): Promise<SeccionExistencia> {
 
   const [porProducto, porLote] = await Promise.all([
     consultar<SeccionExistencia["por_producto"][number]>(
-      `select cast(pr.id as nvarchar(20)) as producto_id, pr.nombre as producto,
+      `select cast(pr.id as nvarchar(20)) as producto_id, pr.nombre as producto, pr.unidad,
               round(sum(l.cantidad_disponible), 2) as disponible,
               count(*) as lotes
          from lotes_compra l
          join productos pr on pr.id = l.producto_id
         where ${conExistencia}
-        group by pr.id, pr.nombre
+        group by pr.id, pr.nombre, pr.unidad
         order by pr.nombre`,
       [],
       "calcular la existencia por producto",
@@ -224,7 +226,7 @@ async function existenciaActual(): Promise<SeccionExistencia> {
     consultar<SeccionExistencia["por_lote"][number]>(
       `select top (${LOTES_EN_EXISTENCIA})
               cast(l.id as nvarchar(20)) as lote_id, c.fecha, c.numero_factura,
-              pv.nombre as proveedor, pr.nombre as producto,
+              pv.nombre as proveedor, pr.nombre as producto, isnull(pr.unidad, 'gal') as unidad,
               round(l.cantidad_comprada, 2) as comprada,
               round(l.cantidad_disponible, 2) as disponible,
               case when l.cantidad_comprada > 0
@@ -248,10 +250,12 @@ async function existenciaActual(): Promise<SeccionExistencia> {
   }));
 
   const sumar = (lista: typeof productos) => Number(lista.reduce((t, p) => t + p.disponible, 0).toFixed(2));
-  const esAceite = (p: (typeof productos)[number]) => claveDeProducto(p.producto) === PRODUCTOS.ACEITE;
+  const enGalones = (p: (typeof productos)[number]) => p.unidad === UNIDAD_GALONES;
   return {
-    total: sumar(productos.filter((p) => !esAceite(p))),
-    aceite: sumar(productos.filter(esAceite)),
+    total: sumar(productos.filter(enGalones)),
+    otros: productos
+      .filter((p) => !enGalones(p))
+      .map((p) => ({ producto: p.producto, unidad: p.unidad, disponible: p.disponible })),
     lotes: productos.reduce((t, p) => t + p.lotes, 0),
     por_producto: productos,
     por_lote: porLote.map((fila) => ({
@@ -276,13 +280,14 @@ async function lotesQueNoCuadran(): Promise<SeccionNoCuadran> {
     lotes: resumen.lotes,
     filas: descuadrados.map(({ lote, diferencia }) => {
       const compra = lote.compra as { fecha?: string; numero_factura?: string | null; proveedor?: { nombre?: string } | null } | null;
-      const producto = lote.producto as { nombre?: string } | null;
+      const producto = lote.producto as { nombre?: string; unidad?: string } | null;
       return {
         lote_id: String(lote.id),
         fecha: compra?.fecha ?? "",
         numero_factura: compra?.numero_factura ?? null,
         proveedor: compra?.proveedor?.nombre ?? null,
         producto: producto?.nombre ?? null,
+        unidad: producto?.unidad ?? UNIDAD_GALONES,
         diferencia,
       };
     }),

@@ -2,7 +2,9 @@ import {
   ESTADOS_COTIZACION_LISTA,
   MODULOS,
   estaConvertida,
+  formatearCantidad,
   formatearFecha,
+  unidadDe,
   formatearMonto,
   puedeConvertirseEnVenta,
   type CotizacionDetalle,
@@ -223,7 +225,7 @@ export function Cotizaciones() {
                                 component="span"
                                 sx={{ fontSize: "inherit", color: "text.disabled", fontVariantNumeric: "tabular-nums" }}
                               >
-                                × {linea.cantidad}
+                                × {formatearCantidad(linea.cantidad, unidadDe(linea.producto?.unidad))}
                               </Typography>
                             </Box>
                           ))}
@@ -382,7 +384,7 @@ export function Cotizaciones() {
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
           Se anularán las ventas de la cotización de{" "}
           <strong>{aDesconvertir?.cliente?.nombre ?? "el cliente"}</strong> del{" "}
-          {aDesconvertir ? formatearFecha(aDesconvertir.fecha) : ""}, los galones
+          {aDesconvertir ? formatearFecha(aDesconvertir.fecha) : ""}, las cantidades
           volverán a sus lotes y la cotización quedará pendiente para corregirla.
           Solo es posible si esas ventas todavía no tienen abonos del cliente.
         </Typography>

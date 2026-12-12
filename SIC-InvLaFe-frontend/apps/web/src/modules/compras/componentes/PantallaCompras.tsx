@@ -1,10 +1,13 @@
 import {
   formatearCantidad,
+  formatearCantidades,
+  unidadDe,
   formatearFecha,
   formatearMonto,
   formatearPorcentaje,
   MOVIMIENTOS_PROVEEDOR_VACIOS,
   RESUMEN_COMPRAS_VACIO,
+  type CantidadEnUnidad,
   type ClaveModulo,
   type CompraDetalle,
   type EstadoPago,
@@ -66,6 +69,7 @@ import {
 import {
   fechaISOaDate,
   nombreArchivoReporte,
+  type CeldaReporte,
   type ReporteExportable,
 } from "../../../shared/utiles/reportes";
 import { ModalAbonoProveedor } from "./ModalAbonoProveedor";
@@ -211,7 +215,7 @@ export function PantallaCompras({
         fechaISOaDate(f.fecha),
         f.proveedor?.nombre ?? "—",
         f.numeroFactura ?? "—",
-        f.cantidad,
+        celdaCantidades(f.cantidades),
         f.cargo,
         f.abono,
         f.saldo,
@@ -443,12 +447,12 @@ export function PantallaCompras({
                       </Celda>
                       <Celda>{resumirProductos(compra)}</Celda>
                       <CeldaNumero>
-                        {formatearCantidad(compra.totalComprado)}
+                        {comprado(compra)}
                       </CeldaNumero>
                       <CeldaNumero
-                        sx={compra.totalDisponible <= 0 ? { color: "text.disabled" } : undefined}
+                        sx={compra.porUnidad.every((u) => u.disponible <= 0) ? { color: "text.disabled" } : undefined}
                       >
-                        {formatearCantidad(compra.totalDisponible)}
+                        {disponible(compra)}
                       </CeldaNumero>
                       <CeldaNumero>{formatearMonto(compra.valorFactura)}</CeldaNumero>
                       {/*
@@ -558,6 +562,25 @@ export function PantallaCompras({
   );
 }
 
+/** Comprado de la factura por unidad, sin sumar galones con cajas: «300 gal · 20 cajas». */
+function comprado(compra: CompraDetalle): string {
+  return formatearCantidades(compra.porUnidad.map((u) => ({ unidad: u.unidad, cantidad: u.comprado })));
+}
+
+function disponible(compra: CompraDetalle): string {
+  return formatearCantidades(compra.porUnidad.map((u) => ({ unidad: u.unidad, cantidad: u.disponible })));
+}
+
+/**
+ * Celda «Cantidad» del reporte: número con su unidad si la factura es de una
+ * sola; si mezcla unidades, el texto por unidad (no hay un número que sumar).
+ */
+function celdaCantidades(cantidades: readonly CantidadEnUnidad[]): CeldaReporte {
+  if (cantidades.length === 0) return null;
+  if (cantidades.length === 1) return { valor: cantidades[0]!.cantidad, unidad: cantidades[0]!.unidad };
+  return formatearCantidades(cantidades);
+}
+
 /** Las líneas de la factura, dentro de la fila desplegada. */
 function DetalleLineas({ compra }: { compra: CompraDetalle }) {
   if (compra.lineas.length === 0) {
@@ -587,12 +610,12 @@ function DetalleLineas({ compra }: { compra: CompraDetalle }) {
               <Celda sx={{ fontWeight: 500, color: "text.primary" }}>
                 {linea.producto?.nombre ?? "—"}
               </Celda>
-              <CeldaNumero>{formatearCantidad(linea.cantidadComprada)}</CeldaNumero>
-              <CeldaNumero>{formatearCantidad(linea.cantidadDespachada)}</CeldaNumero>
+              <CeldaNumero>{formatearCantidad(linea.cantidadComprada, unidadDe(linea.producto?.unidad))}</CeldaNumero>
+              <CeldaNumero>{formatearCantidad(linea.cantidadDespachada, unidadDe(linea.producto?.unidad))}</CeldaNumero>
               <CeldaNumero
                 sx={linea.cantidadDisponible <= 0 ? { color: "text.disabled" } : undefined}
               >
-                {formatearCantidad(linea.cantidadDisponible)}
+                {formatearCantidad(linea.cantidadDisponible, unidadDe(linea.producto?.unidad))}
               </CeldaNumero>
               <CeldaNumero>{formatearMonto(linea.precioUnitario)}</CeldaNumero>
               <CeldaNumero>{formatearMonto(linea.valorLinea)}</CeldaNumero>
@@ -622,7 +645,7 @@ function DetalleLineas({ compra }: { compra: CompraDetalle }) {
                 component="span"
                 sx={{ fontVariantNumeric: "tabular-nums", fontSize: 14, color: "text.secondary" }}
               >
-                {formatearCantidad(compra.totalComprado)}
+                {comprado(compra)}
               </Typography>
             </Celda>
             <Celda colSpan={3} sx={{ borderTop: 1, borderColor: "divider" }} />

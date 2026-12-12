@@ -3,6 +3,7 @@ import { conFiltros, id } from "../../../infrastructure/http/consulta";
 import {
   aFecha,
   aId,
+  aProducto,
   aNumero,
   type FilaCompra,
   type FilaLoteCompra,
@@ -11,6 +12,7 @@ import {
   type FilaProveedor,
 } from "../../../infrastructure/http/filas";
 import type { ID } from "../../../shared/tipos";
+import { unidadDe } from "../../../shared/unidades";
 import type { Proveedor } from "../../catalogos/domain/entidades";
 import type {
   Compra,
@@ -48,8 +50,7 @@ interface FilaCompraExpandida extends FilaCompra {
   saldo_pendiente: number | string;
   estado_pago: EstadoPago;
   total_lineas: number | string;
-  total_comprado: number | string;
-  total_disponible: number | string;
+  por_unidad: { unidad: string; comprado: number | string; disponible: number | string }[] | null;
   difiere_de_factura: boolean;
 }
 
@@ -70,6 +71,7 @@ interface FilaMovimientoProveedor {
   numero_factura: string | null;
   proveedor: FilaProveedor | null;
   cantidad: number | null;
+  por_unidad: { unidad: string; comprado: number | string }[] | null;
   precio_unitario: number | null;
   cargo: number | null;
   abono: number | null;
@@ -130,7 +132,7 @@ function aLoteDetalle(
     ...lote,
     proveedor,
     producto: fila.producto
-      ? { id: aId(fila.producto.id), nombre: fila.producto.nombre }
+      ? aProducto(fila.producto)
       : null,
     cantidadDespachada: aNumero(fila.cantidad_despachada),
     valorLinea: aNumero(fila.valor_linea),
@@ -171,8 +173,11 @@ function aCompraDetalle(fila: FilaCompraExpandida): CompraDetalle {
     saldoPendiente: aNumero(fila.saldo_pendiente),
     estadoPago: fila.estado_pago,
     totalLineas: aNumero(fila.total_lineas),
-    totalComprado: aNumero(fila.total_comprado),
-    totalDisponible: aNumero(fila.total_disponible),
+    porUnidad: (fila.por_unidad ?? []).map((u) => ({
+      unidad: unidadDe(u.unidad),
+      comprado: aNumero(u.comprado),
+      disponible: aNumero(u.disponible),
+    })),
     difiereDeFactura: Boolean(fila.difiere_de_factura),
   };
 }
@@ -242,7 +247,10 @@ export function crearRepositorioCompras(api: ClienteApi): RepositorioCompras {
           compraId: aId(fila.compra_id),
           numeroFactura: fila.numero_factura,
           proveedor: fila.proveedor ? aProveedor(fila.proveedor) : null,
-          cantidad: fila.cantidad,
+          cantidades: (fila.por_unidad ?? []).map((u) => ({
+            unidad: unidadDe(u.unidad),
+            cantidad: aNumero(u.comprado),
+          })),
           precioUnitario: fila.precio_unitario,
           cargo: fila.cargo,
           abono: fila.abono,

@@ -10,6 +10,7 @@ import {
 import { textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
 import type { Producto, Proveedor } from "../../catalogos/domain/entidades";
+import type { CantidadEnUnidad, Unidad } from "../../../shared/unidades";
 
 /**
  * Una compra es una factura del proveedor. Lleva dentro una o varias líneas,
@@ -85,10 +86,19 @@ export interface CompraDetalle extends Compra {
   estadoPago: EstadoPago;
   /** Suma de las líneas. */
   totalLineas: number;
-  totalComprado: number;
-  totalDisponible: number;
+  /**
+   * Comprado y disponible por unidad (galones primero): una factura con
+   * diésel y aceite no suma galones con cajas.
+   */
+  porUnidad: CantidadesDeCompra[];
   /** `true` si la factura difiere de la suma de las líneas (más de medio centavo). */
   difiereDeFactura: boolean;
+}
+
+export interface CantidadesDeCompra {
+  unidad: Unidad;
+  comprado: number;
+  disponible: number;
 }
 
 /** Totales de todas las compras de un filtro, sin el tope del listado. */
@@ -281,9 +291,12 @@ export interface FilaLedgerProveedor {
   compraId: ID;
   numeroFactura: string | null;
   proveedor: Proveedor | null;
-  /** Cantidad total de la factura; solo viene en la fila de apertura. */
-  cantidad: number | null;
-  /** Precio implícito (valorFactura ÷ cantidad); solo en la apertura. */
+  /**
+   * Cantidades de la factura por unidad; solo en la apertura (vacío en los
+   * abonos). Una factura con galones y cajas trae las dos, sin sumarlas.
+   */
+  cantidades: CantidadEnUnidad[];
+  /** Precio implícito (valorFactura ÷ cantidad); solo en la apertura de una factura de una sola unidad. */
   precioUnitario: number | null;
   /** Cargo a la cuenta: el valor de la factura, solo en la apertura. */
   cargo: number | null;

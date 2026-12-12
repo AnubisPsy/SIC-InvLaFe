@@ -1,7 +1,8 @@
-import { formatearFecha } from "@invlafe/core";
+import { TEXTO_UNIDAD, formatearFecha } from "@invlafe/core";
 import type ExcelJS from "exceljs";
 import logoUrl from "../../assets/logo-inversioneslafe.png";
 import {
+  esCantidadReporte,
   nombreArchivoReporte,
   type CeldaReporte,
   type ColumnaReporte,
@@ -39,11 +40,16 @@ function aplicarValorCelda(celda: ExcelJS.Cell, valor: CeldaReporte, columna: Co
       celda.numFmt = "dd/mm/yyyy";
       celda.alignment = { horizontal: "right" };
       break;
-    case "cantidad":
-      celda.value = valor as number;
-      celda.numFmt = "#,##0.00";
+    case "cantidad": {
+      // Cada celda queda como número, con la unidad en el formato: la columna
+      // se puede filtrar, y sumar si es de una sola unidad.
+      const unidad = esCantidadReporte(valor) ? valor.unidad : columna.unidad;
+      if (esCantidadReporte(valor)) celda.value = valor.valor;
+      else celda.value = valor as number | string;
+      celda.numFmt = unidad ? `#,##0.00 "${TEXTO_UNIDAD[unidad].plural}"` : "#,##0.00";
       celda.alignment = { horizontal: "right" };
       break;
+    }
     case "moneda":
       celda.value = valor as number;
       celda.numFmt = '"L" #,##0.00';

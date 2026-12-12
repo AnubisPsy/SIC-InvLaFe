@@ -1,6 +1,6 @@
 import {
   MAXIMO_LINEAS_COMPRA,
-  formatearCantidad,
+  formatearCantidades,
   formatearMonto,
   hoyISO,
   parsearNumero,
@@ -109,9 +109,17 @@ export function ModalNuevaCompra({
     ? (parsearNumero(cabecera.valorFactura) ?? 0)
     : sugerido;
 
-  const totalGalones = lineasNumericas.reduce(
-    (total, linea) => total + linea.cantidadComprada,
-    0,
+  const unidadDelProducto = (productoId: string) => {
+    const producto = productos.data?.find((p) => p.id === productoId);
+    return producto ? producto.unidad : null;
+  };
+
+  // Por unidad: una factura con diésel y aceite no suma galones con cajas.
+  const totalComprado = formatearCantidades(
+    lineasNumericas.flatMap((linea) => {
+      const unidad = unidadDelProducto(linea.productoId);
+      return unidad ? [{ unidad, cantidad: linea.cantidadComprada }] : [];
+    }),
   );
 
   const opcionesProveedor = useMemo(
@@ -257,6 +265,7 @@ export function ModalNuevaCompra({
             return {
               clave: linea.clave,
               productoId: linea.productoId,
+              unidad: unidadDelProducto(linea.productoId),
               cantidad: linea.cantidadComprada,
               precioUnitario: linea.precioUnitario,
               subtotal: numerica
@@ -331,7 +340,7 @@ export function ModalNuevaCompra({
               <Typography
                 sx={{ fontSize: 14, fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "text.primary" }}
               >
-                {formatearCantidad(totalGalones)}
+                {totalComprado}
               </Typography>
             </Stack>
             <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>

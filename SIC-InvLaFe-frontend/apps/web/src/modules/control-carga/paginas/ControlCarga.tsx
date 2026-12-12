@@ -1,6 +1,8 @@
 import {
   MODULOS,
   formatearCantidad,
+  textoOtrasUnidades,
+  unidadDe,
   formatearFecha,
   formatearMonto,
   type FiltroVentas,
@@ -134,9 +136,9 @@ export function ControlCarga() {
         { encabezado: "# Factura", tipo: "texto" },
         { encabezado: "Detalle (barriles)", tipo: "texto" },
         { encabezado: "Precio", tipo: "moneda" },
-        { encabezado: "Regular", tipo: "cantidad" },
-        { encabezado: "Diesel", tipo: "cantidad" },
-        { encabezado: "Kero", tipo: "cantidad" },
+        { encabezado: "Regular", tipo: "cantidad", unidad: "gal" },
+        { encabezado: "Diesel", tipo: "cantidad", unidad: "gal" },
+        { encabezado: "Kero", tipo: "cantidad", unidad: "gal" },
         { encabezado: "Val. lubricante", tipo: "moneda" },
         { encabezado: "Val. combustible", tipo: "moneda" },
         { encabezado: "Total", tipo: "moneda" },
@@ -232,9 +234,9 @@ export function ControlCarga() {
             <TarjetaMetrica
               icono={<Fuel size={20} aria-hidden />}
               etiqueta="Galones despachados"
-              valor={formatearCantidad(totales.galones)}
-              // El aceite no es combustible: va aparte, y solo si hay en el filtro.
-              secundario={totales.aceite > 0 ? `Aceite: ${formatearCantidad(totales.aceite)}` : undefined}
+              valor={formatearCantidad(totales.galones, "gal")}
+              // Lo que no se mide en galones (el aceite, en cajas) va aparte, y solo si hay en el filtro.
+              secundario={textoOtrasUnidades(totales.otros)}
               nota={`${totales.ventas} venta(s) en el periodo`}
             />
             <TarjetaMetrica
@@ -359,7 +361,7 @@ export function ControlCarga() {
                       {venta.detalle && <Subtexto>Barriles: {venta.detalle}</Subtexto>}
                     </Box>
                   </Celda>
-                  <CeldaNumero etiqueta="Cantidad">{formatearCantidad(venta.cantidad)}</CeldaNumero>
+                  <CeldaNumero etiqueta="Cantidad">{formatearCantidad(venta.cantidad, unidadDe(venta.lote?.producto?.unidad))}</CeldaNumero>
                   <CeldaNumero etiqueta="Precio">{formatearMonto(venta.precioUnitario)}</CeldaNumero>
                   <CeldaNumero etiqueta="Total" destacado>
                     {formatearMonto(venta.valorTotal)}
@@ -408,7 +410,7 @@ export function ControlCarga() {
         }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
-          Se eliminará la venta y los galones volverán al lote de origen. Solo es
+          Se eliminará la venta y la cantidad volverá al lote de origen. Solo es
           posible si la venta todavía no tiene abonos del cliente.
         </Typography>
       </ModalConfirmacion>
