@@ -192,7 +192,7 @@ export interface ResumenVentas {
   facturado: number;
   /** Lo cobrado de esas ventas: total menos saldo, sin bajar de cero. */
   cobrado: number;
-  /** Porcentaje de lo facturado que ya se cobró, entero. */
+  /** Porcentaje de lo facturado que ya se cobró, sin redondear (el formato es de la pantalla). */
   porcentaje_cobrado: number;
   por_cobrar: number;
   clientes_atendidos: number;
@@ -234,7 +234,7 @@ export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas
     aceite: Number(fila?.aceite ?? 0),
     facturado,
     cobrado,
-    porcentaje_cobrado: facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0,
+    porcentaje_cobrado: facturado > 0 ? (cobrado / facturado) * 100 : 0,
     por_cobrar: Number(fila?.por_cobrar ?? 0),
     clientes_atendidos: Number(fila?.clientes_atendidos ?? 0),
     clientes_con_saldo: Number(fila?.clientes_con_saldo ?? 0),

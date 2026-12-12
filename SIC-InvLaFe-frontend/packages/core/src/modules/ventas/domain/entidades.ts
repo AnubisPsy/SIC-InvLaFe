@@ -96,7 +96,7 @@ export interface ResumenVentas {
   facturado: number;
   /** Lo cobrado de esas ventas (total menos saldo). */
   cobrado: number;
-  /** Porcentaje de lo facturado que ya se cobró, entero. */
+  /** Porcentaje de lo facturado que ya se cobró, sin redondear: se muestra con `formatearPorcentaje`. */
   porcentajeCobrado: number;
   porCobrar: number;
   clientesAtendidos: number;

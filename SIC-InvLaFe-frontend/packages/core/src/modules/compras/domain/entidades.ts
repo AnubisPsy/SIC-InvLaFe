@@ -98,7 +98,7 @@ export interface ResumenCompras {
   saldo: number;
   /** Facturas sin saldar: pendientes o con abono parcial. */
   porSaldar: number;
-  /** Porcentaje de lo facturado que ya se pagó, entero. */
+  /** Porcentaje de lo facturado que ya se pagó, sin redondear: se muestra con `formatearPorcentaje`. */
   porcentajePagado: number;
   proveedoresConSaldo: number;
 }

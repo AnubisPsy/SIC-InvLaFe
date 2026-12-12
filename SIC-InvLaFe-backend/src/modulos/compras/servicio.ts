@@ -276,7 +276,7 @@ export interface ResumenCompras {
   saldo: number;
   /** Facturas que no están saldadas (pendientes o con abono parcial). */
   por_saldar: number;
-  /** Porcentaje de lo facturado que ya se pagó, entero. */
+  /** Porcentaje de lo facturado que ya se pagó, sin redondear (el formato es de la pantalla). */
   porcentaje_pagado: number;
   proveedores_con_saldo: number;
 }
@@ -311,7 +311,7 @@ export async function resumirCompras(filtro: FiltroCompras): Promise<ResumenComp
   return {
     ...resumen,
     porcentaje_pagado:
-      resumen.facturado > 0 ? Math.round((resumen.pagado / resumen.facturado) * 100) : 0,
+      resumen.facturado > 0 ? (resumen.pagado / resumen.facturado) * 100 : 0,
   };
 }
 

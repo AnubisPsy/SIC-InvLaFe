@@ -135,3 +135,19 @@ export function formatearCantidad(valor: number): string {
   }).format(redondearCantidad(valor));
   return `${numero} ${CONFIG_REGIONAL.unidadCantidad}`;
 }
+
+/**
+ * Porcentaje para una tarjeta: entero desde 10%, con un decimal por debajo
+ * («0.6%») y «<0.1%» si hay algo pero no alcanza a mostrarse: nunca «0%»
+ * cuando ya se pagó o cobró algo.
+ */
+export function formatearPorcentaje(valor: number): string {
+  if (!Number.isFinite(valor) || valor <= 0) return "0%";
+  if (valor < 0.1) return "<0.1%";
+  const decimales = redondear(valor, 1) < 10 ? 1 : 0;
+  const numero = new Intl.NumberFormat(CONFIG_REGIONAL.locale, {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  }).format(redondear(valor, decimales));
+  return `${numero}%`;
+}

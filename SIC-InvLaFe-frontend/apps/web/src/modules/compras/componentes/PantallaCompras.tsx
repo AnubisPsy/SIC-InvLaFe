@@ -2,6 +2,7 @@ import {
   formatearCantidad,
   formatearFecha,
   formatearMonto,
+  formatearPorcentaje,
   MOVIMIENTOS_PROVEEDOR_VACIOS,
   RESUMEN_COMPRAS_VACIO,
   type ClaveModulo,
@@ -297,7 +298,7 @@ export function PantallaCompras({
               icono={<Banknote size={20} aria-hidden />}
               etiqueta="Total pagado"
               valor={formatearMonto(totales.pagado)}
-              nota={`${totales.porcentajePagado}% de lo facturado`}
+              nota={`${formatearPorcentaje(totales.porcentajePagado)} de lo facturado`}
               tono="exito"
             />
             <TarjetaMetrica

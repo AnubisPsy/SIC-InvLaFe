@@ -3,6 +3,7 @@ import {
   MOVIMIENTOS_CLIENTE_VACIOS,
   formatearFecha,
   formatearMonto,
+  formatearPorcentaje,
   type FiltroVentas,
   type VentaDetalle,
 } from "@invlafe/core";
@@ -182,7 +183,7 @@ export function Cobros() {
           icono={<CheckCircle2 size={20} aria-hidden />}
           etiqueta="Cobrado en el periodo"
           valor={formatearMonto(totales?.cobrado ?? 0)}
-          nota={`${totales?.porcentajeCobrado ?? 0}% de lo facturado`}
+          nota={`${formatearPorcentaje(totales?.porcentajeCobrado ?? 0)} de lo facturado`}
           tono="exito"
         />
         <TarjetaMetrica
