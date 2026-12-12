@@ -127,7 +127,7 @@ export function ControlCarga() {
    * El reporte (una fila por factura, como la hoja del negocio) lo arma el
    * backend con todas las ventas del filtro; se pide solo al exportar.
    */
-  function construirReporte({ filas, totales: totalesReporte }: ReporteCarga): ReporteExportable {
+  function construirReporte({ productos, filas, totales: totalesReporte }: ReporteCarga): ReporteExportable {
     return {
       ...datosReporte,
       columnas: [
@@ -136,9 +136,8 @@ export function ControlCarga() {
         { encabezado: "# Factura", tipo: "texto" },
         { encabezado: "Detalle (barriles)", tipo: "texto" },
         { encabezado: "Precio", tipo: "moneda" },
-        { encabezado: "Regular", tipo: "cantidad", unidad: "gal" },
-        { encabezado: "Diesel", tipo: "cantidad", unidad: "gal" },
-        { encabezado: "Kero", tipo: "cantidad", unidad: "gal" },
+        // Una columna por producto despachado en el filtro, con su unidad: sin nombres fijos.
+        ...productos.map((producto) => ({ encabezado: producto.nombre, tipo: "cantidad" as const, unidad: producto.unidad })),
         { encabezado: "Val. lubricante", tipo: "moneda" },
         { encabezado: "Val. combustible", tipo: "moneda" },
         { encabezado: "Total", tipo: "moneda" },
@@ -151,9 +150,7 @@ export function ControlCarga() {
         f.numeroFactura ?? "—",
         f.detalle ?? "—",
         f.precio,
-        f.regular > 0 ? f.regular : null,
-        f.diesel > 0 ? f.diesel : null,
-        f.kero > 0 ? f.kero : null,
+        ...productos.map((producto) => f.cantidades[producto.id] || null),
         f.valorLubricante > 0 ? f.valorLubricante : null,
         f.valorCombustible > 0 ? f.valorCombustible : null,
         f.total,
@@ -166,9 +163,7 @@ export function ControlCarga() {
         "",
         "",
         null,
-        null,
-        null,
-        null,
+        ...productos.map(() => null),
         totalesReporte.lubricante,
         totalesReporte.combustible,
         totalesReporte.total,

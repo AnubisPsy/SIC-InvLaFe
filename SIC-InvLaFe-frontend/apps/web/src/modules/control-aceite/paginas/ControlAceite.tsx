@@ -1,4 +1,4 @@
-import { MODULOS, PRODUCTOS, claveDeProducto } from "@invlafe/core";
+import { MODULOS, esAceite } from "@invlafe/core";
 import { useProductos } from "@invlafe/query";
 import { Box } from "@mui/material";
 import { Alerta, Cargador } from "../../../shared/ui";
@@ -14,9 +14,7 @@ import { PantallaCompras } from "../../compras/componentes/PantallaCompras";
 export function ControlAceite() {
   const productos = useProductos();
 
-  const aceite = (productos.data ?? []).find(
-    (producto) => claveDeProducto(producto) === PRODUCTOS.ACEITE,
-  );
+  const aceite = (productos.data ?? []).find(esAceite);
 
   if (productos.isPending) return <Cargador etiqueta="Cargando el catálogo…" />;
 

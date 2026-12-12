@@ -1,6 +1,5 @@
 import { ErrorNoEncontrado } from "../../../shared/errores";
 import type { ID } from "../../../shared/tipos";
-import { PRODUCTOS } from "../../catalogos/domain/entidades";
 import type { CasosUsoCatalogos } from "../../catalogos/application/casos-uso";
 import type {
   Compra,
@@ -75,14 +74,11 @@ export function crearCasosUsoCompras(deps: {
    */
   async function resolverProductoIds(filtro: {
     productoIds?: ID[];
-    soloProducto?: "aceite" | "combustible";
+    soloProducto?: "aceite";
   }): Promise<ID[] | undefined> {
     if (filtro.productoIds?.length) return filtro.productoIds;
     if (!filtro.soloProducto) return undefined;
-
-    return filtro.soloProducto === "aceite"
-      ? catalogos.idsDeProducto(PRODUCTOS.ACEITE)
-      : catalogos.idsDeCombustible();
+    return catalogos.idsDeAceite();
   }
 
   /**

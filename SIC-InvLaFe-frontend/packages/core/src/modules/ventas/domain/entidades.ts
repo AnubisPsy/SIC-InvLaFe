@@ -1,3 +1,4 @@
+import type { ProductoColumna } from "../../catalogos/domain/entidades";
 import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
 import {
@@ -115,14 +116,13 @@ export interface FilaReporteCarga {
   fecha: FechaISO;
   numeroFactura: string | null;
   cliente: { id: ID; nombre: string } | null;
-  /** «Regular: 25x60 · Diesel: 10x60», o null si nadie anotó el desglose. */
+  /** «Regular: 25x60 · Diesel: 10x60» (producto: desglose), o null si nadie lo anotó. */
   detalle: string | null;
   /** Precio por galón del combustible (valor ÷ galones); null sin combustible. */
   precio: number | null;
   galonaje: number;
-  regular: number;
-  diesel: number;
-  kero: number;
+  /** Cantidad de cada producto de `ReporteCarga.productos`, por id; sin la clave si no llevó. */
+  cantidades: Record<ID, number>;
   valorLubricante: number;
   valorCombustible: number;
   total: number;
@@ -131,6 +131,8 @@ export interface FilaReporteCarga {
 }
 
 export interface ReporteCarga {
+  /** Columnas de cantidad: los productos despachados en el filtro, galones primero. */
+  productos: ProductoColumna[];
   filas: FilaReporteCarga[];
   totales: { lubricante: number; combustible: number; total: number; totalAbonado: number };
 }

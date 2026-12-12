@@ -156,7 +156,7 @@ export interface FiltroCompras extends RangoFechas {
   /** Resuelto por el caso de uso a partir de `soloProducto`. */
   productoIds?: ID[];
   /** Filtra por la clave de negocio del producto; lo usa "Control de aceite". */
-  soloProducto?: "aceite" | "combustible";
+  soloProducto?: "aceite";
   estadoPago?: EstadoPago;
   busqueda?: string;
   limite?: number;
@@ -173,7 +173,7 @@ export interface FiltroLotes extends RangoFechas {
   proveedorId?: ID;
   productoId?: ID;
   productoIds?: ID[];
-  soloProducto?: "aceite" | "combustible";
+  soloProducto?: "aceite";
   /** Solo líneas con existencia > 0, para el selector de ventas. */
   soloDisponibles?: boolean;
   /** Factura, proveedor o producto. La aplica el backend del cuadre (`/api/cuadre`). */

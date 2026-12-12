@@ -89,9 +89,7 @@ interface FilaPorFactura {
   detalle: string | null;
   precio: number | string | null;
   galonaje: number | string;
-  regular: number | string;
-  diesel: number | string;
-  kero: number | string;
+  cantidades: Record<string, number | string>;
   valor_lubricante: number | string;
   valor_combustible: number | string;
   total: number | string;
@@ -100,6 +98,7 @@ interface FilaPorFactura {
 }
 
 interface RespuestaPorFactura {
+  productos: { id: string | number; nombre: string; unidad: string }[];
   filas: FilaPorFactura[];
   totales: {
     lubricante: number | string;
@@ -154,9 +153,9 @@ const aFilaReporteCarga = (fila: FilaPorFactura): FilaReporteCarga => ({
   detalle: fila.detalle,
   precio: fila.precio === null ? null : aNumero(fila.precio),
   galonaje: aNumero(fila.galonaje),
-  regular: aNumero(fila.regular),
-  diesel: aNumero(fila.diesel),
-  kero: aNumero(fila.kero),
+  cantidades: Object.fromEntries(
+    Object.entries(fila.cantidades ?? {}).map(([id, cantidad]) => [String(id), aNumero(cantidad)]),
+  ),
   valorLubricante: aNumero(fila.valor_lubricante),
   valorCombustible: aNumero(fila.valor_combustible),
   total: aNumero(fila.total),
@@ -237,6 +236,7 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
         { contexto: "armar el reporte de despachos" },
       );
       return {
+        productos: r.productos.map((p) => ({ id: aId(p.id), nombre: p.nombre, unidad: unidadDe(p.unidad) })),
         filas: r.filas.map(aFilaReporteCarga),
         totales: {
           lubricante: aNumero(r.totales.lubricante),

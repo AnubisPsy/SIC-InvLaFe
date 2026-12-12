@@ -1,3 +1,4 @@
+import type { ProductoColumna } from "../../catalogos/domain/entidades";
 import type { FiltroLotes, LoteCompraDetalle } from "../../compras/domain/entidades";
 import type { FechaISO, ID } from "../../../shared/tipos";
 import type { Unidad } from "../../../shared/unidades";
@@ -87,11 +88,7 @@ export const RESUMEN_CUADRE_VACIO: ResumenCuadre = {
 };
 
 /** Un producto con movimiento en el reporte: una columna de cantidad y otra de existencia. */
-export interface ProductoMovimiento {
-  id: ID;
-  nombre: string;
-  unidad: Unidad;
-}
+export type ProductoMovimiento = ProductoColumna;
 
 /** Una compra (entrada) o una venta (salida), con la existencia corrida de cada producto. */
 export interface FilaMovimientoCuadre {
