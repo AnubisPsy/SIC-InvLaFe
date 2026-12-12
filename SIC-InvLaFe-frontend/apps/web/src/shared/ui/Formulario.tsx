@@ -232,6 +232,11 @@ export interface PropsSelector
   extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "children"> {
   opciones: readonly OpcionSelector[];
   marcador?: string;
+  /**
+   * El marcador se puede volver a elegir: en un filtro, «Todos» es una opción
+   * más. En un formulario queda deshabilitado (hay que elegir algo).
+   */
+  marcadorSeleccionable?: boolean;
   error?: boolean;
   sx?: SxProps<Theme>;
 }
@@ -239,6 +244,7 @@ export interface PropsSelector
 export function Selector({
   opciones,
   marcador = "Selecciona una opción",
+  marcadorSeleccionable = false,
   error = false,
   className,
   sx,
@@ -255,7 +261,7 @@ export function Selector({
       input={<OutlinedInput />}
       {...(resto as NativeSelectProps)}
     >
-      <option value="" disabled>
+      <option value="" disabled={!marcadorSeleccionable}>
         {marcador}
       </option>
       {opciones.map((opcion) => (
