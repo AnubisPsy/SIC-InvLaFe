@@ -1,15 +1,16 @@
-import { RESUMEN_CUADRE_VACIO, type FiltroLotes } from "@invlafe/core";
+import { RESUMEN_CUADRE_VACIO, type FiltroCuadre, type ID } from "@invlafe/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
 
 /**
- * Cuadre de galones: cada lote con sus ventas y el resumen agregado.
+ * Cuadre de galones: cada lote con sus cifras y el resumen agregado (las
+ * ventas de un lote se piden al abrirlo, con `useVentasDeLote`).
  *
  * Las cifras y el resumen los calcula el backend (`GET /api/cuadre`) sobre el
  * mismo conjunto de lotes; aquí solo se separan para la pantalla.
  */
-export function useCuadre(filtro?: FiltroLotes) {
+export function useCuadre(filtro?: FiltroCuadre) {
   const core = useCore();
 
   const consulta = useQuery({
@@ -25,6 +26,15 @@ export function useCuadre(filtro?: FiltroLotes) {
     data: consulta.data?.lotes,
     resumen: consulta.data?.resumen ?? RESUMEN_CUADRE_VACIO,
   };
+}
+
+/** Las ventas de un lote del cuadre, al abrirlo (con el permiso de Cuadre). */
+export function useVentasDeLote(loteCompraId: ID) {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.ventas.deLote(loteCompraId),
+    queryFn: () => core.inventario.ventasDeLote(loteCompraId),
+  });
 }
 
 /** Lo abierto hoy, ya calculado y filtrado por permisos en el backend. */

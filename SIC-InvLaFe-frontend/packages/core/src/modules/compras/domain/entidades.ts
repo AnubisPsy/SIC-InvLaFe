@@ -205,12 +205,6 @@ export function cantidadDespachada(lote: LoteCompra): number {
   return redondearCantidad(Math.max(lote.cantidadComprada - lote.cantidadDisponible, 0));
 }
 
-/** Porcentaje de la línea consumido, para las barras de progreso del cuadre. */
-export function porcentajeConsumido(lote: LoteCompra): number {
-  if (lote.cantidadComprada <= 0) return 0;
-  return Math.min(100, (cantidadDespachada(lote) / lote.cantidadComprada) * 100);
-}
-
 export function loteAgotado(lote: LoteCompra): boolean {
   return lote.cantidadDisponible <= 0.0001;
 }

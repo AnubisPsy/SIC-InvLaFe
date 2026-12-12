@@ -1,16 +1,17 @@
 import {
-  PRODUCTOS,
   SEPARADOR_UNIDADES,
-  claveDeProducto,
   formatearCantidad,
-  textoOtrasUnidades,
-  unidadDe,
   formatearFecha,
   formatearMonto,
-  porcentajeConsumido,
+  formatearPorcentaje,
+  textoOtrasUnidades,
+  unidadDe,
   type CuadreLote,
+  type FiltroCuadre,
+  type MovimientosCuadre,
+  type Unidad,
 } from "@invlafe/core";
-import { useCuadre, useProductos, useProveedores } from "@invlafe/query";
+import { useCore, useCuadre, useProductos, useProveedores, useVentasDeLote } from "@invlafe/query";
 import { Box, Stack, Typography } from "@mui/material";
 import { ChevronDown, Scale, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -41,95 +42,42 @@ import {
   type ReporteExportable,
 } from "../../../shared/utiles/reportes";
 
-interface FilaCuadreReporte {
-  clave: string;
-  fecha: string;
-  detalle: "Compra" | "Venta";
-  contraparte: string | null;
-  numeroFactura: string | null;
-  regular: number;
-  diesel: number;
-  invRegular: number;
-  invDiesel: number;
-  depositoCliente: number | null;
-}
-
-/**
- * Aplana los lotes del cuadre en un solo ledger cronológico, igual que la
- * hoja "CUADRE DE GALONES CARGADOS": cada compra suma al inventario, cada
- * venta lo resta, y las columnas Inv. Regular / Inv. Diesel llevan el
- * corrido — no el saldo de un lote suelto. Solo alimenta la exportación.
- */
 const contarLotes = (n: number) => (n === 1 ? "1 lote" : `${n} lotes`);
 
-function construirLedgerCuadre(cuadres: readonly CuadreLote[]): FilaCuadreReporte[] {
-  interface Evento {
-    fecha: string;
-    creadoEn: string;
-    tipo: "Compra" | "Venta";
-    productoClave: ReturnType<typeof claveDeProducto>;
-    cantidad: number;
-    contraparte: string | null;
-    numeroFactura: string | null;
-    depositoCliente: number | null;
-  }
+const SLUG_REPORTE = "cuadre-galones";
 
-  const eventos: Evento[] = [];
-
-  for (const cuadre of cuadres) {
-    const { lote } = cuadre;
-    eventos.push({
-      fecha: lote.fecha,
-      creadoEn: lote.creadoEn,
-      tipo: "Compra",
-      productoClave: claveDeProducto(lote.producto),
-      cantidad: lote.cantidadComprada,
-      contraparte: lote.proveedor?.nombre ?? null,
-      numeroFactura: lote.numeroFactura,
-      depositoCliente: null,
-    });
-
-    for (const venta of cuadre.ventas) {
-      eventos.push({
-        fecha: venta.fecha,
-        creadoEn: venta.creadoEn,
-        tipo: "Venta",
-        productoClave: claveDeProducto(lote.producto),
-        cantidad: venta.cantidad,
-        contraparte: venta.cliente?.nombre ?? null,
-        numeroFactura: venta.numeroFactura,
-        depositoCliente: venta.totalCobrado,
-      });
-    }
-  }
-
-  eventos.sort((a, b) =>
-    a.fecha === b.fecha
-      ? a.creadoEn.localeCompare(b.creadoEn)
-      : a.fecha.localeCompare(b.fecha),
-  );
-
-  let invRegular = 0;
-  let invDiesel = 0;
-
-  return eventos.map((evento, indice) => {
-    const signo = evento.tipo === "Compra" ? 1 : -1;
-    if (evento.productoClave === PRODUCTOS.REGULAR) invRegular += signo * evento.cantidad;
-    else if (evento.productoClave === PRODUCTOS.DIESEL) invDiesel += signo * evento.cantidad;
-
-    return {
-      clave: `${evento.tipo}-${indice}`,
-      fecha: evento.fecha,
-      detalle: evento.tipo,
-      contraparte: evento.contraparte,
-      numeroFactura: evento.numeroFactura,
-      regular: evento.productoClave === PRODUCTOS.REGULAR ? evento.cantidad : 0,
-      diesel: evento.productoClave === PRODUCTOS.DIESEL ? evento.cantidad : 0,
-      invRegular,
-      invDiesel,
-      depositoCliente: evento.depositoCliente,
-    };
-  });
+/**
+ * El reporte «Cuadre de galones cargados»: una fila por compra o venta, con
+ * la existencia corrida de cada producto. Lo arma el backend con todos los
+ * lotes del filtro; las columnas salen de los productos con movimiento (cada
+ * una con su unidad), no de nombres fijos.
+ */
+function construirReporte(
+  { productos, filas }: MovimientosCuadre,
+  periodo: { desde: string; hasta: string },
+): ReporteExportable {
+  return {
+    titulo: "Cuadre de galones cargados",
+    desde: periodo.desde,
+    hasta: periodo.hasta,
+    slug: SLUG_REPORTE,
+    columnas: [
+      { encabezado: "Fecha", tipo: "fecha" },
+      { encabezado: "Detalle", tipo: "texto" },
+      { encabezado: "Cliente / Proveedor", tipo: "texto" },
+      { encabezado: "# Factura", tipo: "texto" },
+      ...productos.map((producto) => ({ encabezado: producto.nombre, tipo: "cantidad" as const, unidad: producto.unidad })),
+      ...productos.map((producto) => ({ encabezado: `Inv. ${producto.nombre}`, tipo: "cantidad" as const, unidad: producto.unidad })),
+    ],
+    filas: filas.map((fila) => [
+      fechaISOaDate(fila.fecha),
+      fila.tipo === "compra" ? "Compra" : "Venta",
+      fila.contraparte ?? "—",
+      fila.numeroFactura ?? "—",
+      ...productos.map((producto) => (fila.productoId === producto.id ? fila.cantidad : null)),
+      ...productos.map((producto) => fila.existencias[producto.id] ?? 0),
+    ]),
+  };
 }
 
 /**
@@ -149,13 +97,21 @@ export function Cuadre() {
   const productos = useProductos();
   const previsualizar = usePrevisualizarPdf();
 
-  const consulta = useCuadre({
-    desde: filtros.desde,
-    hasta: filtros.hasta,
-    busqueda: filtros.busqueda,
-    ...(proveedorId ? { proveedorId } : {}),
-    ...(productoId ? { productoId } : {}),
-  });
+  const core = useCore();
+  const filtroCuadre: FiltroCuadre = useMemo(
+    () => ({
+      desde: filtros.desde,
+      hasta: filtros.hasta,
+      busqueda: filtros.busqueda,
+      ...(proveedorId ? { proveedorId } : {}),
+      ...(productoId ? { productoId } : {}),
+    }),
+    [filtros.desde, filtros.hasta, filtros.busqueda, proveedorId, productoId],
+  );
+  const consulta = useCuadre(filtroCuadre);
+  /** El reporte se pide al exportar: lo arma el backend con todo el filtro. */
+  const pedirReporte = async () =>
+    construirReporte(await core.inventario.movimientosCuadre(filtroCuadre), filtros);
 
   const { resumen } = consulta;
   // Lo que no se mide en galones (el aceite, en cajas), aparte y solo si hay en el filtro.
@@ -179,37 +135,6 @@ export function Cuadre() {
   // suelto crearía un array nuevo por render y anularía el `useMemo` de abajo.
   const cuadres = useMemo(() => consulta.data ?? [], [consulta.data]);
 
-  const filasReporte = useMemo(() => construirLedgerCuadre(cuadres), [cuadres]);
-
-  function construirReporte(): ReporteExportable {
-    return {
-      titulo: "Cuadre de galones cargados",
-      desde: filtros.desde,
-      hasta: filtros.hasta,
-      slug: "cuadre-galones",
-      columnas: [
-        { encabezado: "Fecha", tipo: "fecha" },
-        { encabezado: "Detalle", tipo: "texto" },
-        { encabezado: "Cliente / Proveedor", tipo: "texto" },
-        { encabezado: "# Factura", tipo: "texto" },
-        { encabezado: "Regular", tipo: "cantidad", unidad: "gal" },
-        { encabezado: "Diesel", tipo: "cantidad", unidad: "gal" },
-        { encabezado: "Inv. Regular", tipo: "cantidad", unidad: "gal" },
-        { encabezado: "Inv. Diesel", tipo: "cantidad", unidad: "gal" },
-      ],
-      filas: filasReporte.map((f) => [
-        fechaISOaDate(f.fecha),
-        f.detalle,
-        f.contraparte ?? "—",
-        f.numeroFactura ?? "—",
-        f.regular > 0 ? f.regular : null,
-        f.diesel > 0 ? f.diesel : null,
-        f.invRegular,
-        f.invDiesel,
-      ]),
-    };
-  }
-
   return (
     <>
       <EncabezadoPagina
@@ -217,22 +142,29 @@ export function Cuadre() {
         descripcion="Entradas por lote y salidas por venta. La diferencia debe ser cero: si no lo es, el lote se movió fuera del registro de ventas."
         acciones={
           <MenuExportar
-            deshabilitado={filasReporte.length === 0}
+            deshabilitado={cuadres.length === 0}
             alElegirPdf={() => {
-              const reporte = construirReporte();
+              // Título y nombre de archivo no dependen de las filas: se conocen antes de pedirlas.
+              const datos = { titulo: "Cuadre de galones cargados", desde: filtros.desde, hasta: filtros.hasta, slug: SLUG_REPORTE };
               previsualizar.abrir({
-                titulo: reporte.titulo,
-                nombreArchivo: nombreArchivoReporte(reporte),
+                titulo: datos.titulo,
+                nombreArchivo: nombreArchivoReporte(datos),
                 // jspdf solo se descarga cuando alguien exporta.
                 construir: async () => {
-                  const { construirDocumentoPdf } = await import("../../../shared/utiles/exportarPdf");
+                  const [reporte, { construirDocumentoPdf }] = await Promise.all([
+                    pedirReporte(),
+                    import("../../../shared/utiles/exportarPdf"),
+                  ]);
                   return construirDocumentoPdf(reporte);
                 },
               });
             }}
             alElegirExcel={async () => {
-              const { exportarReporteExcel } = await import("../../../shared/utiles/exportarExcel");
-              await exportarReporteExcel(construirReporte());
+              const [reporte, { exportarReporteExcel }] = await Promise.all([
+                pedirReporte(),
+                import("../../../shared/utiles/exportarExcel"),
+              ]);
+              await exportarReporteExcel(reporte);
             }}
           />
         }
@@ -264,7 +196,7 @@ export function Cuadre() {
           secundario={otrasUnidades("vendido")}
           nota={
             resumen.totalComprado > 0
-              ? `${Math.round((resumen.totalVendido / resumen.totalComprado) * 100)}% de lo comprado`
+              ? `${formatearPorcentaje(resumen.porcentajeDespachado)} de lo comprado`
               : undefined
           }
         />
@@ -380,7 +312,8 @@ function FichaCuadre({
   alAlternar: () => void;
 }) {
   const { lote } = cuadre;
-  const consumido = porcentajeConsumido(lote);
+  // El porcentaje lo calcula el backend; la barra solo lo acota a su ancho.
+  const consumido = Math.min(100, Math.max(0, cuadre.porcentajeDespachado));
   const unidad = unidadDe(lote.producto?.unidad);
 
   return (
@@ -465,7 +398,7 @@ function FichaCuadre({
             bgcolor: (tema) => (tema.palette.mode === "light" ? "grey.100" : "grey.800"),
           }}
           role="img"
-          aria-label={`${Math.round(consumido)} % del lote despachado`}
+          aria-label={`${formatearPorcentaje(cuadre.porcentajeDespachado)} del lote despachado`}
         >
           <Box
             sx={{
@@ -479,75 +412,82 @@ function FichaCuadre({
         </Box>
       </Box>
 
-      {abierto && (
-        <Box sx={{ borderTop: 1, borderColor: "divider", bgcolor: "action.hover", p: { xs: 2, sm: 2.5 } }}>
-          <Typography component="h3" sx={{ mb: 1.5, fontSize: 14, fontWeight: 500, color: "text.secondary" }}>
-            Salidas de este lote ({cuadre.ventas.length})
-          </Typography>
+      {abierto && <SalidasDeLote cuadre={cuadre} unidad={unidad} />}
+    </Box>
+  );
+}
 
-          {cuadre.ventas.length === 0 ? (
-            <Typography
-              sx={{
-                borderRadius: 3,
-                border: 1,
-                borderStyle: "dashed",
-                borderColor: "divider",
-                px: 2,
-                py: 3,
-                textAlign: "center",
-                fontSize: 14,
-                color: "text.secondary",
-              }}
-            >
-              Este lote todavía no tiene ventas asociadas.
-            </Typography>
-          ) : (
-            <Tabla>
-              <Cabecera>
-                <Fila>
-                  <Celda cabecera>Fecha</Celda>
-                  <Celda cabecera>Cliente</Celda>
-                  <Celda cabecera>Factura</Celda>
-                  <Celda cabecera alineacion="derecha">Cantidad</Celda>
-                  <Celda cabecera alineacion="derecha">Precio</Celda>
-                  <Celda cabecera alineacion="derecha">Total</Celda>
-                  <Celda cabecera alineacion="derecha">Saldo</Celda>
+/** Las ventas de un lote: se piden al abrirlo, no todas de entrada. */
+function SalidasDeLote({ cuadre, unidad }: { cuadre: CuadreLote; unidad: Unidad }) {
+  const consulta = useVentasDeLote(cuadre.lote.id);
+
+  return (
+    <Box sx={{ borderTop: 1, borderColor: "divider", bgcolor: "action.hover", p: { xs: 2, sm: 2.5 } }}>
+      <Typography component="h3" sx={{ mb: 1.5, fontSize: 14, fontWeight: 500, color: "text.secondary" }}>
+        Salidas de este lote{consulta.data ? ` (${consulta.data.length})` : ""}
+      </Typography>
+
+      <EstadoConsulta
+        consulta={consulta}
+        datos={consulta.data}
+        anuncio={(n) => (n === 1 ? "1 salida" : `${n} salidas`)}
+        vacio={
+          <Typography
+            sx={{
+              borderRadius: 3,
+              border: 1,
+              borderStyle: "dashed",
+              borderColor: "divider",
+              px: 2,
+              py: 3,
+              textAlign: "center",
+              fontSize: 14,
+              color: "text.secondary",
+            }}
+          >
+            Este lote todavía no tiene ventas asociadas.
+          </Typography>
+        }
+      >
+        {(ventas) => (
+          <Tabla>
+            <Cabecera>
+              <Fila>
+                <Celda cabecera>Fecha</Celda>
+                <Celda cabecera>Cliente</Celda>
+                <Celda cabecera>Factura</Celda>
+                <Celda cabecera alineacion="derecha">Cantidad</Celda>
+                <Celda cabecera alineacion="derecha">Precio</Celda>
+                <Celda cabecera alineacion="derecha">Total</Celda>
+                <Celda cabecera alineacion="derecha">Saldo</Celda>
+              </Fila>
+            </Cabecera>
+            <Cuerpo>
+              {ventas.map((venta) => (
+                <Fila key={venta.id}>
+                  <Celda sx={{ whiteSpace: "nowrap" }}>{formatearFecha(venta.fecha)}</Celda>
+                  <Celda>{venta.cliente?.nombre ?? "—"}</Celda>
+                  <Celda>{venta.numeroFactura ?? "—"}</Celda>
+                  <CeldaNumero>{formatearCantidad(venta.cantidad, unidad)}</CeldaNumero>
+                  <CeldaNumero>{formatearMonto(venta.precioUnitario)}</CeldaNumero>
+                  <CeldaNumero destacado>{formatearMonto(venta.valorTotal)}</CeldaNumero>
+                  <CeldaNumero>{formatearMonto(venta.saldoPendiente)}</CeldaNumero>
                 </Fila>
-              </Cabecera>
-              <Cuerpo>
-                {cuadre.ventas.map((venta) => (
-                  <Fila key={venta.id}>
-                    <Celda sx={{ whiteSpace: "nowrap" }}>
-                      {formatearFecha(venta.fecha)}
-                    </Celda>
-                    <Celda>{venta.cliente?.nombre ?? "—"}</Celda>
-                    <Celda>{venta.numeroFactura ?? "—"}</Celda>
-                    <CeldaNumero>{formatearCantidad(venta.cantidad, unidad)}</CeldaNumero>
-                    <CeldaNumero>{formatearMonto(venta.precioUnitario)}</CeldaNumero>
-                    <CeldaNumero destacado>
-                      {formatearMonto(venta.valorTotal)}
-                    </CeldaNumero>
-                    <CeldaNumero>{formatearMonto(venta.saldoPendiente)}</CeldaNumero>
-                  </Fila>
-                ))}
-                <Fila sx={{ bgcolor: "action.hover" }}>
-                  <Celda colSpan={3} sx={{ fontWeight: 500 }}>
-                    Totales
-                  </Celda>
-                  <CeldaNumero destacado>
-                    {formatearCantidad(cuadre.totalVendido, unidad)}
-                  </CeldaNumero>
-                  <Celda />
-                  <CeldaNumero destacado>
-                    {formatearMonto(cuadre.totalFacturado)}
-                  </CeldaNumero>
-                  <Celda />
-                </Fila>
-              </Cuerpo>
-            </Tabla>
-          )}
-        </Box>
-      )}
+              ))}
+              {/* Totales del backend (todas las ventas del lote), no de sumar estas filas. */}
+              <Fila sx={{ bgcolor: "action.hover" }}>
+                <Celda colSpan={3} sx={{ fontWeight: 500 }}>
+                  Totales
+                </Celda>
+                <CeldaNumero destacado>{formatearCantidad(cuadre.totalVendido, unidad)}</CeldaNumero>
+                <Celda />
+                <CeldaNumero destacado>{formatearMonto(cuadre.totalFacturado)}</CeldaNumero>
+                <Celda />
+              </Fila>
+            </Cuerpo>
+          </Tabla>
+        )}
+      </EstadoConsulta>
     </Box>
   );
 }

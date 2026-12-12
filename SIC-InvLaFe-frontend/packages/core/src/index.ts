@@ -99,7 +99,6 @@ export {
   RESUMEN_COMPRAS_VACIO,
   cantidadDespachada,
   loteAgotado,
-  porcentajeConsumido,
   validarAbonoProveedor,
   validarNuevaCompra,
   valorDeLinea,
@@ -148,6 +147,10 @@ export type { CasosUsoVentas } from "./modules/ventas/application/casos-uso";
 export {
   RESUMEN_CUADRE_VACIO,
   type CuadreLote,
+  type FiltroCuadre,
+  type FilaMovimientoCuadre,
+  type MovimientosCuadre,
+  type ProductoMovimiento,
   type ResultadoCuadre,
   type ResumenCuadre,
 } from "./modules/inventario/domain/entidades";
