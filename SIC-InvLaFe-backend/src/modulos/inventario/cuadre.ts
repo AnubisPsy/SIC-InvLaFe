@@ -1,5 +1,6 @@
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
+import { ordenarColumnas, type ProductoColumna } from "../../compartido/productos.js";
 import { UNIDAD_GALONES } from "../../compartido/unidades.js";
 import { SELECT_LOTE, normalizarLote, type FilaLote } from "../compras/servicio.js";
 
@@ -263,11 +264,7 @@ export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre
 // --- Reporte de movimientos --------------------------------------------------------
 
 /** Un producto con movimiento en el reporte: una columna de cantidad y otra de existencia. */
-export interface ProductoMovimiento {
-  id: string;
-  nombre: string;
-  unidad: string;
-}
+export type ProductoMovimiento = ProductoColumna;
 
 /**
  * Una fila del reporte «Cuadre de galones cargados»: una compra (entrada del
@@ -340,11 +337,7 @@ export async function movimientosCuadre(filtro: FiltroCuadre): Promise<ReporteMo
   for (const e of eventos) {
     if (!productos.has(e.producto_id)) productos.set(e.producto_id, { id: e.producto_id, nombre: e.producto, unidad: e.unidad });
   }
-  const columnas = [...productos.values()].sort((a, b) =>
-    a.unidad === b.unidad
-      ? a.nombre.localeCompare(b.nombre, "es")
-      : a.unidad === UNIDAD_GALONES ? -1 : b.unidad === UNIDAD_GALONES ? 1 : a.unidad.localeCompare(b.unidad),
-  );
+  const columnas = ordenarColumnas(productos.values());
 
   const corrido: Record<string, number> = Object.fromEntries(columnas.map((p) => [p.id, 0]));
   const filas = eventos.map((e): FilaMovimiento => {

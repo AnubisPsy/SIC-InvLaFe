@@ -76,13 +76,10 @@ export type {
 
 // --- Catálogos ---------------------------------------------------------------
 export {
-  PRODUCTOS,
-  claveDeProducto,
   esAceite,
-  esCombustible,
+  type ProductoColumna,
   validarContacto,
   validarProducto,
-  type ClaveProducto,
   type Cliente,
   type DatosContacto,
   type DatosProducto,

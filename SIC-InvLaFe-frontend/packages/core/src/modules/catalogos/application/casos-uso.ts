@@ -1,13 +1,12 @@
 import type { ID } from "../../../shared/tipos";
 import type {
-  ClaveProducto,
   Cliente,
   DatosContacto,
   DatosProducto,
   Producto,
   Proveedor,
 } from "../domain/entidades";
-import { claveDeProducto } from "../domain/entidades";
+import { esAceite } from "../domain/entidades";
 import type {
   RepositorioClientes,
   RepositorioProductos,
@@ -30,15 +29,11 @@ export interface CasosUsoCatalogos {
   actualizarProducto(id: ID, datos: DatosProducto): Promise<Producto>;
   eliminarProducto(id: ID): Promise<void>;
   /**
-   * Ids de los productos que corresponden a una clave de negocio.
-   *
-   * "Control de aceite" necesita filtrar lotes por producto, pero solo conoce
-   * la clave `aceite`; el id real lo asigna Postgres. Puede devolver varios si
-   * el catálogo tiene "Aceite" y "Lubricante" como filas distintas.
+   * Ids de los productos de «Control de aceite». El id cambia entre entornos;
+   * puede haber varios si el catálogo tiene «Aceite» y «Lubricante» como filas
+   * distintas.
    */
-  idsDeProducto(clave: ClaveProducto): Promise<ID[]>;
-  /** Complemento del anterior: todo lo que no es aceite. */
-  idsDeCombustible(): Promise<ID[]>;
+  idsDeAceite(): Promise<ID[]>;
 }
 
 export function crearCasosUsoCatalogos(deps: {
@@ -64,18 +59,9 @@ export function crearCasosUsoCatalogos(deps: {
     actualizarProducto: (id, datos) => productos.actualizar(id, datos),
     eliminarProducto: (id) => productos.eliminar(id),
 
-    async idsDeProducto(clave) {
+    async idsDeAceite() {
       const lista = await productos.listar();
-      return lista
-        .filter((producto) => claveDeProducto(producto) === clave)
-        .map((producto) => producto.id);
-    },
-
-    async idsDeCombustible() {
-      const lista = await productos.listar();
-      return lista
-        .filter((producto) => claveDeProducto(producto) !== "aceite")
-        .map((producto) => producto.id);
+      return lista.filter(esAceite).map((producto) => producto.id);
     },
   };
 }

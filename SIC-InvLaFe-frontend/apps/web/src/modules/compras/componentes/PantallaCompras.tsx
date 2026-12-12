@@ -82,7 +82,7 @@ export interface PropsPantallaCompras {
   tituloReporte?: string;
   descripcion: string;
   /** `"aceite"` restringe el módulo a ese producto; sin valor muestra todos. */
-  soloProducto?: "aceite" | "combustible";
+  soloProducto?: "aceite";
   /** Producto preseleccionado al crear una compra desde un módulo restringido. */
   productoFijo?: ID | null;
   nombreProducto?: string;

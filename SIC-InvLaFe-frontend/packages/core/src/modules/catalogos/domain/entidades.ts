@@ -30,55 +30,27 @@ export interface Producto {
 }
 
 /**
- * Productos que maneja el negocio. Los valores son la forma normalizada del
- * `productos.nombre` guardado en la base, no el id: el id lo asigna Postgres y
- * cambia entre entornos.
+ * Un producto como columna de un reporte. Los reportes no tienen productos
+ * fijos por nombre: las columnas las manda el backend con los productos que
+ * tienen movimiento en el filtro, galones primero, cada una con su unidad.
  */
-export const PRODUCTOS = {
-  REGULAR: "regular",
-  DIESEL: "diesel",
-  KERO: "kero",
-  ACEITE: "aceite",
-} as const;
-
-export type ClaveProducto = (typeof PRODUCTOS)[keyof typeof PRODUCTOS];
+export interface ProductoColumna {
+  id: ID;
+  nombre: string;
+  unidad: Unidad;
+}
 
 /**
- * Alias aceptados para cada producto. "Aceite" y "lubricante" son el mismo
- * producto para el negocio, y el nombre en base puede venir escrito de varias
- * formas ("Gasolina Regular", "Diésel", "Kerosene").
+ * Nombres con que el catálogo da de alta el aceite. Solo lo usa «Control de
+ * aceite» para encontrar su producto, y se va cuando los productos tengan
+ * categoría: ningún otro lugar del sistema deduce el producto por su nombre.
  */
-const ALIAS_PRODUCTO: Record<ClaveProducto, readonly string[]> = {
-  [PRODUCTOS.REGULAR]: ["regular", "gasolina", "gasolina_regular"],
-  [PRODUCTOS.DIESEL]: ["diesel", "gasoil", "gas_oil"],
-  [PRODUCTOS.KERO]: ["kero", "kerosene", "kerosen", "keroseno"],
-  [PRODUCTOS.ACEITE]: ["aceite", "lubricante", "aceites", "lubricantes"],
-};
+const NOMBRES_ACEITE: readonly string[] = ["aceite", "lubricante", "aceites", "lubricantes"];
 
-/** Deduce la clave de negocio a partir del nombre libre guardado en la base. */
-export function claveDeProducto(producto: Producto | null | undefined): ClaveProducto | null {
-  const nombre = normalizar(producto?.nombre);
-  if (!nombre) return null;
-
-  for (const [clave, alias] of Object.entries(ALIAS_PRODUCTO) as [
-    ClaveProducto,
-    readonly string[],
-  ][]) {
-    if (alias.some((valor) => nombre === valor || nombre.includes(valor))) {
-      return clave;
-    }
-  }
-  return null;
-}
-
-/** El módulo "Control de aceite" filtra por esto. */
+/** El producto de «Control de aceite» («Aceite», «Lubricante», «Aceite 15W-40»…). */
 export function esAceite(producto: Producto | null | undefined): boolean {
-  return claveDeProducto(producto) === PRODUCTOS.ACEITE;
-}
-
-export function esCombustible(producto: Producto | null | undefined): boolean {
-  const clave = claveDeProducto(producto);
-  return clave !== null && clave !== PRODUCTOS.ACEITE;
+  const nombre = normalizar(producto?.nombre);
+  return Boolean(nombre) && NOMBRES_ACEITE.some((valor) => nombre === valor || nombre.includes(valor));
 }
 
 // --- Entradas de escritura y sus reglas -------------------------------------
