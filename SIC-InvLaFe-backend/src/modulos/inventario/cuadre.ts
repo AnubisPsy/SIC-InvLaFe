@@ -42,18 +42,28 @@ export interface CuadreDeLote {
 export interface CuadreOtraUnidad {
   producto: string;
   unidad: string;
+  /** Lotes de este producto en el filtro. */
+  lotes: number;
+  /** De esos, los que aún tienen existencia. */
+  lotes_con_existencia: number;
   comprado: number;
   vendido: number;
   disponible: number;
 }
 
 /**
- * Los `total_*` son galones: solo suman productos en 'gal'. Los demás van
- * aparte en `otros`, uno por producto con su unidad: no se suman cajas con
- * galones.
+ * Los `total_*` son galones: solo suman productos en 'gal', y `lotes` y
+ * `lotes_con_existencia` cuentan solo lotes en galones, para que el conteo
+ * describa las mismas cifras. Los demás van aparte en `otros`, uno por
+ * producto con su unidad y sus lotes: no se suman cajas con galones.
+ *
+ * `lotes_descuadrados` cuenta lotes de cualquier unidad (es un conteo, no una
+ * cantidad); su denominador es `lotes_total`.
  */
 export interface ResumenCuadre {
   lotes: number;
+  lotes_con_existencia: number;
+  lotes_total: number;
   total_comprado: number;
   total_vendido: number;
   total_disponible: number;
@@ -182,7 +192,9 @@ export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre
   const { sql, valores } = sqlCuadre(filtro);
   const galones = marcadorDe(valores)(UNIDAD_GALONES);
   const fila = await consultarUno<Record<Exclude<keyof ResumenCuadre, "otros">, number>>(
-    `select count(*) as lotes,
+    `select isnull(sum(case when pr.unidad = ${galones} then 1 else 0 end), 0) as lotes,
+            isnull(sum(case when pr.unidad = ${galones} and q.disponible > 0 then 1 else 0 end), 0) as lotes_con_existencia,
+            count(*) as lotes_total,
             round(isnull(sum(case when pr.unidad = ${galones} then q.cantidad_comprada else 0 end), 0), 2) as total_comprado,
             round(isnull(sum(case when pr.unidad = ${galones} then q.total_vendido else 0 end), 0), 2) as total_vendido,
             round(isnull(sum(case when pr.unidad = ${galones} then q.disponible else 0 end), 0), 2) as total_disponible,
@@ -194,6 +206,8 @@ export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre
   );
   const otros = await consultar<CuadreOtraUnidad>(
     `select pr.nombre as producto, pr.unidad,
+            count(*) as lotes,
+            sum(case when q.disponible > 0 then 1 else 0 end) as lotes_con_existencia,
             round(sum(q.cantidad_comprada), 2) as comprado,
             round(sum(q.total_vendido), 2) as vendido,
             round(sum(q.disponible), 2) as disponible
@@ -207,12 +221,16 @@ export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre
   );
   return {
     lotes: Number(fila?.lotes ?? 0),
+    lotes_con_existencia: Number(fila?.lotes_con_existencia ?? 0),
+    lotes_total: Number(fila?.lotes_total ?? 0),
     total_comprado: Number(fila?.total_comprado ?? 0),
     total_vendido: Number(fila?.total_vendido ?? 0),
     total_disponible: Number(fila?.total_disponible ?? 0),
     otros: otros.map((o) => ({
       producto: o.producto,
       unidad: o.unidad,
+      lotes: Number(o.lotes),
+      lotes_con_existencia: Number(o.lotes_con_existencia),
       comprado: Number(o.comprado),
       vendido: Number(o.vendido),
       disponible: Number(o.disponible),

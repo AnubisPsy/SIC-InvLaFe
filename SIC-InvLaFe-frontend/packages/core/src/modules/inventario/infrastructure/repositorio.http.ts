@@ -22,10 +22,19 @@ interface RespuestaCuadre {
   lotes: FilaCuadre[];
   resumen: {
     lotes: number;
+    lotes_con_existencia: number;
+    lotes_total: number;
     total_comprado: number;
     total_vendido: number;
     total_disponible: number;
-    otros: { producto: string; unidad: string; comprado: number; vendido: number; disponible: number }[] | null;
+    otros: {
+      producto: string;
+      unidad: string;
+      lotes: number;
+      lotes_con_existencia: number;
+      comprado: number;       vendido: number;
+      disponible: number;
+    }[] | null;
     lotes_descuadrados: number;
   };
 }
@@ -61,12 +70,16 @@ export function crearRepositorioCuadre(api: ClienteApi): RepositorioCuadre {
         })),
         resumen: {
           lotes: r.resumen.lotes,
+          lotesConExistencia: r.resumen.lotes_con_existencia,
+          lotesTotal: r.resumen.lotes_total,
           totalComprado: aNumero(r.resumen.total_comprado),
           totalVendido: aNumero(r.resumen.total_vendido),
           totalDisponible: aNumero(r.resumen.total_disponible),
           otros: (r.resumen.otros ?? []).map((o) => ({
             producto: o.producto,
             unidad: unidadDe(o.unidad),
+            lotes: o.lotes,
+            lotesConExistencia: o.lotes_con_existencia,
             comprado: aNumero(o.comprado),
             vendido: aNumero(o.vendido),
             disponible: aNumero(o.disponible),

@@ -277,7 +277,8 @@ async function lotesQueNoCuadran(): Promise<SeccionNoCuadran> {
   ]);
 
   return {
-    lotes: resumen.lotes,
+    // De cualquier unidad: un lote de aceite que no cuadra también cuenta.
+    lotes: resumen.lotes_total,
     filas: descuadrados.map(({ lote, diferencia }) => {
       const compra = lote.compra as { fecha?: string; numero_factura?: string | null; proveedor?: { nombre?: string } | null } | null;
       const producto = lote.producto as { nombre?: string; unidad?: string } | null;
