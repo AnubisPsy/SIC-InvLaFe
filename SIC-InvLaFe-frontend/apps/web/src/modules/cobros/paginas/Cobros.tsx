@@ -32,6 +32,7 @@ import {
   CeldaNumero,
   Cuerpo,
   EncabezadoPagina,
+  EsqueletoMetricas,
   EstadoConsulta,
   EstadoVacio,
   Etiqueta,
@@ -42,7 +43,10 @@ import {
   Tabla,
   Tarjeta,
   TarjetaMetrica,
+  VacioSinCoincidencias,
   usePuede,
+  useRetardo,
+  type ColumnaEsqueleto,
 } from "../../../shared/ui";
 import {
   fechaISOaDate,
@@ -53,6 +57,18 @@ import { ModalAbonoCliente } from "../componentes/ModalAbonoCliente";
 
 /** Cuántos clientes se muestran antes de tener que pedir "ver todos". */
 const LIMITE_DEUDA_VISIBLE = 6;
+
+/** Forma del esqueleto de la tabla: la alineación y el ancho de cada columna. */
+const COLUMNAS: ColumnaEsqueleto[] = [
+  {},
+  {},
+  {},
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { alineacion: "derecha" },
+  { ancho: "72px" },
+  { alineacion: "derecha", ancho: "96px" },
+];
 
 export function Cobros() {
   const { filtros, cambiar, reiniciar } = useFiltros();
@@ -65,23 +81,41 @@ export function Cobros() {
   const clientes = useClientes();
   const previsualizar = usePrevisualizarPdf();
 
-  const filtroVentas: FiltroVentas = {
-    desde: filtros.desde,
-    hasta: filtros.hasta,
-    busqueda: filtros.busqueda,
-    ...(clienteId ? { clienteId } : {}),
-    // Por defecto la pantalla es de deudas: las ventas ya cobradas solo
-    // estorban salvo que se pidan explícitamente.
-    ...(incluirSaldadas ? {} : { soloConSaldo: true }),
-  };
-  const consulta = useVentas(filtroVentas);
+  // Periodo, cliente y búsqueda: lo que acota. Las tarjetas y la deuda por
+  // cliente usan solo esto; «Incluir ventas saldadas» afecta solo a la lista.
+  const filtroTarjetas: FiltroVentas = useMemo(
+    () => ({
+      desde: filtros.desde,
+      hasta: filtros.hasta,
+      busqueda: filtros.busqueda,
+      ...(clienteId ? { clienteId } : {}),
+    }),
+    [filtros.desde, filtros.hasta, filtros.busqueda, clienteId],
+  );
+  // Por defecto la pantalla es de deudas: las ventas ya cobradas solo
+  // estorban en la lista salvo que se pidan explícitamente.
+  const filtroLista: FiltroVentas = incluirSaldadas
+    ? filtroTarjetas
+    : { ...filtroTarjetas, soloConSaldo: true };
+  const hayFiltros = Boolean(filtros.busqueda.trim() || clienteId);
+  function limpiarFiltros() {
+    reiniciar();
+    setClienteId("");
+    setIncluirSaldadas(false);
+  }
+
+  const consulta = useVentas(filtroLista);
   // Tarjetas y deuda por cliente: las calcula el backend sobre todas las
-  // ventas del filtro, no sobre la lista visible.
-  const consultaResumen = useResumenVentas(filtroVentas);
-  const consultaDeuda = useCobrosPorCliente(filtroVentas);
+  // ventas del filtro, no sobre la lista visible (que tiene tope).
+  const consultaResumen = useResumenVentas(filtroTarjetas);
+  const consultaDeuda = useCobrosPorCliente(filtroTarjetas);
+  // Sin resumen todavía, las cifras serían «LPS 0.00»: un dato falso, no una
+  // carga. Se reserva su sitio y el esqueleto aparece si tarda.
+  const resumenPendiente = consultaResumen.isPending;
+  const verEsqueletoResumen = useRetardo(resumenPendiente);
 
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
-  // suelto crearía un array nuevo por render y anularía los `useMemo` de abajo.
+  // suelto crearía un array nuevo por render.
   const ventas = useMemo(() => consulta.data ?? [], [consulta.data]);
 
   // Ya viene ordenado de mayor a menor saldo: el deudor más grande siempre
@@ -97,12 +131,7 @@ export function Cobros() {
 
   // El reporte es el ledger completo (ventas + abonos), independiente de si
   // "Incluir ventas saldadas" está marcado en la tabla operativa.
-  const movimientos = useMovimientosCliente({
-    desde: filtros.desde,
-    hasta: filtros.hasta,
-    busqueda: filtros.busqueda,
-    ...(clienteId ? { clienteId } : {}),
-  });
+  const movimientos = useMovimientosCliente(filtroTarjetas);
   const reporte = movimientos.data ?? MOVIMIENTOS_CLIENTE_VACIOS;
   const filasReporte = reporte.filas;
 
@@ -165,44 +194,44 @@ export function Cobros() {
       />
 
       <Box
-        sx={{
-          mb: 3,
-          display: "grid",
-          gap: 2,
-          gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" },
-        }}
+        sx={{ mb: 3, display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" } }}
+        aria-busy={resumenPendiente}
       >
-        <TarjetaMetrica
-          icono={<Wallet size={20} aria-hidden />}
-          etiqueta="Total por cobrar"
-          valor={formatearMonto(totales?.porCobrar ?? 0)}
-          nota={`${totales?.ventasConSaldo ?? 0} venta(s) con saldo`}
-          tono={(totales?.porCobrar ?? 0) > 0 ? "error" : "exito"}
-        />
-        <TarjetaMetrica
-          icono={<CheckCircle2 size={20} aria-hidden />}
-          etiqueta="Cobrado en el periodo"
-          valor={formatearMonto(totales?.cobrado ?? 0)}
-          nota={`${formatearPorcentaje(totales?.porcentajeCobrado ?? 0)} de lo facturado`}
-          tono="exito"
-        />
-        <TarjetaMetrica
-          icono={<Users size={20} aria-hidden />}
-          etiqueta="Clientes con deuda"
-          valor={String(totales?.clientesConSaldo ?? 0)}
-          nota={`${totales?.ventas ?? 0} venta(s) en el periodo`}
-          tono={(totales?.clientesConSaldo ?? 0) > 0 ? "advertencia" : "exito"}
-        />
+        {resumenPendiente || !totales ? (
+          <Box sx={{ display: "contents", "& > *": { visibility: verEsqueletoResumen ? "visible" : "hidden" } }}>
+            <EsqueletoMetricas cantidad={3} />
+          </Box>
+        ) : (
+          <>
+            <TarjetaMetrica
+              icono={<Wallet size={20} aria-hidden />}
+              etiqueta="Total por cobrar"
+              valor={formatearMonto(totales.porCobrar)}
+              nota={`${totales.ventasConSaldo} venta(s) con saldo`}
+              tono={totales.porCobrar > 0 ? "error" : "exito"}
+            />
+            <TarjetaMetrica
+              icono={<CheckCircle2 size={20} aria-hidden />}
+              etiqueta="Cobrado en el periodo"
+              valor={formatearMonto(totales.cobrado)}
+              nota={`${formatearPorcentaje(totales.porcentajeCobrado)} de lo facturado`}
+              tono="exito"
+            />
+            <TarjetaMetrica
+              icono={<Users size={20} aria-hidden />}
+              etiqueta="Clientes con deuda"
+              valor={String(totales.clientesConSaldo)}
+              nota={`${totales.ventas} venta(s) en el periodo`}
+              tono={totales.clientesConSaldo > 0 ? "advertencia" : "exito"}
+            />
+          </>
+        )}
       </Box>
 
       <BarraFiltros
         filtros={filtros}
         alCambiar={cambiar}
-        alReiniciar={() => {
-          reiniciar();
-          setClienteId("");
-          setIncluirSaldadas(false);
-        }}
+        alReiniciar={limpiarFiltros}
         marcadorBusqueda="Cliente o factura…"
       >
         <div>
@@ -219,7 +248,8 @@ export function Cobros() {
           />
         </div>
 
-        <Box sx={{ display: "flex", alignItems: "flex-end", pb: 1.25 }}>
+        {/* A la altura de los controles de la fila, no de sus etiquetas. */}
+        <Box sx={{ display: "flex", alignItems: "center", alignSelf: "end", minHeight: 40 }}>
           <Casilla
             checked={incluirSaldadas}
             onChange={setIncluirSaldadas}
@@ -239,17 +269,30 @@ export function Cobros() {
           sx={{ mb: 3 }}
           sinRelleno
         >
+          {/*
+            Separadores finos entre clientes: cada uno lleva su borde derecho e
+            inferior y la cuadrícula se corre 1px para que los del borde
+            exterior queden fuera. Una fila incompleta deja papel, no un bloque gris.
+          */}
+          <Box sx={{ overflow: "hidden" }}>
           <Box
+            component="ul"
             sx={{
               display: "grid",
-              gap: "1px",
-              overflow: "hidden",
-              bgcolor: "divider",
+              m: 0,
+              mr: "-1px",
+              mb: "-1px",
+              p: 0,
+              listStyle: "none",
               gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" },
             }}
           >
             {resumenVisible.map((item) => (
-              <Box key={item.cliente.id} sx={{ bgcolor: "background.paper", p: 2 }}>
+              <Box
+                component="li"
+                key={item.cliente.id}
+                sx={{ p: 2, borderRight: 1, borderBottom: 1, borderColor: "divider", minWidth: 0 }}
+              >
                 <Typography
                   noWrap
                   sx={{ fontSize: 14, fontWeight: 500, color: "text.primary" }}
@@ -262,7 +305,7 @@ export function Cobros() {
                     fontSize: 18,
                     fontWeight: 600,
                     fontVariantNumeric: "tabular-nums",
-                    color: "error.600",
+                    color: "error.main",
                   }}
                 >
                   {formatearMonto(item.saldoPendiente)}
@@ -272,6 +315,7 @@ export function Cobros() {
                 </Typography>
               </Box>
             ))}
+          </Box>
           </Box>
 
           {resumen.length > LIMITE_DEUDA_VISIBLE && (
@@ -312,7 +356,12 @@ export function Cobros() {
         </Tarjeta>
       )}
 
-      <Tabla anchoMinimo="md">
+      {/* En el teléfono, cada venta es una tarjeta con el cliente de título. */}
+      <Tabla
+        anchoMinimo="md"
+        apilarEnMovil
+        etiqueta={incluirSaldadas ? "Ventas del periodo" : "Ventas con saldo"}
+      >
         <Cabecera>
           <Fila>
             <Celda cabecera>Fecha</Celda>
@@ -329,23 +378,44 @@ export function Cobros() {
           <EstadoConsulta
             enTabla
             consulta={consulta}
-            columnas={8}
-            anuncio={(n) => (n === 1 ? "1 venta con saldo" : `${n} ventas con saldo`)}
+            columnas={COLUMNAS}
+            anuncio={(n) =>
+              incluirSaldadas
+                ? n === 1 ? "1 venta" : `${n} ventas`
+                : n === 1 ? "1 venta con saldo" : `${n} ventas con saldo`
+            }
             datos={ventas}
             vacio={
               <FilaEstadoTabla>
-                <EstadoVacio
-                  icono={<CheckCircle2 size={24} aria-hidden />}
-                  titulo="No hay saldos pendientes"
-                  descripcion="Todas las ventas del periodo están cobradas, o no hay ventas registradas."
-                />
+                {hayFiltros ? (
+                  <VacioSinCoincidencias
+                    titulo={
+                      incluirSaldadas
+                        ? "Ninguna venta coincide con los filtros"
+                        : "Ninguna venta con saldo coincide con los filtros"
+                    }
+                    alLimpiar={limpiarFiltros}
+                  />
+                ) : incluirSaldadas ? (
+                  <EstadoVacio
+                    icono={<HandCoins size={24} aria-hidden />}
+                    titulo="No hay ventas en el periodo"
+                    descripcion="Ajusta el rango de fechas para ver otras ventas."
+                  />
+                ) : (
+                  <EstadoVacio
+                    icono={<CheckCircle2 size={24} aria-hidden />}
+                    titulo="No hay saldos pendientes"
+                    descripcion="Todas las ventas del periodo están cobradas, o no hay ventas registradas."
+                  />
+                )}
               </FilaEstadoTabla>
             }
           >
             {(items) =>
               items.map((venta) => (
                 <Fila key={venta.id}>
-                  <Celda sx={{ whiteSpace: "nowrap" }}>
+                  <Celda etiqueta="Fecha" sx={{ whiteSpace: "nowrap" }}>
                     {formatearFecha(venta.fecha)}
                   </Celda>
                   <Celda sx={{ fontWeight: 500, color: "text.primary" }}>
@@ -356,19 +426,21 @@ export function Cobros() {
                         : "Sin nº de factura"}
                     </Subtexto>
                   </Celda>
-                  <Celda>{venta.lote?.producto?.nombre ?? "—"}</Celda>
-                  <CeldaNumero>{formatearMonto(venta.valorTotal)}</CeldaNumero>
-                  <CeldaNumero>{formatearMonto(venta.totalCobrado)}</CeldaNumero>
-                  <CeldaNumero destacado>
+                  <Celda etiqueta="Producto">{venta.lote?.producto?.nombre ?? "—"}</Celda>
+                  <CeldaNumero etiqueta="Total">{formatearMonto(venta.valorTotal)}</CeldaNumero>
+                  <CeldaNumero etiqueta="Cobrado">{formatearMonto(venta.totalCobrado)}</CeldaNumero>
+                  <CeldaNumero etiqueta="Saldo" destacado>
                     {formatearMonto(venta.saldoPendiente)}
                   </CeldaNumero>
-                  <Celda>
+                  <Celda etiqueta="Estado">
                     <InsigniaCobro estado={venta.estadoCobro} />
                   </Celda>
-                  <Celda alineacion="derecha">
+                  {/* Etiqueta vacía: en la tarjeta, el botón va solo, a la derecha. */}
+                  <Celda etiqueta="" alineacion="derecha">
                     <Boton
                       variante="contorno"
                       tamano="sm"
+                      aria-label={`Cobrar venta de ${venta.cliente?.nombre ?? "cliente"} del ${formatearFecha(venta.fecha)}`}
                       onClick={() => setVentaEnCobro(venta)}
                       iconoInicio={<HandCoins size={16} aria-hidden />}
                     >
