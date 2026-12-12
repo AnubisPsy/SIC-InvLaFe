@@ -1,5 +1,6 @@
 import {
   PRODUCTOS,
+  SEPARADOR_UNIDADES,
   claveDeProducto,
   formatearCantidad,
   textoOtrasUnidades,
@@ -59,6 +60,8 @@ interface FilaCuadreReporte {
  * venta lo resta, y las columnas Inv. Regular / Inv. Diesel llevan el
  * corrido — no el saldo de un lote suelto. Solo alimenta la exportación.
  */
+const contarLotes = (n: number) => (n === 1 ? "1 lote" : `${n} lotes`);
+
 function construirLedgerCuadre(cuadres: readonly CuadreLote[]): FilaCuadreReporte[] {
   interface Evento {
     fecha: string;
@@ -160,6 +163,18 @@ export function Cuadre() {
     textoOtrasUnidades(
       resumen.otros.map((otro) => ({ producto: otro.producto, unidad: otro.unidad, cantidad: otro[cifra] })),
     );
+  // Igual, con los lotes de cada producto: el conteo de la tarjeta es solo de galones.
+  const otrasUnidadesConLotes = (cifra: "comprado" | "disponible", lotes: "lotes" | "lotesConExistencia") =>
+    resumen.otros.length === 0
+      ? undefined
+      : resumen.otros
+          .map((otro) => {
+            const texto = `${otro.producto}: ${formatearCantidad(otro[cifra], otro.unidad)}`;
+            return otro[lotes] > 0 ? `${texto} en ${contarLotes(otro[lotes])}` : texto;
+          })
+          .join(SEPARADOR_UNIDADES);
+  // Si hay otras unidades, el conteo dice que es de galones para no leerse como el total.
+  const deGalones = resumen.otros.length > 0 ? " de galones" : "";
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
   // suelto crearía un array nuevo por render y anularía el `useMemo` de abajo.
   const cuadres = useMemo(() => consulta.data ?? [], [consulta.data]);
@@ -240,8 +255,8 @@ export function Cuadre() {
         <Totalizador
           etiqueta="Total comprado"
           valor={formatearCantidad(resumen.totalComprado, "gal")}
-          secundario={otrasUnidades("comprado")}
-          nota={`${resumen.lotes} lote(s)`}
+          secundario={otrasUnidadesConLotes("comprado", "lotes")}
+          nota={`${contarLotes(resumen.lotes)}${deGalones}`}
         />
         <Totalizador
           etiqueta="Total despachado"
@@ -256,20 +271,24 @@ export function Cuadre() {
         <Totalizador
           etiqueta="Existencia actual"
           valor={formatearCantidad(resumen.totalDisponible, "gal")}
-          secundario={otrasUnidades("disponible")}
-          nota={`En ${resumen.lotes} lote(s)`}
+          secundario={otrasUnidadesConLotes("disponible", "lotesConExistencia")}
+          nota={
+            resumen.lotesConExistencia > 0
+              ? `En ${contarLotes(resumen.lotesConExistencia)}${deGalones}`
+              : `Ningún lote${deGalones} con existencia`
+          }
         />
         <Totalizador
           etiqueta="Lotes descuadrados"
           valor={String(resumen.lotesDescuadrados)}
-          nota={`De ${resumen.lotes} lote(s) en el periodo`}
+          nota={`De ${contarLotes(resumen.lotesTotal)} en el periodo`}
           alerta={resumen.lotesDescuadrados > 0}
         />
       </Box>
 
       {resumen.lotesDescuadrados > 0 && (
         <Alerta tipo="advertencia" sx={{ mb: 3 }} titulo="Hay lotes que no cuadran">
-          En {resumen.lotesDescuadrados} lote(s), la existencia disponible no
+          En {contarLotes(resumen.lotesDescuadrados)}, la existencia disponible no
           coincide con lo comprado menos lo vendido. Revisa si se editaron
           cantidades a mano en la base de datos.
         </Alerta>
@@ -316,7 +335,7 @@ export function Cuadre() {
 
       <EstadoConsulta
         consulta={consulta}
-        anuncio={(n) => (n === 1 ? "1 lote" : `${n} lotes`)}
+        anuncio={contarLotes}
         datos={cuadres}
         vacio={
           <Box sx={{ borderRadius: 4, border: 1, borderColor: "divider", bgcolor: "background.paper" }}>

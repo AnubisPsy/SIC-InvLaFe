@@ -32,6 +32,10 @@ export interface CuadreLote {
 export interface CuadreOtraUnidad {
   producto: string;
   unidad: Unidad;
+  /** Lotes de este producto en el filtro. */
+  lotes: number;
+  /** De esos, los que aún tienen existencia. */
+  lotesConExistencia: number;
   comprado: number;
   vendido: number;
   disponible: number;
@@ -39,11 +43,16 @@ export interface CuadreOtraUnidad {
 
 /**
  * Totales de la pantalla de cuadre, sobre los lotes ya filtrados. Los
- * `total*` son galones (solo productos en 'gal'); los demás van aparte en
- * `otros`, uno por producto con su unidad.
+ * `total*` son galones (solo productos en 'gal'), y `lotes` y
+ * `lotesConExistencia` cuentan solo lotes en galones; los demás van aparte en
+ * `otros`, uno por producto con su unidad y sus lotes.
+ *
+ * `lotesDescuadrados` cuenta lotes de cualquier unidad, sobre `lotesTotal`.
  */
 export interface ResumenCuadre {
   lotes: number;
+  lotesConExistencia: number;
+  lotesTotal: number;
   totalComprado: number;
   totalVendido: number;
   totalDisponible: number;
@@ -59,6 +68,8 @@ export interface ResultadoCuadre {
 
 export const RESUMEN_CUADRE_VACIO: ResumenCuadre = {
   lotes: 0,
+  lotesConExistencia: 0,
+  lotesTotal: 0,
   totalComprado: 0,
   totalVendido: 0,
   totalDisponible: 0,
