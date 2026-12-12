@@ -272,13 +272,13 @@ async function existenciaActual(): Promise<SeccionExistencia> {
 /** Misma regla que la pantalla Cuadre: `consultarCuadre` es la única implementación. */
 async function lotesQueNoCuadran(): Promise<SeccionNoCuadran> {
   const [resumen, descuadrados] = await Promise.all([
-    resumirCuadre({ soloDescuadrados: true, limite: 100000 }),
+    resumirCuadre({ limite: 100000 }),
     consultarCuadre({ soloDescuadrados: true, limite: FILAS_POR_SECCION }),
   ]);
 
   return {
     // De cualquier unidad: un lote de aceite que no cuadra también cuenta.
-    lotes: resumen.lotes_total,
+    lotes: resumen.lotes_descuadrados,
     filas: descuadrados.map(({ lote, diferencia }) => {
       const compra = lote.compra as { fecha?: string; numero_factura?: string | null; proveedor?: { nombre?: string } | null } | null;
       const producto = lote.producto as { nombre?: string; unidad?: string } | null;

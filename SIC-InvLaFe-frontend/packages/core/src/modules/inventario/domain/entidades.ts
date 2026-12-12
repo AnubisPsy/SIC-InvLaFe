@@ -1,19 +1,21 @@
-import type {
-  LoteCompraDetalle,
-} from "../../compras/domain/entidades";
-import type { VentaDetalle } from "../../ventas/domain/entidades";
+import type { FiltroLotes, LoteCompraDetalle } from "../../compras/domain/entidades";
+import type { FechaISO, ID } from "../../../shared/tipos";
 import type { Unidad } from "../../../shared/unidades";
+
+/** Filtros de `GET /api/cuadre`. `soloDescuadrados` acota solo la lista: el resumen y el reporte lo ignoran. */
+export interface FiltroCuadre extends FiltroLotes {
+  soloDescuadrados?: boolean;
+}
 
 /**
  * Trazabilidad de un lote: la entrada (compra) con sus salidas (ventas) debajo.
  *
  * Las cifras (vendido, facturado, diferencia, cuadra) las calcula el backend
  * con la regla de `SIC-InvLaFe-backend/src/modulos/inventario/cuadre.ts`; aquí
- * solo se reciben. Las ventas vienen aparte, para pintar las filas.
+ * solo se reciben. Las ventas de un lote se piden al abrirlo.
  */
 export interface CuadreLote {
   lote: LoteCompraDetalle;
-  ventas: VentaDetalle[];
   /** Suma de las cantidades vendidas del lote. */
   totalVendido: number;
   /** Suma del valor de esas ventas. */
@@ -26,6 +28,8 @@ export interface CuadreLote {
    */
   diferencia: number;
   cuadra: boolean;
+  /** Vendido sobre comprado, sin redondear (la barra del lote). */
+  porcentajeDespachado: number;
 }
 
 /** Cifras de un producto que no se mide en galones (el aceite, en cajas). */
@@ -39,6 +43,8 @@ export interface CuadreOtraUnidad {
   comprado: number;
   vendido: number;
   disponible: number;
+  /** Vendido sobre comprado, sin redondear. */
+  porcentajeDespachado: number;
 }
 
 /**
@@ -56,6 +62,8 @@ export interface ResumenCuadre {
   totalComprado: number;
   totalVendido: number;
   totalDisponible: number;
+  /** Galones vendidos sobre galones comprados, sin redondear. */
+  porcentajeDespachado: number;
   otros: CuadreOtraUnidad[];
   lotesDescuadrados: number;
 }
@@ -73,6 +81,36 @@ export const RESUMEN_CUADRE_VACIO: ResumenCuadre = {
   totalComprado: 0,
   totalVendido: 0,
   totalDisponible: 0,
+  porcentajeDespachado: 0,
   otros: [],
   lotesDescuadrados: 0,
 };
+
+/** Un producto con movimiento en el reporte: una columna de cantidad y otra de existencia. */
+export interface ProductoMovimiento {
+  id: ID;
+  nombre: string;
+  unidad: Unidad;
+}
+
+/** Una compra (entrada) o una venta (salida), con la existencia corrida de cada producto. */
+export interface FilaMovimientoCuadre {
+  fecha: FechaISO;
+  tipo: "compra" | "venta";
+  contraparte: string | null;
+  numeroFactura: string | null;
+  productoId: ID;
+  cantidad: number;
+  /** Por id de producto. */
+  existencias: Record<ID, number>;
+}
+
+/**
+ * El reporte «Cuadre de galones cargados», armado por el backend con todos los
+ * lotes del filtro. Las columnas salen de `productos` (los que tienen
+ * movimiento, galones primero), no de nombres fijos.
+ */
+export interface MovimientosCuadre {
+  productos: ProductoMovimiento[];
+  filas: FilaMovimientoCuadre[];
+}

@@ -298,8 +298,6 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
 
     listarPorLote: (loteCompraId: ID) => porLotes([loteCompraId], "cargar las ventas del lote"),
 
-    listarPorLotes: (loteCompraIds: readonly ID[]) =>
-      porLotes(loteCompraIds, "cargar las ventas de los lotes"),
 
     async obtener(ventaId: ID) {
       const r = await api.solicitar<{ fila: FilaVentaExpandida | null }>(`/api/ventas/${id(ventaId)}`, {
