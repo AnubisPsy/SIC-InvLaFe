@@ -17,10 +17,12 @@ import type {
   EstadoCobro,
   FilaReporteCarga,
   FiltroVentas,
+  MovimientosCliente,
   NuevaVenta,
   NuevoPagoCliente,
   PagoCliente,
   ReporteCarga,
+  ResumenCobroCliente,
   ResumenVentas,
   Venta,
   VentaDetalle,
@@ -50,9 +52,32 @@ interface FilaResumenVentas {
   galones: number | string;
   aceite: number | string;
   facturado: number | string;
+  cobrado: number | string;
+  porcentaje_cobrado: number | string;
   por_cobrar: number | string;
   clientes_atendidos: number | string;
+  clientes_con_saldo: number | string;
   ventas_con_saldo: number | string;
+}
+
+interface FilaDeudaCliente {
+  cliente: FilaCliente | null;
+  ventas: number | string;
+  total_facturado: number | string;
+  total_cobrado: number | string;
+  saldo_pendiente: number | string;
+}
+
+interface FilaMovimientoCliente {
+  fecha: string;
+  tipo: "apertura" | "abono";
+  venta_id: string | number;
+  numero_factura: string | null;
+  cliente: FilaCliente | null;
+  cantidad: number | string | null;
+  cargo: number | string | null;
+  abono: number | string | null;
+  saldo: number | string;
 }
 
 interface FilaPorFactura {
@@ -98,10 +123,23 @@ const aResumenVentas = (fila: FilaResumenVentas): ResumenVentas => ({
   galones: aNumero(fila.galones),
   aceite: aNumero(fila.aceite),
   facturado: aNumero(fila.facturado),
+  cobrado: aNumero(fila.cobrado),
+  porcentajeCobrado: aNumero(fila.porcentaje_cobrado),
   porCobrar: aNumero(fila.por_cobrar),
   clientesAtendidos: aNumero(fila.clientes_atendidos),
+  clientesConSaldo: aNumero(fila.clientes_con_saldo),
   ventasConSaldo: aNumero(fila.ventas_con_saldo),
 });
+
+const aCliente = (fila: FilaCliente) => ({
+  id: aId(fila.id),
+  nombre: fila.nombre,
+  telefono: fila.telefono,
+  creadoEn: fila.creado_en,
+});
+
+const numeroONulo = (valor: number | string | null): number | null =>
+  valor === null ? null : aNumero(valor);
 
 const aFilaReporteCarga = (fila: FilaPorFactura): FilaReporteCarga => ({
   fecha: aFecha(fila.fecha),
@@ -141,14 +179,7 @@ function aVentaDetalle(fila: FilaVentaExpandida): VentaDetalle {
 
   return {
     ...venta,
-    cliente: fila.cliente
-      ? {
-          id: aId(fila.cliente.id),
-          nombre: fila.cliente.nombre,
-          telefono: fila.cliente.telefono,
-          creadoEn: fila.cliente.creado_en,
-        }
-      : null,
+    cliente: fila.cliente ? aCliente(fila.cliente) : null,
     lote: fila.lote ? aLoteDetalleDesdeLinea(fila.lote) : null,
     totalCobrado: aNumero(fila.total_cobrado),
     estadoCobro: fila.estado_cobro,
@@ -210,6 +241,54 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
       };
     },
 
+    async deudaPorCliente(filtro: FiltroVentas = {}): Promise<ResumenCobroCliente[]> {
+      const r = await api.solicitar<{ clientes: FilaDeudaCliente[] }>(
+        conFiltros("/api/ventas/deuda-por-cliente", parametrosVentas(filtro)),
+        { contexto: "cargar la deuda por cliente" },
+      );
+      // El backend agrupa por el cliente de la venta, que siempre existe.
+      return r.clientes.flatMap((fila) =>
+        fila.cliente
+          ? [
+              {
+                cliente: aCliente(fila.cliente),
+                ventas: aNumero(fila.ventas),
+                totalFacturado: aNumero(fila.total_facturado),
+                totalCobrado: aNumero(fila.total_cobrado),
+                saldoPendiente: aNumero(fila.saldo_pendiente),
+              },
+            ]
+          : [],
+      );
+    },
+
+    async movimientosCliente(filtro: FiltroVentas = {}): Promise<MovimientosCliente> {
+      const r = await api.solicitar<{
+        filas: FilaMovimientoCliente[];
+        totales: { cargos: number | string; abonos: number | string };
+      }>(
+        conFiltros("/api/ventas/movimientos", {
+          ...parametrosVentas(filtro),
+          soloConSaldo: undefined,
+        }),
+        { contexto: "cargar los movimientos de los clientes" },
+      );
+      return {
+        filas: r.filas.map((fila) => ({
+          fecha: aFecha(fila.fecha),
+          tipo: fila.tipo,
+          ventaId: aId(fila.venta_id),
+          numeroFactura: fila.numero_factura,
+          cliente: fila.cliente ? aCliente(fila.cliente) : null,
+          cantidad: numeroONulo(fila.cantidad),
+          cargo: numeroONulo(fila.cargo),
+          abono: numeroONulo(fila.abono),
+          saldo: aNumero(fila.saldo),
+        })),
+        totales: { cargos: aNumero(r.totales.cargos), abonos: aNumero(r.totales.abonos) },
+      };
+    },
+
     listarPorLote: (loteCompraId: ID) => porLotes([loteCompraId], "cargar las ventas del lote"),
 
     listarPorLotes: (loteCompraIds: readonly ID[]) =>
@@ -253,17 +332,6 @@ export function crearRepositorioPagosCliente(api: ClienteApi): RepositorioPagosC
     async listarPorVenta(ventaId: ID) {
       const r = await api.solicitar<{ filas: FilaPagoCliente[] }>(`/api/ventas/${id(ventaId)}/pagos`, {
         contexto: "cargar los abonos de la venta",
-      });
-      return r.filas.map(aPagoCliente);
-    },
-
-    async listarEnRango(filtro) {
-      if (filtro.ventaIds && filtro.ventaIds.length === 0) return [];
-
-      const r = await api.solicitar<{ filas: FilaPagoCliente[] }>("/api/pagos-cliente/consulta-rango", {
-        metodo: "POST",
-        contexto: "cargar los abonos del periodo",
-        cuerpo: { desde: filtro.desde, hasta: filtro.hasta, ventaIds: filtro.ventaIds },
       });
       return r.filas.map(aPagoCliente);
     },

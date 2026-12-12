@@ -94,8 +94,14 @@ export interface ResumenVentas {
   /** Aceite despachado en el filtro, aparte de los galones. */
   aceite: number;
   facturado: number;
+  /** Lo cobrado de esas ventas (total menos saldo). */
+  cobrado: number;
+  /** Porcentaje de lo facturado que ya se cobró, entero. */
+  porcentajeCobrado: number;
   porCobrar: number;
   clientesAtendidos: number;
+  /** Clientes con al menos una venta con saldo. */
+  clientesConSaldo: number;
   ventasConSaldo: number;
 }
 
@@ -224,7 +230,8 @@ export function validarAbonoCliente(
  *
  * Mismo espíritu que `FilaLedgerProveedor`: una fila de "apertura" con la
  * venta completa, seguida de una fila por cada abono con su propia fecha y el
- * saldo que queda después de aplicarlo, tal como se anota en el cuaderno.
+ * saldo que queda después de aplicarlo, tal como se anota en el cuaderno. La
+ * arma el backend, con el saldo calculado sobre todo el historial de la venta.
  */
 export interface FilaLedgerCliente {
   fecha: FechaISO;
@@ -242,103 +249,22 @@ export interface FilaLedgerCliente {
   saldo: number;
 }
 
-/**
- * Combina las ventas con sus abonos en un solo ledger cronológico: una fila
- * de apertura por venta y una por cada abono, con el saldo que queda después.
- * Es el espejo del reporte de pago a proveedor, que ya arma el backend; este
- * pasa al backend en el PR de Ventas.
- */
-export function construirLedgerCliente(
-  aperturas: readonly VentaDetalle[],
-  pagos: readonly PagoCliente[],
-): FilaLedgerCliente[] {
-  const pagosPorVenta = new Map<ID, PagoCliente[]>();
-  for (const pago of pagos) {
-    const lista = pagosPorVenta.get(pago.ventaId) ?? [];
-    lista.push(pago);
-    pagosPorVenta.set(pago.ventaId, lista);
-  }
-
-  const filas: FilaLedgerCliente[] = [];
-
-  for (const venta of aperturas) {
-    let saldo = venta.valorTotal;
-
-    filas.push({
-      fecha: venta.fecha,
-      tipo: "apertura",
-      ventaId: venta.id,
-      numeroFactura: venta.numeroFactura,
-      cliente: venta.cliente,
-      cantidad: venta.cantidad,
-      cargo: venta.valorTotal,
-      abono: null,
-      saldo,
-    });
-
-    const pagosDeVenta = [...(pagosPorVenta.get(venta.id) ?? [])].sort((a, b) =>
-      a.fecha === b.fecha
-        ? a.creadoEn.localeCompare(b.creadoEn)
-        : a.fecha.localeCompare(b.fecha),
-    );
-
-    for (const pago of pagosDeVenta) {
-      saldo = redondearMonto(Math.max(saldo - pago.monto, 0));
-      filas.push({
-        fecha: pago.fecha,
-        tipo: "abono",
-        ventaId: venta.id,
-        numeroFactura: venta.numeroFactura,
-        cliente: venta.cliente,
-        cantidad: null,
-        cargo: null,
-        abono: pago.monto,
-        saldo,
-      });
-    }
-  }
-
-  return filas.sort((a, b) => a.fecha.localeCompare(b.fecha));
+/** Reporte de cobro a clientes tal como lo arma el backend, con sus totales. */
+export interface MovimientosCliente {
+  filas: FilaLedgerCliente[];
+  totales: { cargos: number; abonos: number };
 }
 
-/** Totales por cliente para la pantalla de cobros. */
+export const MOVIMIENTOS_CLIENTE_VACIOS: MovimientosCliente = {
+  filas: [],
+  totales: { cargos: 0, abonos: 0 },
+};
+
+/** Deuda de un cliente en Cobros, sumada por el backend. */
 export interface ResumenCobroCliente {
   cliente: Cliente;
   ventas: number;
   totalFacturado: number;
   totalCobrado: number;
   saldoPendiente: number;
-}
-
-export function agruparCobrosPorCliente(
-  ventas: readonly VentaDetalle[],
-): ResumenCobroCliente[] {
-  const porCliente = new Map<ID, ResumenCobroCliente>();
-
-  for (const venta of ventas) {
-    if (!venta.cliente) continue;
-
-    const acumulado = porCliente.get(venta.clienteId) ?? {
-      cliente: venta.cliente,
-      ventas: 0,
-      totalFacturado: 0,
-      totalCobrado: 0,
-      saldoPendiente: 0,
-    };
-
-    acumulado.ventas += 1;
-    acumulado.totalFacturado += venta.valorTotal;
-    acumulado.totalCobrado += venta.totalCobrado;
-    acumulado.saldoPendiente += venta.saldoPendiente;
-    porCliente.set(venta.clienteId, acumulado);
-  }
-
-  return [...porCliente.values()]
-    .map((resumen) => ({
-      ...resumen,
-      totalFacturado: redondearMonto(resumen.totalFacturado),
-      totalCobrado: redondearMonto(resumen.totalCobrado),
-      saldoPendiente: redondearMonto(resumen.saldoPendiente),
-    }))
-    .sort((a, b) => b.saldoPendiente - a.saldoPendiente);
 }
