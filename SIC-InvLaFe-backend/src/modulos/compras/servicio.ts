@@ -4,6 +4,7 @@ import { formatearMonto, redondear2, revisarImporte } from "../../compartido/con
 import { esFechaValida } from "../../compartido/validacion.js";
 import { aJsonONulo, aJsonOLista } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
+import { Condiciones } from "../../compartido/condiciones.js";
 
 /**
  * Compras, lotes (líneas de compra) y pagos a proveedores.
@@ -189,30 +190,6 @@ export function normalizarLote(fila: FilaLote): Record<string, unknown> {
     producto: aJsonONulo(fila.producto),
     compra: aJsonONulo(fila.compra),
   };
-}
-
-/**
- * Arma un `where` con los filtros que vengan. Cada valor viaja como parámetro
- * ($1, $2…), nunca pegado al texto del SQL.
- */
-class Condiciones {
-  readonly partes: string[] = [];
-  readonly valores: unknown[] = [];
-
-  agregar(sql: (n: string) => string, valor: unknown): void {
-    this.valores.push(valor);
-    this.partes.push(sql(`$${this.valores.length}`));
-  }
-
-  get where(): string {
-    return this.partes.length ? ` where ${this.partes.join(" and ")}` : "";
-  }
-
-  /** Agrega el valor y devuelve su marcador, para `limit $n`. */
-  marcador(valor: unknown): string {
-    this.valores.push(valor);
-    return `$${this.valores.length}`;
-  }
 }
 
 // --- Compras -------------------------------------------------------------------

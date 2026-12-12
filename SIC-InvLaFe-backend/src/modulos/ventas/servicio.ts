@@ -7,6 +7,7 @@ import { prepararBusqueda } from "../../compartido/busqueda.js";
 import { claveDeProducto, ETIQUETA_PRODUCTO, PRODUCTOS } from "../../compartido/productos.js";
 import { UNIDAD_GALONES, formatearCantidad } from "../../compartido/unidades.js";
 import { COLUMNAS_DERIVADAS_LOTE } from "../compras/servicio.js";
+import { Condiciones } from "../../compartido/condiciones.js";
 
 /**
  * Ventas (despachos a clientes) y sus cobros.
@@ -102,25 +103,6 @@ const COLUMNAS_VENTA_INSERTADA = `
   cast(inserted.cliente_id as nvarchar(20)) as cliente_id,
   inserted.fecha, inserted.numero_factura, inserted.cantidad, inserted.precio_unitario,
   inserted.valor_total, inserted.saldo_pendiente, inserted.creado_en, inserted.detalle`;
-
-class Condiciones {
-  readonly partes: string[] = [];
-  readonly valores: unknown[] = [];
-
-  agregar(sql: (n: string) => string, valor: unknown): void {
-    this.valores.push(valor);
-    this.partes.push(sql(`$${this.valores.length}`));
-  }
-
-  get where(): string {
-    return this.partes.length ? ` where ${this.partes.join(" and ")}` : "";
-  }
-
-  marcador(valor: unknown): string {
-    this.valores.push(valor);
-    return `$${this.valores.length}`;
-  }
-}
 
 // --- Ventas --------------------------------------------------------------------
 

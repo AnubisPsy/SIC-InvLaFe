@@ -60,6 +60,7 @@ export const claves = {
     todo: ["cotizaciones"] as const,
     lista: (filtro?: FiltroCotizaciones) =>
       ["cotizaciones", "lista", filtro ?? {}] as const,
+    resumen: (filtro?: FiltroCotizaciones) => ["cotizaciones", "resumen", filtro ?? {}] as const,
     cotizacion: (id: ID) => ["cotizaciones", "cotizacion", id] as const,
   },
 

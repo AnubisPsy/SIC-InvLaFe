@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { ErrorValidacion } from "../../compartido/errores.js";
 import {
   campoFecha,
@@ -7,6 +7,7 @@ import {
   campoTextoOpcional,
   cuerpoObjeto,
   filtroFecha,
+  filtroLimite,
   filtroTexto,
 } from "../../compartido/consultas.js";
 import { parametroDeRuta } from "../../compartido/http.js";
@@ -24,7 +25,9 @@ import {
   convertirCotizacion,
   listarCotizaciones,
   obtenerCotizacion,
+  resumirCotizaciones,
   type DatosCotizacion,
+  type FiltroCotizaciones,
   type Estado,
 } from "./servicio.js";
 
@@ -71,13 +74,29 @@ const eliminarCotizaciones = exigirPermiso(MODULOS.COTIZACIONES, "eliminar");
 export const rutasCotizaciones: Router = Router();
 rutasCotizaciones.use(exigirAutenticacion);
 
-rutasCotizaciones.get("/", verCotizaciones, async (req, res) => {
-  const filas = await listarCotizaciones({
+const LIMITE_POR_DEFECTO = 500;
+
+/** Filtros del listado y del resumen: los mismos (el resumen ignora el estado). */
+function filtroCotizaciones(req: Request): FiltroCotizaciones {
+  const estado = filtroTexto(req, "estado");
+  return {
     desde: filtroFecha(req, "desde"),
     hasta: filtroFecha(req, "hasta"),
     clienteId: filtroTexto(req, "clienteId"),
-  });
+    productoId: filtroTexto(req, "productoId"),
+    busqueda: filtroTexto(req, "busqueda"),
+    ...(estado === undefined ? {} : { estado: validarEstado(estado) }),
+  };
+}
+
+rutasCotizaciones.get("/", verCotizaciones, async (req, res) => {
+  const filas = await listarCotizaciones({ ...filtroCotizaciones(req), limite: filtroLimite(req, LIMITE_POR_DEFECTO) });
   res.status(200).json({ filas });
+});
+
+/** Cifras de todas las cotizaciones del filtro, sin el tope del listado ni el filtro de estado. */
+rutasCotizaciones.get("/resumen", verCotizaciones, async (req, res) => {
+  res.status(200).json({ resumen: await resumirCotizaciones(filtroCotizaciones(req)) });
 });
 
 rutasCotizaciones.get("/:id", verCotizaciones, async (req, res) => {

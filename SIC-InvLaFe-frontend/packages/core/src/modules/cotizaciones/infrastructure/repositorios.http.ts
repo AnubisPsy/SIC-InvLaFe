@@ -12,18 +12,20 @@ import {
   type FilaProducto,
   type FilaVenta,
 } from "../../../infrastructure/http/filas";
-import { redondearCantidad } from "../../../shared/numeros";
 import type { ID } from "../../../shared/tipos";
+import { unidadDe } from "../../../shared/unidades";
 import type {
   Cotizacion,
   CotizacionDetalle,
   DatosConversion,
   DatosCotizacion,
   EstadoCotizacion,
+  CifraCotizaciones,
   FiltroCotizaciones,
   LineaCotizacionDetalle,
+  ResumenCotizaciones,
 } from "../domain/entidades";
-import { normalizarEstado, subtotalDeLinea, totalCotizado } from "../domain/entidades";
+import { normalizarEstado } from "../domain/entidades";
 import type { RepositorioCotizaciones } from "../domain/repositorios";
 import { aVenta } from "../../ventas/infrastructure/repositorios.http";
 
@@ -54,7 +56,7 @@ function aLinea(
     producto: fila.producto
       ? aProducto(fila.producto)
       : null,
-    subtotal: subtotalDeLinea(cantidad, precioUnitario),
+    subtotal: aNumero(fila.subtotal ?? 0),
   };
 }
 
@@ -88,12 +90,50 @@ function aCotizacionDetalle(fila: FilaCotizacionExpandida): CotizacionDetalle {
         }
       : null,
     lineas,
-    total: totalCotizado(lineas),
-    totalCantidad: redondearCantidad(
-      lineas.reduce((total, linea) => total + linea.cantidad, 0),
-    ),
+    total: aNumero(fila.total ?? 0),
+    porUnidad: (fila.por_unidad ?? []).map((u) => ({ unidad: unidadDe(u.unidad), cantidad: aNumero(u.cantidad) })),
   };
 }
+
+interface FilaCifra {
+  cantidad: number | string;
+  monto: number | string;
+}
+
+interface RespuestaResumen {
+  resumen: {
+    cotizadas: FilaCifra;
+    pendientes: FilaCifra;
+    aceptadas: FilaCifra;
+    rechazadas: FilaCifra;
+    facturadas: FilaCifra;
+    por_facturar: FilaCifra;
+    porcentaje_aceptado: number | string;
+  };
+}
+
+const aCifra = (fila: FilaCifra): CifraCotizaciones => ({ cantidad: aNumero(fila.cantidad), monto: aNumero(fila.monto) });
+
+function aResumen({ resumen: r }: RespuestaResumen): ResumenCotizaciones {
+  return {
+    cotizadas: aCifra(r.cotizadas),
+    pendientes: aCifra(r.pendientes),
+    aceptadas: aCifra(r.aceptadas),
+    rechazadas: aCifra(r.rechazadas),
+    facturadas: aCifra(r.facturadas),
+    porFacturar: aCifra(r.por_facturar),
+    porcentajeAceptado: aNumero(r.porcentaje_aceptado),
+  };
+}
+
+/** Los filtros del listado y del resumen, en la URL. */
+const parametros = (filtro: FiltroCotizaciones) => ({
+  desde: filtro.desde,
+  hasta: filtro.hasta,
+  clienteId: filtro.clienteId,
+  productoId: filtro.productoId,
+  busqueda: filtro.busqueda,
+});
 
 function cuerpoCotizacion(datos: DatosCotizacion) {
   return {
@@ -112,16 +152,25 @@ function cuerpoCotizacion(datos: DatosCotizacion) {
 export function crearRepositorioCotizaciones(api: ClienteApi): RepositorioCotizaciones {
   return {
     async listar(filtro: FiltroCotizaciones = {}) {
-      // `estado` y `productoId` se filtran en el caso de uso, igual que antes.
+      // Todos los filtros van al servidor, también el estado y la búsqueda.
       const r = await api.solicitar<{ filas: FilaCotizacionExpandida[] }>(
         conFiltros("/api/cotizaciones", {
-          desde: filtro.desde,
-          hasta: filtro.hasta,
-          clienteId: filtro.clienteId,
+          ...parametros(filtro),
+          estado: filtro.estado,
+          limite: filtro.limite,
         }),
         { contexto: "cargar las cotizaciones" },
       );
       return r.filas.map(aCotizacionDetalle);
+    },
+
+    async resumen(filtro: FiltroCotizaciones = {}) {
+      // Sin `estado`: las tarjetas cuentan todos los estados del periodo.
+      const r = await api.solicitar<RespuestaResumen>(
+        conFiltros("/api/cotizaciones/resumen", parametros(filtro)),
+        { contexto: "resumir las cotizaciones" },
+      );
+      return aResumen(r);
     },
 
     async obtener(cotizacionId: ID) {

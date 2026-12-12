@@ -7,10 +7,13 @@ import type {
   EstadoCotizacion,
   FiltroCotizaciones,
   ResultadoConversion,
+  ResumenCotizaciones,
 } from "./entidades";
 
 export interface RepositorioCotizaciones {
   listar(filtro?: FiltroCotizaciones): Promise<CotizacionDetalle[]>;
+  /** Cifras de todo el filtro (sin tope ni estado), calculadas en el servidor. */
+  resumen(filtro?: FiltroCotizaciones): Promise<ResumenCotizaciones>;
   obtener(id: ID): Promise<CotizacionDetalle | null>;
   /**
    * Inserta la cotización y sus líneas, compensando si el detalle falla: una

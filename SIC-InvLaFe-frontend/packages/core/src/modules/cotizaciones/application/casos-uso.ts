@@ -1,5 +1,4 @@
 import { ErrorNoEncontrado } from "../../../shared/errores";
-import { normalizar } from "../../../shared/texto";
 import type { ID } from "../../../shared/tipos";
 import type {
   Cotizacion,
@@ -9,6 +8,7 @@ import type {
   EstadoCotizacion,
   FiltroCotizaciones,
   ResultadoConversion,
+  ResumenCotizaciones,
 } from "../domain/entidades";
 import { validarCotizacion } from "../domain/entidades";
 import type { RepositorioCotizaciones } from "../domain/repositorios";
@@ -16,7 +16,10 @@ import type { RepositorioCotizaciones } from "../domain/repositorios";
 export type { ResultadoConversion } from "../domain/entidades";
 
 export interface CasosUsoCotizaciones {
+  /** Filtros, búsqueda y tope se aplican en el servidor. */
   listar(filtro?: FiltroCotizaciones): Promise<CotizacionDetalle[]>;
+  /** Cifras de las tarjetas: todo el filtro, sin el tope ni el filtro de estado. */
+  resumen(filtro?: FiltroCotizaciones): Promise<ResumenCotizaciones>;
   obtener(id: ID): Promise<CotizacionDetalle>;
   crear(datos: DatosCotizacion): Promise<Cotizacion>;
   actualizar(id: ID, datos: DatosCotizacion): Promise<Cotizacion>;
@@ -43,34 +46,8 @@ export function crearCasosUsoCotizaciones(deps: {
   }
 
   return {
-    async listar(filtro = {}) {
-      let items = await cotizaciones.listar(filtro);
-
-      if (filtro.estado) {
-        items = items.filter((cotizacion) => cotizacion.estado === filtro.estado);
-      }
-
-      if (filtro.productoId) {
-        items = items.filter((cotizacion) =>
-          cotizacion.lineas.some((linea) => linea.productoId === filtro.productoId),
-        );
-      }
-
-      const busqueda = normalizar(filtro.busqueda);
-      if (busqueda) {
-        items = items.filter((cotizacion) =>
-          [
-            cotizacion.nota,
-            cotizacion.cliente?.nombre,
-            ...cotizacion.lineas.map((linea) => linea.producto?.nombre),
-          ]
-            .map(normalizar)
-            .some((campo) => campo.includes(busqueda)),
-        );
-      }
-
-      return items;
-    },
+    listar: (filtro = {}) => cotizaciones.listar(filtro),
+    resumen: (filtro = {}) => cotizaciones.resumen(filtro),
 
     obtener,
 
