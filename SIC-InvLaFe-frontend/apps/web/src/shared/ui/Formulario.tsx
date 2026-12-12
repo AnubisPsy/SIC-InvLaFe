@@ -152,6 +152,7 @@ export function CampoDecimal({
   ayuda,
   requerido,
   unidad,
+  moneda = false,
   decimales = 2,
   disabled,
   placeholder,
@@ -166,6 +167,8 @@ export function CampoDecimal({
   requerido?: boolean;
   /** Se muestra dentro del campo, al final («gal», «LPS»). */
   unidad?: string;
+  /** Es dinero: los avisos muestran los montos con moneda («LPS 9,999,999,999.99»). */
+  moneda?: boolean;
   decimales?: number;
   disabled?: boolean;
   placeholder?: string;
@@ -195,7 +198,7 @@ export function CampoDecimal({
           disabled={disabled}
           placeholder={placeholder}
           onChange={(evento) => {
-            const revision = revisarEscrituraDecimal(evento.target.value, decimales);
+            const revision = revisarEscrituraDecimal(evento.target.value, decimales, { monto: moneda });
             if (revision.valida) {
               setRechazo(null);
               alCambiar(revision.texto);

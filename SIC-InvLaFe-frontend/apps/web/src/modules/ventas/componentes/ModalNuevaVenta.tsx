@@ -211,6 +211,7 @@ export function ModalNuevaVenta({
 
           <CampoDecimal
             etiqueta="Precio unitario"
+            moneda
             requerido
             valor={formulario.precioUnitario}
             alCambiar={(precioUnitario) => setFormulario((f) => ({ ...f, precioUnitario }))}

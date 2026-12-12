@@ -92,7 +92,11 @@ export function campoFecha(datos: Record<string, unknown>, nombre: string): stri
 export function campoNumero(
   datos: Record<string, unknown>,
   nombre: string,
-  { minimo = 0, estricto = false }: { minimo?: number; estricto?: boolean } = {},
+  {
+    minimo = 0,
+    estricto = false,
+    monto = false,
+  }: { minimo?: number; estricto?: boolean; monto?: boolean } = {},
 ): number {
   const valor = datos[nombre];
   const numero = redondear2(typeof valor === "number" ? valor : Number.NaN);
@@ -105,7 +109,7 @@ export function campoNumero(
   }
   if (numero > MAXIMO_IMPORTE) {
     throw new ErrorValidacion(`El campo «${nombre}» pasa del máximo permitido.`, {
-      [nombre]: `No puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`,
+      [nombre]: `No puede pasar de ${monto ? formatearMonto(MAXIMO_IMPORTE) : TEXTO_MAXIMO_IMPORTE}.`,
     });
   }
   return numero;
@@ -119,6 +123,18 @@ export function campoNumero(
 export const MAXIMO_IMPORTE = 9_999_999_999.99;
 export const TEXTO_MAXIMO_IMPORTE = "9,999,999,999.99";
 
+const FORMATO_MONTO = new Intl.NumberFormat("es-HN", {
+  style: "currency",
+  currency: "LPS",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Dinero en un mensaje, igual que `formatearMonto` del frontend: «LPS 1,530.00». */
+export function formatearMonto(valor: number): string {
+  return FORMATO_MONTO.format(redondear2(valor));
+}
+
 /**
  * Revisa un número escrito a mano: lo redondea a 2 decimales y devuelve el
  * mensaje de error para el campo, o `null` si es válido. `sujeto` empieza en
@@ -127,7 +143,7 @@ export const TEXTO_MAXIMO_IMPORTE = "9,999,999,999.99";
 export function revisarImporte(
   crudo: number,
   sujeto: string,
-  { permitirCero = false }: { permitirCero?: boolean } = {},
+  { permitirCero = false, monto = false }: { permitirCero?: boolean; monto?: boolean } = {},
 ): { valor: number; error: string | null } {
   const valor = redondear2(crudo);
   if (!Number.isFinite(valor)) return { valor, error: `${sujeto} debe ser un número.` };
@@ -136,7 +152,8 @@ export function revisarImporte(
     return { valor, error: `${sujeto} debe ser ${condicion}.` };
   }
   if (valor > MAXIMO_IMPORTE) {
-    return { valor, error: `${sujeto} no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.` };
+    const tope = monto ? formatearMonto(MAXIMO_IMPORTE) : TEXTO_MAXIMO_IMPORTE;
+    return { valor, error: `${sujeto} no puede pasar de ${tope}.` };
   }
   return { valor, error: null };
 }

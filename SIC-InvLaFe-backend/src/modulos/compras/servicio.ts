@@ -1,6 +1,6 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
-import { redondear2, revisarImporte } from "../../compartido/consultas.js";
+import { formatearMonto, redondear2, revisarImporte } from "../../compartido/consultas.js";
 import { esFechaValida } from "../../compartido/validacion.js";
 import { aJsonONulo, aJsonOLista } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
@@ -470,11 +470,11 @@ export function validarNuevaCompra(datos: NuevaCompra): NuevaCompra {
     }
     const cantidad = revisarImporte(linea.cantidadComprada, "La cantidad");
     if (cantidad.error) campos[`lineas.${indice}.cantidadComprada`] = cantidad.error;
-    const precio = revisarImporte(linea.precioUnitario, "El precio unitario");
+    const precio = revisarImporte(linea.precioUnitario, "El precio unitario", { monto: true });
     if (precio.error) campos[`lineas.${indice}.precioUnitario`] = precio.error;
   });
 
-  const valorFactura = revisarImporte(datos.valorFactura, "El valor de la factura");
+  const valorFactura = revisarImporte(datos.valorFactura, "El valor de la factura", { monto: true });
   if (valorFactura.error) campos.valorFactura = valorFactura.error;
 
   if (Object.keys(campos).length > 0) {
@@ -631,7 +631,7 @@ export async function crearPagoProveedor(datos: {
   fecha: string;
   monto: number;
 }): Promise<unknown> {
-  const { valor: monto, error: errorMonto } = revisarImporte(datos.monto, "El monto del abono");
+  const { valor: monto, error: errorMonto } = revisarImporte(datos.monto, "El monto del abono", { monto: true });
   const campos: Record<string, string> = {};
   if (!esFechaValida(datos.fecha)) campos.fecha = "Indica una fecha válida.";
   if (errorMonto) campos.monto = errorMonto;
@@ -658,7 +658,7 @@ export async function crearPagoProveedor(datos: {
     const saldo = Number(compra.saldo);
     if (monto > saldo + TOLERANCIA_MONTO) {
       throw new ErrorValidacion("Revisa los datos del abono.", {
-        monto: `El abono no puede superar el saldo pendiente de ${saldo.toFixed(2)}.`,
+        monto: `El abono no puede superar el saldo pendiente de ${formatearMonto(saldo)}.`,
       });
     }
 

@@ -224,6 +224,7 @@ export function LineasProducto({
 
                 <CampoDecimal
                   etiqueta="Precio unitario"
+                  moneda
                   error={linea.errores.precio}
                   unidad={CONFIG_REGIONAL.moneda}
                   valor={linea.precioUnitario}

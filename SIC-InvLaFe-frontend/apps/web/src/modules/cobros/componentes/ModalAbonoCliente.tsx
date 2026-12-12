@@ -152,6 +152,7 @@ export function ModalAbonoCliente({
 
                   <CampoDecimal
                     etiqueta="Monto"
+                    moneda
                     requerido
                     valor={monto}
                     alCambiar={setMonto}

@@ -2,7 +2,7 @@ import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
 import {
   MAXIMO_IMPORTE,
-  TEXTO_MAXIMO_IMPORTE,
+  formatearMonto,
   redondearCantidad,
   redondearMonto,
   revisarImporte,
@@ -178,11 +178,11 @@ export function validarNuevaVenta(
   }
 
   const precioUnitario = redondearMonto(datos.precioUnitario);
-  const errorPrecio = revisarImporte(precioUnitario, "El precio unitario");
+  const errorPrecio = revisarImporte(precioUnitario, "El precio unitario", { monto: true });
   if (errorPrecio) {
     campos.precioUnitario = errorPrecio;
   } else if (!errorCantidad && cantidad * precioUnitario >= MAXIMO_IMPORTE + 0.005) {
-    campos.precioUnitario = `El total de la venta no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`;
+    campos.precioUnitario = `El total de la venta no puede pasar de ${formatearMonto(MAXIMO_IMPORTE)}.`;
   }
 
   if (Object.keys(campos).length > 0) {
@@ -211,11 +211,11 @@ export function validarAbonoCliente(
   }
 
   const monto = redondearMonto(datos.monto);
-  const errorMonto = revisarImporte(monto, "El monto del abono");
+  const errorMonto = revisarImporte(monto, "El monto del abono", { monto: true });
   if (errorMonto) {
     campos.monto = errorMonto;
   } else if (monto > saldoActual + 0.005) {
-    campos.monto = `El abono no puede superar el saldo pendiente de ${saldoActual.toFixed(2)}.`;
+    campos.monto = `El abono no puede superar el saldo pendiente de ${formatearMonto(saldoActual)}.`;
   }
 
   if (Object.keys(campos).length > 0) {

@@ -210,7 +210,7 @@ export function validarCotizacion(datos: DatosCotizacion): DatosCotizacion {
     const errorCantidad = revisarImporte(linea.cantidad, "La cantidad");
     if (errorCantidad) campos[`lineas.${indice}.cantidad`] = errorCantidad;
 
-    const errorPrecio = revisarImporte(linea.precioUnitario, "El precio unitario");
+    const errorPrecio = revisarImporte(linea.precioUnitario, "El precio unitario", { monto: true });
     if (errorPrecio) campos[`lineas.${indice}.precioUnitario`] = errorPrecio;
   });
 
@@ -268,7 +268,7 @@ export function validarConversion(
     const errorCantidad = revisarImporte(conversion.cantidad, "La cantidad");
     if (errorCantidad) campos[`lineas.${indice}.cantidad`] = errorCantidad;
 
-    const errorPrecio = revisarImporte(conversion.precioUnitario, "El precio unitario");
+    const errorPrecio = revisarImporte(conversion.precioUnitario, "El precio unitario", { monto: true });
     if (errorPrecio) campos[`lineas.${indice}.precioUnitario`] = errorPrecio;
   });
 

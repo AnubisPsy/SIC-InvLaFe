@@ -1,6 +1,7 @@
 import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
 import {
+  formatearMonto,
   redondearCantidad,
   redondearMonto,
   revisarImporte,
@@ -242,11 +243,11 @@ export function validarNuevaCompra(datos: NuevaCompra): NuevaCompra {
     const errorCantidad = revisarImporte(linea.cantidadComprada, "La cantidad");
     if (errorCantidad) campos[`lineas.${indice}.cantidadComprada`] = errorCantidad;
 
-    const errorPrecio = revisarImporte(linea.precioUnitario, "El precio unitario");
+    const errorPrecio = revisarImporte(linea.precioUnitario, "El precio unitario", { monto: true });
     if (errorPrecio) campos[`lineas.${indice}.precioUnitario`] = errorPrecio;
   });
 
-  const errorValorFactura = revisarImporte(datos.valorFactura, "El valor de la factura");
+  const errorValorFactura = revisarImporte(datos.valorFactura, "El valor de la factura", { monto: true });
   if (errorValorFactura) campos.valorFactura = errorValorFactura;
 
   if (Object.keys(campos).length > 0) {
@@ -320,11 +321,11 @@ export function validarAbonoProveedor(
   }
 
   const monto = redondearMonto(datos.monto);
-  const errorMonto = revisarImporte(monto, "El monto del abono");
+  const errorMonto = revisarImporte(monto, "El monto del abono", { monto: true });
   if (errorMonto) {
     campos.monto = errorMonto;
   } else if (monto > saldoActual + 0.005) {
-    campos.monto = `El abono no puede superar el saldo pendiente de ${saldoActual.toFixed(2)}.`;
+    campos.monto = `El abono no puede superar el saldo pendiente de ${formatearMonto(saldoActual)}.`;
   }
 
   if (Object.keys(campos).length > 0) {
