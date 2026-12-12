@@ -1,6 +1,7 @@
 import type {
   FiltroCompras,
   FiltroCotizaciones,
+  FiltroCuadre,
   FiltroLotes,
   FiltroVentas,
   ID,
@@ -42,6 +43,8 @@ export const claves = {
     lista: (filtro?: FiltroVentas) => ["ventas", "lista", filtro ?? {}] as const,
     resumen: (filtro?: FiltroVentas) => ["ventas", "resumen", filtro ?? {}] as const,
     venta: (id: ID) => ["ventas", "venta", id] as const,
+    /** Bajo «ventas»: registrar o anular una venta refresca el lote abierto en el cuadre. */
+    deLote: (loteCompraId: ID) => ["ventas", "lote", loteCompraId] as const,
     abonos: (ventaId: ID) => ["ventas", "abonos", ventaId] as const,
     cobrosPorCliente: (filtro?: FiltroVentas) =>
       ["ventas", "cobros-por-cliente", filtro ?? {}] as const,
@@ -52,7 +55,7 @@ export const claves = {
   pendientes: ["pendientes"] as const,
   inventario: {
     todo: ["inventario"] as const,
-    cuadre: (filtro?: FiltroLotes) => ["inventario", "cuadre", filtro ?? {}] as const,
+    cuadre: (filtro?: FiltroCuadre) => ["inventario", "cuadre", filtro ?? {}] as const,
 
   },
 

@@ -25,8 +25,6 @@ export interface RepositorioVentas {
   obtener(id: ID): Promise<VentaDetalle | null>;
   /** Ventas de un lote, para la trazabilidad del cuadre de galones. */
   listarPorLote(loteCompraId: ID): Promise<VentaDetalle[]>;
-  /** Ventas de varios lotes en una sola consulta, para el listado del cuadre. */
-  listarPorLotes(loteCompraIds: readonly ID[]): Promise<VentaDetalle[]>;
 
   /**
    * Inserta la venta. No toca el lote: el descuento de existencia lo coordina
