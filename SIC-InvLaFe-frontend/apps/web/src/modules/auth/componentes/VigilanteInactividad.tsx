@@ -28,7 +28,8 @@ export function VigilanteInactividad() {
   // Se toma `mutate` suelto porque es estable entre renders; el objeto de la
   // mutación no lo es, y como dependencia relanzaría el efecto en cada uno.
   const { mutate: cerrarSesion } = useCerrarSesion();
-  const { fase, segundosRestantes, reanudar } = useInactividad(Boolean(sesion));
+  // Por sesión, no por usuario: cada login lleva su propia cuenta de inactividad.
+  const { fase, segundosRestantes, reanudar } = useInactividad(sesion?.auth.sesionId ?? null);
 
   // El cierre solo puede dispararse una vez: la fase sigue en "expirada"
   // durante los renders que tarda la mutación en resolverse.
