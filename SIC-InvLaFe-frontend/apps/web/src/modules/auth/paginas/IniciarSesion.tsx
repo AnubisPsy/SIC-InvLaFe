@@ -1,4 +1,4 @@
-import { CONFIG_SESION, type ErrorValidacion } from "@invlafe/core";
+import { CONFIG_SESION, MENSAJE_SESION_TERMINADA, type ErrorValidacion } from "@invlafe/core";
 import { useCore, useIniciarSesion } from "@invlafe/query";
 import { Stack } from "@mui/material";
 import { LogIn } from "lucide-react";
@@ -70,9 +70,8 @@ export function IniciarSesion() {
     >
       <Stack component="form" onSubmit={enviar} spacing={2.5} noValidate>
         {expiroPorInactividad && !errorGeneral && (
-          <Alerta tipo="advertencia" titulo="Tu sesión se cerró por inactividad">
-            Pasaron {CONFIG_SESION.minutosLimite} minutos sin actividad. Vuelve a
-            entrar para seguir trabajando.
+          <Alerta tipo="advertencia" titulo={MENSAJE_SESION_TERMINADA}>
+            Se cerró tras {CONFIG_SESION.minutosLimite} minutos sin actividad.
           </Alerta>
         )}
 

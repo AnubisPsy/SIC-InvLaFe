@@ -9,14 +9,18 @@ interface RespuestaLogin {
   sesion: SesionGuardada;
 }
 
-/** Lo que devuelve `GET /api/acceso/sesion`. */
+/** Lo que devuelve `GET /api/acceso/sesion`; el id de la sesión lo pone el cliente. */
 interface RespuestaSesion {
-  sesion: SesionAuth;
+  sesion: Omit<SesionAuth, "sesionId">;
 }
+
+/** Cada token trae su propia expiración: junto con el usuario, distingue un login de otro. */
+const idDeSesion = (sesion: SesionGuardada): string => `${sesion.usuarioId}@${sesion.expiraEn}`;
 
 const aSesionAuth = (sesion: SesionGuardada): SesionAuth => ({
   authUserId: sesion.usuarioId,
   correo: sesion.correo.toLowerCase(),
+  sesionId: idDeSesion(sesion),
 });
 
 /**
@@ -56,7 +60,7 @@ export function crearServicioAutenticacion(
         const respuesta = await api.solicitar<RespuestaSesion>("/api/acceso/sesion", {
           contexto: "recuperar tu sesión",
         });
-        return respuesta.sesion;
+        return { ...respuesta.sesion, sesionId: idDeSesion(guardada) };
       } catch (error) {
         if (error instanceof ErrorAutenticacion) {
           await sesion.borrar();
