@@ -1,4 +1,5 @@
 import {
+  CONFIG_REGIONAL,
   TEXTO_UNIDAD,
   calcularValorTotal,
   formatearCantidad,
@@ -288,14 +289,15 @@ export function ModalConvertir({
                     <CampoDecimal
                       etiqueta="Precio unitario"
                       moneda
+                      unidad={CONFIG_REGIONAL.moneda}
                       requerido
                       error={campos[`lineas.${indice}.precioUnitario`]}
-                      ayuda={formatearMonto(
+                      ayuda={`Subtotal: ${formatearMonto(
                         calcularValorTotal(
                           numerica.cantidad,
                           numerica.precioUnitario,
                         ),
-                      )}
+                      )}`}
                       valor={estado?.precioUnitario ?? ""}
                       alCambiar={(precioUnitario) => cambiarLinea(linea.id, { precioUnitario })}
                     />
