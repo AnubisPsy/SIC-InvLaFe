@@ -6,7 +6,6 @@ import type {
   Producto,
   Proveedor,
 } from "../domain/entidades";
-import { esAceite } from "../domain/entidades";
 import type {
   RepositorioClientes,
   RepositorioProductos,
@@ -28,12 +27,6 @@ export interface CasosUsoCatalogos {
   crearProducto(datos: DatosProducto): Promise<Producto>;
   actualizarProducto(id: ID, datos: DatosProducto): Promise<Producto>;
   eliminarProducto(id: ID): Promise<void>;
-  /**
-   * Ids de los productos de «Control de aceite». El id cambia entre entornos;
-   * puede haber varios si el catálogo tiene «Aceite» y «Lubricante» como filas
-   * distintas.
-   */
-  idsDeAceite(): Promise<ID[]>;
 }
 
 export function crearCasosUsoCatalogos(deps: {
@@ -59,9 +52,5 @@ export function crearCasosUsoCatalogos(deps: {
     actualizarProducto: (id, datos) => productos.actualizar(id, datos),
     eliminarProducto: (id) => productos.eliminar(id),
 
-    async idsDeAceite() {
-      const lista = await productos.listar();
-      return lista.filter(esAceite).map((producto) => producto.id);
-    },
   };
 }

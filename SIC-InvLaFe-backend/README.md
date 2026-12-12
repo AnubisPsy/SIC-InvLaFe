@@ -138,16 +138,19 @@ Exigen el permiso correspondiente sobre «Usuarios y roles».
 
 `/clientes`, `/proveedores` y `/productos`, cada uno con `GET` y `POST` en la
 raíz y `GET`, `PATCH` y `DELETE` en `/:id`.
+Los productos llevan `unidad` (`gal` o `caja`; fija una vez que el producto
+tiene compras o cotizaciones) y `categoria` (`combustible` o `aceite`; se puede
+cambiar siempre).
 
 ### Compras
 
 | Método | Ruta |
 |---|---|
-| `GET` `POST` | `/compras` (filtros: `desde`, `hasta`, `proveedorId`, `productoId`, `productoIds`, `estadoPago`, `busqueda`, `limite`) |
+| `GET` `POST` | `/compras` (filtros: `desde`, `hasta`, `proveedorId`, `productoId`, `categoria`, `estadoPago`, `busqueda`, `limite`) |
 | `GET` | `/compras/resumen` · `/compras/movimientos` (mismos filtros, sin tope) |
 | `GET` `DELETE` | `/compras/:id` |
 | `GET` | `/compras/:id/pagos` |
-| `GET` | `/lotes` (filtros: `desde`, `hasta`, `proveedorId`, `productoId`, `productoIds`, `soloDisponibles`, `limite`) |
+| `GET` | `/lotes` (filtros: `desde`, `hasta`, `proveedorId`, `productoId`, `categoria`, `soloDisponibles`, `limite`) |
 | `GET` | `/lotes/:id` |
 | `POST` | `/pagos-proveedor` |
 | `DELETE` | `/pagos-proveedor/:id` |

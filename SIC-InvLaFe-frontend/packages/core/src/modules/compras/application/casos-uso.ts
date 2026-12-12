@@ -1,6 +1,5 @@
 import { ErrorNoEncontrado } from "../../../shared/errores";
 import type { ID } from "../../../shared/tipos";
-import type { CasosUsoCatalogos } from "../../catalogos/application/casos-uso";
 import type {
   Compra,
   CompraDetalle,
@@ -14,8 +13,6 @@ import type {
   ResumenCompras,
 } from "../domain/entidades";
 import {
-  MOVIMIENTOS_PROVEEDOR_VACIOS,
-  RESUMEN_COMPRAS_VACIO,
   validarAbonoProveedor,
   validarNuevaCompra,
 } from "../domain/entidades";
@@ -63,45 +60,14 @@ export function crearCasosUsoCompras(deps: {
   compras: RepositorioCompras;
   lotes: RepositorioLotes;
   pagos: RepositorioPagosProveedor;
-  catalogos: CasosUsoCatalogos;
 }): CasosUsoCompras {
-  const { compras, lotes, pagos, catalogos } = deps;
-
-  /**
-   * Traduce `soloProducto` (clave de negocio) a los ids reales del catálogo.
-   * Si el catálogo no tiene aceite dado de alta, se devuelve `[]`, lo que
-   * produce cero resultados: preferible a mostrar todo.
-   */
-  async function resolverProductoIds(filtro: {
-    productoIds?: ID[];
-    soloProducto?: "aceite";
-  }): Promise<ID[] | undefined> {
-    if (filtro.productoIds?.length) return filtro.productoIds;
-    if (!filtro.soloProducto) return undefined;
-    return catalogos.idsDeAceite();
-  }
-
-  /**
-   * Filtro listo para el backend: `soloProducto` traducido a `productoIds`.
-   * Devuelve `null` si el producto pedido no existe en el catálogo: entonces
-   * no hay nada que mostrar, y una lista vacía no viaja en la URL (el backend
-   * la tomaría como «sin filtro» y mostraría todo).
-   */
-  async function filtroParaBackend<F extends FiltroCompras | FiltroLotes>(
-    filtro: F,
-  ): Promise<Omit<F, "soloProducto"> | null> {
-    const productoIds = await resolverProductoIds(filtro);
-    if (productoIds && productoIds.length === 0) return null;
-    const { soloProducto: _, ...resto } = filtro;
-    return productoIds ? { ...resto, productoIds } : resto;
-  }
+  const { compras, lotes, pagos } = deps;
 
   async function listarLineas(
     filtro: FiltroLotes = {},
     soloDisponibles: boolean,
   ): Promise<LoteCompraDetalle[]> {
-    const consulta = await filtroParaBackend({ ...filtro, soloDisponibles });
-    if (!consulta) return [];
+    const consulta = { ...filtro, soloDisponibles };
     // El backend filtra y ordena (por fecha de la compra, la más reciente primero).
     return soloDisponibles ? lotes.listarDisponibles(consulta) : lotes.listar(consulta);
   }
@@ -112,15 +78,9 @@ export function crearCasosUsoCompras(deps: {
      * búsqueda). El filtro por producto no recorta la factura: decide si entra,
      * así que en Control de aceite se sigue viendo qué más venía en el camión.
      */
-    async listarCompras(filtro = {}) {
-      const consulta = await filtroParaBackend(filtro);
-      return consulta ? compras.listar(consulta) : [];
-    },
+    listarCompras: (filtro = {}) => compras.listar(filtro),
 
-    async resumenCompras(filtro = {}) {
-      const consulta = await filtroParaBackend(filtro);
-      return consulta ? compras.resumen(consulta) : RESUMEN_COMPRAS_VACIO;
-    },
+    resumenCompras: (filtro = {}) => compras.resumen(filtro),
 
     async obtenerCompra(id) {
       const compra = await compras.obtener(id);
@@ -162,10 +122,9 @@ export function crearCasosUsoCompras(deps: {
 
     eliminarAbono: (id) => pagos.eliminar(id),
 
-    async listarMovimientosProveedor(filtro = {}) {
+    listarMovimientosProveedor(filtro = {}) {
       const { estadoPago: _, ...sinEstado } = filtro;
-      const consulta = await filtroParaBackend(sinEstado);
-      return consulta ? compras.movimientos(consulta) : MOVIMIENTOS_PROVEEDOR_VACIOS;
+      return compras.movimientos(sinEstado);
     },
   };
 

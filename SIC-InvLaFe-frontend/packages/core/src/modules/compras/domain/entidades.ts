@@ -1,3 +1,4 @@
+import type { Categoria } from "../../../shared/categorias";
 import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
 import {
@@ -9,7 +10,7 @@ import {
 } from "../../../shared/numeros";
 import { textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
-import type { Producto, Proveedor } from "../../catalogos/domain/entidades";
+import type { ProductoDeLinea, Proveedor } from "../../catalogos/domain/entidades";
 import type { CantidadEnUnidad, Unidad } from "../../../shared/unidades";
 
 /**
@@ -66,7 +67,7 @@ export type EstadoPago = "pendiente" | "parcial" | "pagado";
 /** Línea con proveedor y producto resueltos, lista para pintar. */
 export interface LoteCompraDetalle extends LoteCompra {
   proveedor: Proveedor | null;
-  producto: Producto | null;
+  producto: ProductoDeLinea | null;
   /** Derivada: cantidad comprada menos la disponible. */
   cantidadDespachada: number;
   /** Derivada: cantidad × precio. Lo que aporta la línea al total. */
@@ -147,16 +148,13 @@ export interface NuevoPagoProveedor {
 /**
  * Filtro de compras: el listado, el resumen y los movimientos.
  *
- * Todos se aplican en el backend. El caso de uso solo traduce `soloProducto`
- * (clave de negocio) a `productoIds` con el catálogo.
+ * Todos se aplican en el backend.
  */
 export interface FiltroCompras extends RangoFechas {
   proveedorId?: ID;
   productoId?: ID;
-  /** Resuelto por el caso de uso a partir de `soloProducto`. */
-  productoIds?: ID[];
-  /** Filtra por la clave de negocio del producto; lo usa "Control de aceite". */
-  soloProducto?: "aceite";
+  /** Facturas que traen algún producto de esta categoría; lo usa «Control de aceite». */
+  categoria?: Categoria;
   estadoPago?: EstadoPago;
   busqueda?: string;
   limite?: number;
@@ -172,8 +170,8 @@ export interface FiltroCompras extends RangoFechas {
 export interface FiltroLotes extends RangoFechas {
   proveedorId?: ID;
   productoId?: ID;
-  productoIds?: ID[];
-  soloProducto?: "aceite";
+  /** Líneas de productos de esta categoría. */
+  categoria?: Categoria;
   /** Solo líneas con existencia > 0, para el selector de ventas. */
   soloDisponibles?: boolean;
   /** Factura, proveedor o producto. La aplica el backend del cuadre (`/api/cuadre`). */

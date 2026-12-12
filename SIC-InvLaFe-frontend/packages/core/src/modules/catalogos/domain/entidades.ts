@@ -1,7 +1,8 @@
-import { normalizar, textoONulo } from "../../../shared/texto";
+import { textoONulo } from "../../../shared/texto";
 import { ErrorValidacion } from "../../../shared/errores";
 import type { FechaHoraISO, ID } from "../../../shared/tipos";
 import { esUnidad, type Unidad } from "../../../shared/unidades";
+import { esCategoria, type Categoria } from "../../../shared/categorias";
 
 export interface Proveedor {
   id: ID;
@@ -22,12 +23,20 @@ export interface Producto {
   nombre: string;
   /** Unidad en que se compra y vende: el combustible en galones, el aceite en cajas. */
   unidad: Unidad;
+  /** A qué pantalla pertenece: el aceite va a «Control de aceite». Se puede cambiar siempre. */
+  categoria: Categoria;
   /**
    * Ya tiene compras o cotizaciones. Solo lo trae el catálogo: con historial
    * la unidad no se puede cambiar (el backend lo rechaza).
    */
   conHistorial?: boolean;
 }
+
+/**
+ * Un producto dentro de una línea de compra o de cotización: lo que se
+ * necesita para mostrarlo. La categoría solo la trae el catálogo.
+ */
+export type ProductoDeLinea = Pick<Producto, "id" | "nombre" | "unidad">;
 
 /**
  * Un producto como columna de un reporte. Los reportes no tienen productos
@@ -40,19 +49,6 @@ export interface ProductoColumna {
   unidad: Unidad;
 }
 
-/**
- * Nombres con que el catálogo da de alta el aceite. Solo lo usa «Control de
- * aceite» para encontrar su producto, y se va cuando los productos tengan
- * categoría: ningún otro lugar del sistema deduce el producto por su nombre.
- */
-const NOMBRES_ACEITE: readonly string[] = ["aceite", "lubricante", "aceites", "lubricantes"];
-
-/** El producto de «Control de aceite» («Aceite», «Lubricante», «Aceite 15W-40»…). */
-export function esAceite(producto: Producto | null | undefined): boolean {
-  const nombre = normalizar(producto?.nombre);
-  return Boolean(nombre) && NOMBRES_ACEITE.some((valor) => nombre === valor || nombre.includes(valor));
-}
-
 // --- Entradas de escritura y sus reglas -------------------------------------
 
 export interface DatosContacto {
@@ -63,6 +59,7 @@ export interface DatosContacto {
 export interface DatosProducto {
   nombre: string;
   unidad: Unidad;
+  categoria: Categoria;
 }
 
 interface ContactoNormalizado {
@@ -100,7 +97,7 @@ export function validarContacto(
 }
 
 /** Mismas reglas de nombre que `validarContacto`, sin el teléfono. */
-export function validarProducto(datos: DatosProducto): { nombre: string; unidad: Unidad } {
+export function validarProducto(datos: DatosProducto): DatosProducto {
   const campos: Record<string, string> = {};
 
   const nombre = datos.nombre?.trim() ?? "";
@@ -110,10 +107,11 @@ export function validarProducto(datos: DatosProducto): { nombre: string; unidad:
     campos.nombre = "El nombre no puede pasar de 120 caracteres.";
   }
   if (!esUnidad(datos.unidad)) campos.unidad = "Elige una unidad válida: gal o caja.";
+  if (!esCategoria(datos.categoria)) campos.categoria = "Elige una categoría válida: combustible o aceite.";
 
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion("Revisa los datos del producto.", campos);
   }
 
-  return { nombre, unidad: datos.unidad };
+  return { nombre, unidad: datos.unidad, categoria: datos.categoria };
 }

@@ -1,4 +1,5 @@
 import {
+  CATEGORIA_ACEITE,
   formatearCantidad,
   formatearCantidades,
   unidadDe,
@@ -8,6 +9,7 @@ import {
   MOVIMIENTOS_PROVEEDOR_VACIOS,
   RESUMEN_COMPRAS_VACIO,
   type CantidadEnUnidad,
+  type Categoria,
   type ClaveModulo,
   type CompraDetalle,
   type EstadoPago,
@@ -81,8 +83,8 @@ export interface PropsPantallaCompras {
   /** Título del Excel y del PDF, si debe ser distinto del de la pantalla. */
   tituloReporte?: string;
   descripcion: string;
-  /** `"aceite"` restringe el módulo a ese producto; sin valor muestra todos. */
-  soloProducto?: "aceite";
+  /** Restringe el módulo a las facturas con productos de esa categoría; sin valor muestra todas. */
+  categoria?: Categoria;
   /** Producto preseleccionado al crear una compra desde un módulo restringido. */
   productoFijo?: ID | null;
   nombreProducto?: string;
@@ -133,7 +135,7 @@ export function PantallaCompras({
   titulo,
   tituloReporte = titulo,
   descripcion,
-  soloProducto,
+  categoria,
   productoFijo,
   nombreProducto,
 }: PropsPantallaCompras) {
@@ -162,7 +164,7 @@ export function PantallaCompras({
     hasta: filtros.hasta,
     busqueda: filtros.busqueda,
     ...(proveedorId ? { proveedorId } : {}),
-    ...(soloProducto ? { soloProducto } : {}),
+    ...(categoria ? { categoria } : {}),
   };
 
   // La búsqueda, el proveedor y el estado acotan; las fechas siempre están.
@@ -201,7 +203,7 @@ export function PantallaCompras({
       titulo: tituloReporte,
       desde: filtros.desde,
       hasta: filtros.hasta,
-      slug: soloProducto === "aceite" ? "control-aceite" : "pago-proveedor",
+      slug: categoria === CATEGORIA_ACEITE ? "control-aceite" : "pago-proveedor",
       columnas: [
         { encabezado: "Fecha", tipo: "fecha" },
         { encabezado: "Proveedor", tipo: "texto" },

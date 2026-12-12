@@ -114,7 +114,6 @@ export function crearContenedor(config: ConfiguracionContenedor): ContenedorCore
     compras: repoCompras,
     lotes: repoLotes,
     pagos: repoPagosProveedor,
-    catalogos,
   });
 
   const ventas = crearCasosUsoVentas({
