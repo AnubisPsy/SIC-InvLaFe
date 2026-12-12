@@ -309,6 +309,7 @@ export function Cuadre() {
           <Selector
             id="cuadre-proveedor"
             marcador="Todos"
+            marcadorSeleccionable
             value={proveedorId}
             opciones={(proveedores.data ?? []).map((proveedor) => ({
               valor: proveedor.id,
@@ -323,6 +324,7 @@ export function Cuadre() {
           <Selector
             id="cuadre-producto"
             marcador="Todos"
+            marcadorSeleccionable
             value={productoId}
             opciones={(productos.data ?? []).map((producto) => ({
               valor: producto.id,

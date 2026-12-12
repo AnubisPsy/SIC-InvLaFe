@@ -268,6 +268,7 @@ export function ControlCarga() {
           <Selector
             id="filtro-cliente"
             marcador="Todos"
+            marcadorSeleccionable
             value={clienteId}
             opciones={(clientes.data ?? []).map((cliente) => ({
               valor: cliente.id,

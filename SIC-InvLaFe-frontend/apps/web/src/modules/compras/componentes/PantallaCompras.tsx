@@ -334,6 +334,7 @@ export function PantallaCompras({
           <Selector
             id="filtro-proveedor"
             marcador="Todos"
+            marcadorSeleccionable
             value={proveedorId}
             opciones={(proveedores.data ?? []).map((proveedor) => ({
               valor: proveedor.id,
@@ -348,6 +349,7 @@ export function PantallaCompras({
           <Selector
             id="filtro-estado"
             marcador="Todos"
+            marcadorSeleccionable
             value={estadoPago}
             opciones={OPCIONES_ESTADO.map((opcion) => ({
               valor: opcion.valor,
