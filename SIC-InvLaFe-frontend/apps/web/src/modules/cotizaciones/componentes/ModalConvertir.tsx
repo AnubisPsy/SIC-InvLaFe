@@ -286,6 +286,7 @@ export function ModalConvertir({
 
                     <CampoDecimal
                       etiqueta="Precio unitario"
+                      moneda
                       requerido
                       error={campos[`lineas.${indice}.precioUnitario`]}
                       ayuda={formatearMonto(

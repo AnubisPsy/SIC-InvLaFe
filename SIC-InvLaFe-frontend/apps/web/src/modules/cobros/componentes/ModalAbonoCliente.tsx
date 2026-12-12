@@ -25,7 +25,6 @@ import {
   ModalConfirmacion,
   useAccion,
   useAvisos,
-  MensajeError,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
@@ -54,10 +53,6 @@ export function ModalAbonoCliente({
 
   const avisos = useAvisos();
   const campos = erroresDeCampo(registrar.error);
-  const errorGeneral =
-    registrar.error && Object.keys(campos).length === 0
-      ? <MensajeError error={registrar.error} />
-      : null;
 
   function cerrarYLimpiar() {
     setMonto("");
@@ -90,9 +85,10 @@ export function ModalAbonoCliente({
       <Modal
         abierto={Boolean(venta)}
         alCerrar={cerrarYLimpiar}
+        // El error general va arriba del modal, con su título y el foco; los
+        // errores por campo, junto a cada campo.
         error={registrar.error}
-        // El formulario pinta su alerta junto a los campos; aquí solo se enfoca.
-        mensajeError={null}
+        tituloError="No se pudo registrar el abono"
         ocupado={registrar.isPending}
         titulo="Cobro al cliente"
         descripcion={
@@ -135,8 +131,6 @@ export function ModalAbonoCliente({
               </Alerta>
             ) : puedeAbonar ? (
               <Stack component="form" onSubmit={enviar} spacing={2} noValidate>
-                {errorGeneral && <Alerta tipo="error">{errorGeneral}</Alerta>}
-
                 <Box
                   sx={{
                     display: "grid",
@@ -158,6 +152,7 @@ export function ModalAbonoCliente({
 
                   <CampoDecimal
                     etiqueta="Monto"
+                    moneda
                     requerido
                     valor={monto}
                     alCambiar={setMonto}
@@ -297,7 +292,7 @@ function Dato({
           fontSize: 14,
           fontVariantNumeric: "tabular-nums",
           fontWeight: destacado ? 600 : 500,
-          color: destacado ? "error.600" : "text.primary",
+          color: destacado ? "error.main" : "text.primary",
         }}
       >
         {valor}

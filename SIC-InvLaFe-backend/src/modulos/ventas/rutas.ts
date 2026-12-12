@@ -157,7 +157,7 @@ rutasPagosCliente.post("/", puedeCrearAbonoCliente, async (req, res) => {
   const fila = await crearPagoCliente({
     ventaId: campoTexto(datos, "ventaId"),
     fecha: campoFecha(datos, "fecha"),
-    monto: campoNumero(datos, "monto", { estricto: true }),
+    monto: campoNumero(datos, "monto", { estricto: true, monto: true }),
   });
   res.status(201).json({ fila });
 });

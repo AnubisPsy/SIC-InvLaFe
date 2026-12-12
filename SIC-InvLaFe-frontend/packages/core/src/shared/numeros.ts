@@ -73,7 +73,11 @@ export type EscrituraDecimal =
  * Decide si lo que queda en un campo numérico tras teclear o pegar se acepta.
  * Lo usa la entrada decimal para no dejar pasar ni un carácter inválido.
  */
-export function revisarEscrituraDecimal(texto: string, decimales: number): EscrituraDecimal {
+export function revisarEscrituraDecimal(
+  texto: string,
+  decimales: number,
+  { monto = false }: { monto?: boolean } = {},
+): EscrituraDecimal {
   const normal = normalizarDecimal(texto);
   if (normal === null) {
     return {
@@ -86,7 +90,8 @@ export function revisarEscrituraDecimal(texto: string, decimales: number): Escri
     return { valida: false, motivo: `Admite hasta ${decimales} decimales.` };
   }
   if (entera.replace(/^0+(?=\d)/, "").length > CIFRAS_ENTERAS_MAXIMAS) {
-    return { valida: false, motivo: `No puede pasar de ${TEXTO_MAXIMO_IMPORTE}.` };
+    const tope = monto ? formatearMonto(MAXIMO_IMPORTE) : TEXTO_MAXIMO_IMPORTE;
+    return { valida: false, motivo: `No puede pasar de ${tope}.` };
   }
   return { valida: true, texto: normal };
 }
@@ -108,13 +113,20 @@ export function parsearNumero(entrada: string | number | null | undefined): numb
  * Revisa una cantidad, precio o monto ya convertido a número, con las mismas
  * reglas que el backend: redondeado a 2 decimales debe ser mayor que cero y no
  * pasar de `MAXIMO_IMPORTE`. `sujeto` va en mayúscula («La cantidad»).
+ * Con `monto`, el tope del mensaje va con moneda («LPS 9,999,999,999.99»).
  * Devuelve el mensaje para el campo o `null`.
  */
-export function revisarImporte(valor: number, sujeto: string): string | null {
+export function revisarImporte(
+  valor: number,
+  sujeto: string,
+  { monto = false }: { monto?: boolean } = {},
+): string | null {
   if (!Number.isFinite(valor)) return `${sujeto} debe ser un número.`;
   // El tope se mira antes de redondear: `redondear` da NaN con valores como
   // 1e20, cuya notación no admite otro exponente.
-  if (valor >= MAXIMO_IMPORTE + 0.005) return `${sujeto} no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`;
+  if (valor >= MAXIMO_IMPORTE + 0.005) {
+    return `${sujeto} no puede pasar de ${monto ? formatearMonto(MAXIMO_IMPORTE) : TEXTO_MAXIMO_IMPORTE}.`;
+  }
   if (redondearMonto(valor) <= 0) return `${sujeto} debe ser mayor que cero.`;
   return null;
 }
@@ -134,4 +146,22 @@ export function formatearCantidad(valor: number): string {
     maximumFractionDigits: DECIMALES_CANTIDAD,
   }).format(redondearCantidad(valor));
   return `${numero} ${CONFIG_REGIONAL.unidadCantidad}`;
+}
+
+/**
+ * Porcentaje para una tarjeta: entero desde 10%, con un decimal por debajo
+ * («0.6%») y «<0.1%» si hay algo pero no alcanza a mostrarse: nunca «0%»
+ * cuando ya se pagó o cobró algo. Arriba, lo mismo al revés: nunca «100%»
+ * mientras quede saldo («99.6%», y «>99.9%» si ni el decimal alcanza).
+ */
+export function formatearPorcentaje(valor: number): string {
+  if (!Number.isFinite(valor) || valor <= 0) return "0%";
+  if (valor < 0.1) return "<0.1%";
+  if (valor < 100 && redondear(valor, 1) >= 100) return ">99.9%";
+  const decimales = redondear(valor, 1) < 10 || (valor < 100 && redondear(valor, 0) >= 100) ? 1 : 0;
+  const numero = new Intl.NumberFormat(CONFIG_REGIONAL.locale, {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  }).format(redondear(valor, decimales));
+  return `${numero}%`;
 }

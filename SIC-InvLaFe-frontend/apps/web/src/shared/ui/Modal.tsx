@@ -92,7 +92,12 @@ export function Modal({
     if (!error) return;
     const marco = requestAnimationFrame(() => {
       const marcoContenido = contenido.current;
-      const campo = marcoContenido?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // El control mismo: algunos campos marcan también su contenedor, que
+      // recibiría el foco sin dejar escribir.
+      const campo =
+        marcoContenido?.querySelector<HTMLElement>(
+          'input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"]',
+        ) ?? marcoContenido?.querySelector<HTMLElement>('[aria-invalid="true"]');
       // Si el formulario pinta su propia alerta (`mensajeError={null}`), se
       // enfoca esa.
       const otraAlerta = marcoContenido?.querySelector<HTMLElement>('[role="alert"]');

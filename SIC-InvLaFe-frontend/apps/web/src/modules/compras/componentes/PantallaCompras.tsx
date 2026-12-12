@@ -2,6 +2,7 @@ import {
   formatearCantidad,
   formatearFecha,
   formatearMonto,
+  formatearPorcentaje,
   MOVIMIENTOS_PROVEEDOR_VACIOS,
   RESUMEN_COMPRAS_VACIO,
   type ClaveModulo,
@@ -149,8 +150,9 @@ export function PantallaCompras({
     anular.reiniciar();
   };
 
-  // Mismos filtros para la lista, las tarjetas y el reporte. Todo lo filtra y
-  // lo calcula el backend; la pantalla solo muestra.
+  // Mismos filtros para la lista, las tarjetas y el reporte (el estado de pago,
+  // solo para la lista). Todo lo filtra y lo calcula el backend; la pantalla
+  // solo muestra.
   const filtroCompras = {
     desde: filtros.desde,
     hasta: filtros.hasta,
@@ -172,8 +174,10 @@ export function PantallaCompras({
   // suelto crearía un array nuevo por render.
   const compras = useMemo(() => consulta.data ?? [], [consulta.data]);
 
-  // Totales de TODAS las compras del filtro, no solo de las que caben en la lista.
-  const resumen = useResumenCompras({ ...filtroCompras, ...(estadoPago ? { estadoPago } : {}) });
+  // Totales de TODAS las compras del periodo con el proveedor, el producto y la
+  // búsqueda, no solo de las que caben en la lista. El estado de pago no
+  // entra: solo filtra la lista (con «Pendiente», «Total pagado» saldría en 0%).
+  const resumen = useResumenCompras(filtroCompras);
   const totales = resumen.data ?? RESUMEN_COMPRAS_VACIO;
   // Sin resumen todavía, las cifras serían «LPS 0.00»: un dato falso, no una
   // carga. Se reserva su sitio y el esqueleto aparece si tarda.
@@ -294,7 +298,7 @@ export function PantallaCompras({
               icono={<Banknote size={20} aria-hidden />}
               etiqueta="Total pagado"
               valor={formatearMonto(totales.pagado)}
-              nota={`${totales.porcentajePagado}% de lo facturado`}
+              nota={`${formatearPorcentaje(totales.porcentajePagado)} de lo facturado`}
               tono="exito"
             />
             <TarjetaMetrica

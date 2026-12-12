@@ -56,7 +56,7 @@ function validarCotizacion(cuerpo: unknown): DatosCotizacion {
       return {
         productoId: campoTexto(linea, "productoId"),
         cantidad: campoNumero(linea, "cantidad", { estricto: true }),
-        precioUnitario: campoNumero(linea, "precioUnitario"),
+        precioUnitario: campoNumero(linea, "precioUnitario", { monto: true }),
       };
     }),
   };

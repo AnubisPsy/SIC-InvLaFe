@@ -1,5 +1,5 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
-import { MAXIMO_IMPORTE, TEXTO_MAXIMO_IMPORTE, redondear2, revisarImporte } from "../../compartido/consultas.js";
+import { MAXIMO_IMPORTE, formatearMonto, redondear2, revisarImporte } from "../../compartido/consultas.js";
 import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import { esFechaValida } from "../../compartido/validacion.js";
@@ -192,7 +192,7 @@ export interface ResumenVentas {
   facturado: number;
   /** Lo cobrado de esas ventas: total menos saldo, sin bajar de cero. */
   cobrado: number;
-  /** Porcentaje de lo facturado que ya se cobró, entero. */
+  /** Porcentaje de lo facturado que ya se cobró, sin redondear (el formato es de la pantalla). */
   porcentaje_cobrado: number;
   por_cobrar: number;
   clientes_atendidos: number;
@@ -234,7 +234,7 @@ export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas
     aceite: Number(fila?.aceite ?? 0),
     facturado,
     cobrado,
-    porcentaje_cobrado: facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0,
+    porcentaje_cobrado: facturado > 0 ? (cobrado / facturado) * 100 : 0,
     por_cobrar: Number(fila?.por_cobrar ?? 0),
     clientes_atendidos: Number(fila?.clientes_atendidos ?? 0),
     clientes_con_saldo: Number(fila?.clientes_con_saldo ?? 0),
@@ -586,10 +586,11 @@ export function validarNuevaVenta(datos: NuevaVenta, prefijo = ""): NuevaVenta {
   const { valor: precioUnitario, error: errorPrecio } = revisarImporte(
     datos.precioUnitario,
     "El precio unitario",
+    { monto: true },
   );
   if (errorPrecio) campos[`${prefijo}precioUnitario`] = errorPrecio;
   if (!errorCantidad && !errorPrecio && redondear2(cantidad * precioUnitario) > MAXIMO_IMPORTE) {
-    campos[`${prefijo}precioUnitario`] = `El total de la venta no puede pasar de ${TEXTO_MAXIMO_IMPORTE}.`;
+    campos[`${prefijo}precioUnitario`] = `El total de la venta no puede pasar de ${formatearMonto(MAXIMO_IMPORTE)}.`;
   }
 
   if (Object.keys(campos).length > 0) {
@@ -787,7 +788,7 @@ export async function crearPagoCliente(datos: {
     const nuevoSaldo = redondear2(saldoActual - datos.monto);
     if (nuevoSaldo < 0) {
       throw new ErrorValidacion("Revisa los datos del abono.", {
-        monto: `El abono no puede superar el saldo pendiente de ${saldoActual.toFixed(2)}.`,
+        monto: `El abono no puede superar el saldo pendiente de ${formatearMonto(saldoActual)}.`,
       });
     }
 

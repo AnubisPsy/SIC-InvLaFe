@@ -298,6 +298,7 @@ export function ModalNuevaCompra({
         >
           <CampoDecimal
             etiqueta="Valor de la factura"
+            moneda
             requerido
             error={campos.valorFactura}
             ayuda={
