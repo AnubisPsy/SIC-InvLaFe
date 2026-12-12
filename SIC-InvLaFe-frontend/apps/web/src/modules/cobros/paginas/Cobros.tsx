@@ -1,12 +1,18 @@
 import {
   MODULOS,
-  agruparCobrosPorCliente,
+  MOVIMIENTOS_CLIENTE_VACIOS,
   formatearFecha,
   formatearMonto,
-  sumarMontos,
+  type FiltroVentas,
   type VentaDetalle,
 } from "@invlafe/core";
-import { useClientes, useMovimientosCliente, useVentas } from "@invlafe/query";
+import {
+  useClientes,
+  useCobrosPorCliente,
+  useMovimientosCliente,
+  useResumenVentas,
+  useVentas,
+} from "@invlafe/query";
 import { Box, Typography } from "@mui/material";
 import { CheckCircle2, ChevronDown, ChevronUp, HandCoins, Users, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -58,7 +64,7 @@ export function Cobros() {
   const clientes = useClientes();
   const previsualizar = usePrevisualizarPdf();
 
-  const consulta = useVentas({
+  const filtroVentas: FiltroVentas = {
     desde: filtros.desde,
     hasta: filtros.hasta,
     busqueda: filtros.busqueda,
@@ -66,7 +72,12 @@ export function Cobros() {
     // Por defecto la pantalla es de deudas: las ventas ya cobradas solo
     // estorban salvo que se pidan explícitamente.
     ...(incluirSaldadas ? {} : { soloConSaldo: true }),
-  });
+  };
+  const consulta = useVentas(filtroVentas);
+  // Tarjetas y deuda por cliente: las calcula el backend sobre todas las
+  // ventas del filtro, no sobre la lista visible.
+  const consultaResumen = useResumenVentas(filtroVentas);
+  const consultaDeuda = useCobrosPorCliente(filtroVentas);
 
   // `consulta.data` es referencialmente estable en TanStack Query; el `?? []`
   // suelto crearía un array nuevo por render y anularía los `useMemo` de abajo.
@@ -74,24 +85,10 @@ export function Cobros() {
 
   // Ya viene ordenado de mayor a menor saldo: el deudor más grande siempre
   // encabeza la lista, sin importar cuántos clientes con crédito haya.
-  const resumen = useMemo(
-    () => agruparCobrosPorCliente(ventas.filter((venta) => venta.saldoPendiente > 0)),
-    [ventas],
-  );
+  const resumen = useMemo(() => consultaDeuda.data ?? [], [consultaDeuda.data]);
   const resumenVisible = verTodaLaDeuda ? resumen : resumen.slice(0, LIMITE_DEUDA_VISIBLE);
 
-  const totales = useMemo(() => {
-    const facturado = sumarMontos(ventas.map((venta) => venta.valorTotal));
-    const cobrado = sumarMontos(ventas.map((venta) => venta.totalCobrado));
-
-    return {
-      porCobrar: sumarMontos(ventas.map((venta) => venta.saldoPendiente)),
-      cobrado,
-      clientes: resumen.length,
-      ventasConSaldo: ventas.filter((venta) => venta.saldoPendiente > 0).length,
-      porcentajeCobrado: facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0,
-    };
-  }, [ventas, resumen]);
+  const totales = consultaResumen.data;
 
   const ventaActiva = ventaEnCobro
     ? (ventas.find((venta) => venta.id === ventaEnCobro.id) ?? ventaEnCobro)
@@ -105,17 +102,11 @@ export function Cobros() {
     busqueda: filtros.busqueda,
     ...(clienteId ? { clienteId } : {}),
   });
-  const filasReporte = useMemo(() => movimientos.data ?? [], [movimientos.data]);
+  const reporte = movimientos.data ?? MOVIMIENTOS_CLIENTE_VACIOS;
+  const filasReporte = reporte.filas;
 
   function construirReporte(): ReporteExportable {
-    const totalesReporte = {
-      cargos: sumarMontos(
-        filasReporte.filter((f) => f.tipo === "apertura").map((f) => f.cargo ?? 0),
-      ),
-      abonos: sumarMontos(
-        filasReporte.filter((f) => f.tipo === "abono").map((f) => f.abono ?? 0),
-      ),
-    };
+    const totalesReporte = reporte.totales;
 
     return {
       titulo: "Cobro a clientes",
@@ -183,23 +174,23 @@ export function Cobros() {
         <TarjetaMetrica
           icono={<Wallet size={20} aria-hidden />}
           etiqueta="Total por cobrar"
-          valor={formatearMonto(totales.porCobrar)}
-          nota={`${totales.ventasConSaldo} venta(s) con saldo`}
-          tono={totales.porCobrar > 0 ? "error" : "exito"}
+          valor={formatearMonto(totales?.porCobrar ?? 0)}
+          nota={`${totales?.ventasConSaldo ?? 0} venta(s) con saldo`}
+          tono={(totales?.porCobrar ?? 0) > 0 ? "error" : "exito"}
         />
         <TarjetaMetrica
           icono={<CheckCircle2 size={20} aria-hidden />}
           etiqueta="Cobrado en el periodo"
-          valor={formatearMonto(totales.cobrado)}
-          nota={`${totales.porcentajeCobrado}% de lo facturado`}
+          valor={formatearMonto(totales?.cobrado ?? 0)}
+          nota={`${totales?.porcentajeCobrado ?? 0}% de lo facturado`}
           tono="exito"
         />
         <TarjetaMetrica
           icono={<Users size={20} aria-hidden />}
           etiqueta="Clientes con deuda"
-          valor={String(totales.clientes)}
-          nota={`${ventas.length} venta(s) en el periodo`}
-          tono={totales.clientes > 0 ? "advertencia" : "exito"}
+          valor={String(totales?.clientesConSaldo ?? 0)}
+          nota={`${totales?.ventas ?? 0} venta(s) en el periodo`}
+          tono={(totales?.clientesConSaldo ?? 0) > 0 ? "advertencia" : "exito"}
         />
       </Box>
 

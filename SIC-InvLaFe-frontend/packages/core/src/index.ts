@@ -123,15 +123,15 @@ export type { CasosUsoCompras } from "./modules/compras/application/casos-uso";
 // --- Ventas y cobros ---------------------------------------------------------
 export {
   LIMITE_VENTAS_POR_DEFECTO,
-  agruparCobrosPorCliente,
+  MOVIMIENTOS_CLIENTE_VACIOS,
   calcularValorTotal,
-  construirLedgerCliente,
   validarAbonoCliente,
   validarNuevaVenta,
   type EstadoCobro,
   type FilaLedgerCliente,
   type FilaReporteCarga,
   type FiltroVentas,
+  type MovimientosCliente,
   type NuevaVenta,
   type NuevoPagoCliente,
   type PagoCliente,

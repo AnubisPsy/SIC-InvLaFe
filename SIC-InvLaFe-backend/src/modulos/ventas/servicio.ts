@@ -190,25 +190,34 @@ export interface ResumenVentas {
   /** Cantidad de aceite despachada, aparte de los galones de combustible. */
   aceite: number;
   facturado: number;
+  /** Lo cobrado de esas ventas: total menos saldo, sin bajar de cero. */
+  cobrado: number;
+  /** Porcentaje de lo facturado que ya se cobró, entero. */
+  porcentaje_cobrado: number;
   por_cobrar: number;
   clientes_atendidos: number;
+  /** Clientes con al menos una venta con saldo: la tarjeta «Clientes con deuda». */
+  clientes_con_saldo: number;
   ventas_con_saldo: number;
 }
 
 /**
  * Totales de TODAS las ventas del filtro, sin el tope del listado: las
- * tarjetas de Despachos ya no salen de sumar la lista visible.
+ * tarjetas de Despachos y de Cobros ya no salen de sumar la lista visible.
  */
 export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas> {
   const c = condicionesVentas(filtro);
   const aceite = esAceite("la.producto_id", await idsDeAceite(), (valor) => c.marcador(valor));
-  const fila = await consultarUno<Record<keyof ResumenVentas, unknown>>(
+  const fila = await consultarUno<Record<Exclude<keyof ResumenVentas, "porcentaje_cobrado">, unknown>>(
     `select count(*) as ventas,
             isnull(sum(case when ea.es_aceite = 1 then 0 else v.cantidad end), 0) as galones,
             isnull(sum(case when ea.es_aceite = 1 then v.cantidad else 0 end), 0) as aceite,
             round(isnull(sum(v.valor_total), 0), 2) as facturado,
+            round(isnull(sum(case when v.valor_total > v.saldo_pendiente
+                                  then v.valor_total - v.saldo_pendiente else 0 end), 0), 2) as cobrado,
             round(isnull(sum(v.saldo_pendiente), 0), 2) as por_cobrar,
             count(distinct v.cliente_id) as clientes_atendidos,
+            count(distinct case when v.saldo_pendiente > 0 then v.cliente_id end) as clientes_con_saldo,
             isnull(sum(case when v.saldo_pendiente > 0 then 1 else 0 end), 0) as ventas_con_saldo
        from ventas v
        left join lotes_compra la on la.id = v.lote_compra_id
@@ -217,14 +226,177 @@ export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas
     c.valores,
     "resumir las ventas",
   );
+  const facturado = Number(fila?.facturado ?? 0);
+  const cobrado = Number(fila?.cobrado ?? 0);
   return {
     ventas: Number(fila?.ventas ?? 0),
     galones: Number(fila?.galones ?? 0),
     aceite: Number(fila?.aceite ?? 0),
-    facturado: Number(fila?.facturado ?? 0),
+    facturado,
+    cobrado,
+    porcentaje_cobrado: facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0,
     por_cobrar: Number(fila?.por_cobrar ?? 0),
     clientes_atendidos: Number(fila?.clientes_atendidos ?? 0),
+    clientes_con_saldo: Number(fila?.clientes_con_saldo ?? 0),
     ventas_con_saldo: Number(fila?.ventas_con_saldo ?? 0),
+  };
+}
+
+// --- Cobros ----------------------------------------------------------------------
+
+/** Cliente de la venta como objeto JSON, con la forma de siempre (alias de cliente `cl`). */
+const JSON_CLIENTE = (columnaId: string) => `JSON_QUERY((
+  select cast(cl.id as nvarchar(20)) as id, cl.nombre, cl.telefono,
+         SWITCHOFFSET(cl.creado_en, '+00:00') as creado_en
+    from clientes cl
+   where cl.id = ${columnaId}
+     for json path, without_array_wrapper, include_null_values
+))`;
+
+export interface DeudaCliente {
+  cliente: unknown;
+  ventas: number;
+  total_facturado: number;
+  total_cobrado: number;
+  saldo_pendiente: number;
+}
+
+/**
+ * «Deuda por cliente» de Cobros: las ventas con saldo del filtro, sumadas por
+ * cliente, del mayor saldo al menor. A igual saldo, primero el cliente cuya
+ * venta con saldo es más reciente (el orden en que los agrupaba el navegador).
+ * Sobre todas las ventas del filtro, sin el tope de 500 del listado.
+ */
+export async function deudaPorCliente(filtro: FiltroVentas): Promise<DeudaCliente[]> {
+  const c = condicionesVentas({ ...filtro, soloConSaldo: true });
+  const filas = await consultar<Record<keyof DeudaCliente, unknown>>(
+    `with con_saldo as (
+       select v.cliente_id, v.valor_total, v.saldo_pendiente,
+              case when v.valor_total > v.saldo_pendiente
+                   then v.valor_total - v.saldo_pendiente else 0 end as cobrado,
+              row_number() over (order by v.fecha desc, v.creado_en desc) as posicion
+         from ventas v${c.where}
+     ),
+     por_cliente as (
+       select cliente_id, count(*) as ventas,
+              round(sum(valor_total), 2) as total_facturado,
+              round(sum(cobrado), 2) as total_cobrado,
+              round(sum(saldo_pendiente), 2) as saldo_pendiente,
+              min(posicion) as posicion
+         from con_saldo
+        group by cliente_id
+     )
+     select ${JSON_CLIENTE("pc.cliente_id")} as cliente,
+            pc.ventas, pc.total_facturado, pc.total_cobrado, pc.saldo_pendiente
+       from por_cliente pc
+      order by pc.saldo_pendiente desc, pc.posicion`,
+    c.valores,
+    "calcular la deuda por cliente",
+  );
+  return filas.map((fila) => ({
+    cliente: aJsonONulo(fila.cliente),
+    ventas: Number(fila.ventas),
+    total_facturado: Number(fila.total_facturado),
+    total_cobrado: Number(fila.total_cobrado),
+    saldo_pendiente: Number(fila.saldo_pendiente),
+  }));
+}
+
+interface FilaMovimientoCliente {
+  fecha: string;
+  tipo: "apertura" | "abono";
+  venta_id: string;
+  numero_factura: string | null;
+  cliente: unknown;
+  cantidad: unknown;
+  cargo: unknown;
+  abono: unknown;
+  saldo: unknown;
+}
+
+export interface MovimientosCliente {
+  filas: Record<string, unknown>[];
+  totales: { cargos: number; abonos: number };
+}
+
+/**
+ * Reporte de cobro a clientes, como el cuaderno: una fila de apertura por
+ * venta y una por cada abono, cada una con el saldo que queda después.
+ *
+ * Mismo planteamiento que `movimientosProveedor`: el saldo de cada abono se
+ * calcula con todo el historial de su venta (suma acumulada en SQL) y el rango
+ * de fechas se aplica al final, sobre las filas. Sin el tope de 500 ventas que
+ * tenía la versión del navegador.
+ *
+ * Orden: por fecha; a igual fecha, en el orden del listado de ventas (de la
+ * más reciente a la más antigua) y, dentro de cada venta, la apertura antes
+ * que sus abonos. Es el mismo orden que producía el frontend.
+ */
+export async function movimientosCliente(
+  filtro: Omit<FiltroVentas, "soloConSaldo">,
+): Promise<MovimientosCliente> {
+  const c = condicionesVentas({ ...filtro, desde: undefined, hasta: undefined, soloConSaldo: false });
+  const rango: string[] = [];
+  if (filtro.desde) rango.push(`m.fecha >= ${c.marcador(filtro.desde)}`);
+  if (filtro.hasta) rango.push(`m.fecha <= ${c.marcador(filtro.hasta)}`);
+
+  const filas = await consultar<FilaMovimientoCliente>(
+    `with relevantes as (
+       select v.id, v.fecha, v.numero_factura, v.cliente_id, v.cantidad, v.valor_total,
+              row_number() over (order by v.fecha desc, v.creado_en desc) as posicion
+         from ventas v${c.where}
+     ),
+     movimientos as (
+       select r.fecha, cast('apertura' as varchar(8)) as tipo, r.id as venta_id, r.posicion,
+              0 as orden, cast(null as datetimeoffset) as creado, cast(null as bigint) as pago_id,
+              cast(r.cantidad as decimal(18, 4)) as cantidad,
+              cast(r.valor_total as decimal(18, 4)) as cargo,
+              cast(null as decimal(18, 4)) as abono,
+              cast(r.valor_total as decimal(18, 4)) as saldo
+         from relevantes r
+       union all
+       select pg.fecha, 'abono', r.id, r.posicion, 1, pg.creado_en, pg.id,
+              null, null,
+              cast(pg.monto as decimal(18, 4)),
+              cast(round(case
+                when r.valor_total - sum(pg.monto) over (
+                       partition by pg.venta_id order by pg.fecha, pg.creado_en, pg.id
+                       rows unbounded preceding) > 0
+                then r.valor_total - sum(pg.monto) over (
+                       partition by pg.venta_id order by pg.fecha, pg.creado_en, pg.id
+                       rows unbounded preceding)
+                else 0 end, 2) as decimal(18, 4))
+         from relevantes r
+         join pagos_cliente pg on pg.venta_id = r.id
+     )
+     select m.fecha, m.tipo, cast(m.venta_id as nvarchar(20)) as venta_id, r.numero_factura,
+            ${JSON_CLIENTE("r.cliente_id")} as cliente,
+            m.cantidad, m.cargo, m.abono, m.saldo
+       from movimientos m
+       join relevantes r on r.id = m.venta_id
+      ${rango.length ? `where ${rango.join(" and ")}` : ""}
+      order by m.fecha, m.posicion, m.orden, m.creado, m.pago_id`,
+    c.valores,
+    "cargar los movimientos de los clientes",
+  );
+
+  const numeroONulo = (valor: unknown) => (valor === null || valor === undefined ? null : Number(valor));
+  const normalizadas = filas.map((fila) => ({
+    ...fila,
+    cliente: aJsonONulo(fila.cliente),
+    cantidad: numeroONulo(fila.cantidad),
+    cargo: numeroONulo(fila.cargo),
+    abono: numeroONulo(fila.abono),
+    saldo: Number(fila.saldo),
+  }));
+
+  const sumar = (valores: number[]) => redondear2(valores.reduce((total, v) => total + v, 0));
+  return {
+    filas: normalizadas,
+    totales: {
+      cargos: sumar(normalizadas.filter((f) => f.tipo === "apertura").map((f) => f.cargo ?? 0)),
+      abonos: sumar(normalizadas.filter((f) => f.tipo === "abono").map((f) => f.abono ?? 0)),
+    },
   };
 }
 
@@ -583,34 +755,6 @@ export async function listarPagosDeVenta(ventaId: string): Promise<unknown[]> {
        from pagos_cliente where venta_id = $1 order by fecha desc, creado_en desc`,
     [ventaId],
     "cargar los abonos de la venta",
-  );
-}
-
-export interface FiltroPagosEnRango {
-  desde?: string;
-  hasta?: string;
-  ventaIds?: string[];
-}
-
-export async function listarPagosEnRango(filtro: FiltroPagosEnRango): Promise<unknown[]> {
-  if (filtro.ventaIds && filtro.ventaIds.length === 0) return [];
-
-  const c = new Condiciones();
-  if (filtro.desde) c.agregar((n) => `fecha >= ${n}`, filtro.desde);
-  if (filtro.hasta) c.agregar((n) => `fecha <= ${n}`, filtro.hasta);
-  if (filtro.ventaIds) {
-    c.agregar(
-      (n) => `venta_id in (select cast(value as int) from openjson(${n}))`,
-      JSON.stringify(filtro.ventaIds),
-    );
-  }
-
-  return consultar(
-    `select cast(id as nvarchar(20)) as id, fecha, monto, creado_en,
-            cast(venta_id as nvarchar(20)) as venta_id
-       from pagos_cliente${c.where} order by fecha asc, creado_en asc`,
-    c.valores,
-    "cargar los abonos del periodo",
   );
 }
 

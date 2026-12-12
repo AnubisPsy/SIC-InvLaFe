@@ -1,8 +1,8 @@
 import { ErrorNoEncontrado } from "../../../shared/errores";
 import type { ID } from "../../../shared/tipos";
 import type {
-  FilaLedgerCliente,
   FiltroVentas,
+  MovimientosCliente,
   NuevaVenta,
   NuevoPagoCliente,
   PagoCliente,
@@ -12,11 +12,7 @@ import type {
   Venta,
   VentaDetalle,
 } from "../domain/entidades";
-import {
-  agruparCobrosPorCliente,
-  construirLedgerCliente,
-  validarAbonoCliente,
-} from "../domain/entidades";
+import { validarAbonoCliente } from "../domain/entidades";
 import type {
   RepositorioPagosCliente,
   RepositorioVentas,
@@ -44,14 +40,15 @@ export interface CasosUsoVentas {
    */
   eliminarAbonoCliente(id: ID): Promise<void>;
 
-  /** Saldos agrupados por cliente para la pantalla de cobros. */
+  /** Saldos agrupados por cliente para la pantalla de cobros, del backend. */
   resumenCobrosPorCliente(filtro?: FiltroVentas): Promise<ResumenCobroCliente[]>;
 
   /**
-   * Ledger histórico para el reporte: cada venta del filtro con cada uno de
-   * sus abonos como fila propia, recortado al rango de fechas pedido.
+   * Reporte de cobro a clientes, armado por el backend: cada venta del filtro
+   * con cada uno de sus abonos como fila propia, recortado al rango de fechas
+   * pedido, y sus totales.
    */
-  listarMovimientosCliente(filtro?: FiltroVentas): Promise<FilaLedgerCliente[]>;
+  listarMovimientosCliente(filtro?: FiltroVentas): Promise<MovimientosCliente>;
 }
 
 export function crearCasosUsoVentas(deps: {
@@ -102,32 +99,7 @@ export function crearCasosUsoVentas(deps: {
       return pagos.crear(validos);
     },
 
-    async resumenCobrosPorCliente(filtro = {}) {
-      const items = await listar({ ...filtro, soloConSaldo: true });
-      return agruparCobrosPorCliente(items);
-    },
-
-    /**
-     * Mismo razonamiento que `listarMovimientosProveedor`: las ventas y sus
-     * abonos se piden sin filtro de fecha para que el saldo de cada fila
-     * refleje el historial completo, y el recorte al rango pedido se aplica
-     * al final, sobre las filas ya calculadas.
-     */
-    async listarMovimientosCliente(filtro = {}) {
-      const { desde, hasta, ...sinFecha } = filtro;
-      const relevantes = await listar(sinFecha);
-      const ventaIds = relevantes.map((venta) => venta.id);
-
-      const todosPagos =
-        ventaIds.length > 0 ? await pagos.listarEnRango({ ventaIds }) : [];
-
-      const ledger = construirLedgerCliente(relevantes, todosPagos);
-
-      return ledger.filter((fila) => {
-        if (desde && fila.fecha < desde) return false;
-        if (hasta && fila.fecha > hasta) return false;
-        return true;
-      });
-    },
+    resumenCobrosPorCliente: (filtro = {}) => ventas.deudaPorCliente(filtro),
+    listarMovimientosCliente: (filtro = {}) => ventas.movimientosCliente(filtro),
   };
 }

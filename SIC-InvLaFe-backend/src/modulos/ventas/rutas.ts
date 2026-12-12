@@ -20,10 +20,11 @@ import {
   crearVenta,
   eliminarPagoCliente,
   eliminarVenta,
+  deudaPorCliente,
   listarPagosDeVenta,
-  listarPagosEnRango,
   listarVentas,
   listarVentasPorLotes,
+  movimientosCliente,
   obtenerVenta,
   reportePorFactura,
   resumirVentas,
@@ -99,6 +100,17 @@ rutasVentas.get("/por-factura", verVentas, async (req, res) => {
   res.status(200).json(await reportePorFactura(filtroVentas(req)));
 });
 
+/** Deuda por cliente de Cobros: ventas con saldo del filtro, sumadas por cliente. */
+rutasVentas.get("/deuda-por-cliente", verVentas, async (req, res) => {
+  res.status(200).json({ clientes: await deudaPorCliente(filtroVentas(req)) });
+});
+
+/** Reporte de cobro a clientes: aperturas y abonos con su saldo, y los totales. */
+rutasVentas.get("/movimientos", verVentas, async (req, res) => {
+  const { soloConSaldo: _ignorado, ...filtro } = filtroVentas(req);
+  res.status(200).json(await movimientosCliente(filtro));
+});
+
 /** Es POST porque la lista de lotes puede ser larga y no cabría en la URL. */
 rutasVentas.post("/por-lotes", verVentasDeLotes, async (req, res) => {
   const ids = listaDeIds(cuerpoObjeto(req.body), "loteCompraIds") ?? [];
@@ -139,20 +151,6 @@ rutasVentas.get("/:id/pagos", verVentas, async (req, res) => {
 
 export const rutasPagosCliente: Router = Router();
 rutasPagosCliente.use(exigirAutenticacion);
-
-/** Abonos de un periodo, para el reporte de cobros. */
-rutasPagosCliente.post("/consulta-rango", verVentas, async (req, res) => {
-  const datos = cuerpoObjeto(req.body);
-  const fechaOpcional = (nombre: string) =>
-    datos[nombre] === undefined || datos[nombre] === null ? undefined : campoFecha(datos, nombre);
-
-  const filas = await listarPagosEnRango({
-    desde: fechaOpcional("desde"),
-    hasta: fechaOpcional("hasta"),
-    ventaIds: listaDeIds(datos, "ventaIds"),
-  });
-  res.status(200).json({ filas });
-});
 
 rutasPagosCliente.post("/", puedeCrearAbonoCliente, async (req, res) => {
   const datos = cuerpoObjeto(req.body);

@@ -1,10 +1,12 @@
-import type { ID, RangoFechas } from "../../../shared/tipos";
+import type { ID } from "../../../shared/tipos";
 import type {
   FiltroVentas,
+  MovimientosCliente,
   NuevaVenta,
   NuevoPagoCliente,
   PagoCliente,
   ReporteCarga,
+  ResumenCobroCliente,
   ResumenVentas,
   Venta,
   VentaDetalle,
@@ -16,6 +18,10 @@ export interface RepositorioVentas {
   resumen(filtro?: FiltroVentas): Promise<ResumenVentas>;
   /** Reporte de Control de carga: una fila por factura, con todo el filtro. */
   reportePorFactura(filtro?: FiltroVentas): Promise<ReporteCarga>;
+  /** Ventas con saldo del filtro sumadas por cliente, del mayor saldo al menor. */
+  deudaPorCliente(filtro?: FiltroVentas): Promise<ResumenCobroCliente[]>;
+  /** Reporte de cobro a clientes (aperturas y abonos con su saldo) y sus totales. */
+  movimientosCliente(filtro?: FiltroVentas): Promise<MovimientosCliente>;
   obtener(id: ID): Promise<VentaDetalle | null>;
   /** Ventas de un lote, para la trazabilidad del cuadre de galones. */
   listarPorLote(loteCompraId: ID): Promise<VentaDetalle[]>;
@@ -33,10 +39,6 @@ export interface RepositorioVentas {
 
 export interface RepositorioPagosCliente {
   listarPorVenta(ventaId: ID): Promise<PagoCliente[]>;
-  /** Espejo de `RepositorioPagosProveedor.listarEnRango`, para el reporte de cobros. */
-  listarEnRango(
-    filtro: RangoFechas & { ventaIds?: readonly ID[] },
-  ): Promise<PagoCliente[]>;
   crear(datos: NuevoPagoCliente): Promise<PagoCliente>;
   eliminar(id: ID): Promise<void>;
 }
