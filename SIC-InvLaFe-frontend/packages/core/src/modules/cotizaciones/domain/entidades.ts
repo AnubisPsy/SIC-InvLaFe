@@ -3,6 +3,7 @@ import { esFechaISOValida } from "../../../shared/fechas";
 import { redondearCantidad, redondearMonto, revisarImporte, sumarMontos } from "../../../shared/numeros";
 import { normalizar, textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
+import type { CantidadEnUnidad } from "../../../shared/unidades";
 import type { Cliente, Producto } from "../../catalogos/domain/entidades";
 import type { Venta } from "../../ventas/domain/entidades";
 
@@ -87,9 +88,13 @@ export interface LineaCotizacionDetalle extends LineaCotizacion {
 export interface CotizacionDetalle extends Cotizacion {
   cliente: Cliente | null;
   lineas: LineaCotizacionDetalle[];
-  /** Suma de los subtotales de las líneas. */
+  /** Suma de los subtotales de las líneas; la calcula el backend. */
   total: number;
-  totalCantidad: number;
+  /**
+   * Cantidades por unidad, galones primero; las calcula el backend. No hay una
+   * cantidad total: una cotización con diésel y aceite no suma galones con cajas.
+   */
+  porUnidad: CantidadEnUnidad[];
 }
 
 /** Lo que el formulario envía por línea; sin ids, porque se reemplazan enteras. */
@@ -107,12 +112,51 @@ export interface DatosCotizacion {
   lineas: LineaCotizacionEntrada[];
 }
 
+/** Todos se aplican en el servidor. El resumen ignora `estado`: solo acota la lista. */
 export interface FiltroCotizaciones extends RangoFechas {
   clienteId?: ID;
   estado?: EstadoCotizacion;
   productoId?: ID;
+  /** Cliente, producto o nota; sin distinguir mayúsculas ni acentos. */
   busqueda?: string;
+  /** Tope del listado (el servidor usa 500 si no se indica). */
+  limite?: number;
 }
+
+/** Cuántas cotizaciones y por cuánto dinero. */
+export interface CifraCotizaciones {
+  cantidad: number;
+  monto: number;
+}
+
+/**
+ * Cifras de todas las cotizaciones del filtro, calculadas por el backend sin
+ * el tope del listado ni el filtro de estado. Una cotización convertida en
+ * venta está aceptada: `facturadas` es parte de `aceptadas` y `porFacturar`
+ * es el resto.
+ */
+export interface ResumenCotizaciones {
+  cotizadas: CifraCotizaciones;
+  pendientes: CifraCotizaciones;
+  aceptadas: CifraCotizaciones;
+  rechazadas: CifraCotizaciones;
+  facturadas: CifraCotizaciones;
+  porFacturar: CifraCotizaciones;
+  /** Monto aceptado sobre el cotizado, sin redondear; 0 si no hay nada cotizado. */
+  porcentajeAceptado: number;
+}
+
+const CIFRA_VACIA: CifraCotizaciones = { cantidad: 0, monto: 0 };
+
+export const RESUMEN_COTIZACIONES_VACIO: ResumenCotizaciones = {
+  cotizadas: CIFRA_VACIA,
+  pendientes: CIFRA_VACIA,
+  aceptadas: CIFRA_VACIA,
+  rechazadas: CIFRA_VACIA,
+  facturadas: CIFRA_VACIA,
+  porFacturar: CIFRA_VACIA,
+  porcentajeAceptado: 0,
+};
 
 /** Una línea cotizada, resuelta contra el lote del que va a salir. */
 export interface LineaConversion {
@@ -154,6 +198,10 @@ export function puedeConvertirseEnVenta(cotizacion: CotizacionDetalle): boolean 
   );
 }
 
+/**
+ * Vista previa del formulario mientras se escribe. Lo guardado lo calcula el
+ * backend (`subtotal` y `total` en las lecturas), con la misma regla.
+ */
 export function subtotalDeLinea(cantidad: number, precio: number): number {
   return redondearMonto(cantidad * precio);
 }

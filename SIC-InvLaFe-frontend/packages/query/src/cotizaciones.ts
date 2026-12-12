@@ -20,6 +20,18 @@ export function useCotizaciones(filtro?: FiltroCotizaciones) {
   });
 }
 
+/** Cifras de las tarjetas (sin el filtro de estado: el servidor lo ignora). */
+export function useResumenCotizaciones(filtro?: FiltroCotizaciones) {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.cotizaciones.resumen(filtro),
+    // Al cambiar los filtros, las cifras anteriores siguen a la vista hasta
+    // que llegan las nuevas, en vez de volver a cero.
+    placeholderData: keepPreviousData,
+    queryFn: () => core.cotizaciones.resumen(filtro),
+  });
+}
+
 export function useCotizacion(id: ID | null | undefined) {
   const core = useCore();
   return useQuery({

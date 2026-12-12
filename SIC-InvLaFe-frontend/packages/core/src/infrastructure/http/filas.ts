@@ -121,6 +121,10 @@ export interface FilaCotizacion {
   estado: string | null;
   venta_id: IdCrudo | null;
   creado_en: string;
+  /** Lo calcula el backend en las lecturas: suma de los subtotales de las líneas. */
+  total?: number | string;
+  /** Cantidades por unidad (galones primero), calculadas por el backend en las lecturas. */
+  por_unidad?: { unidad: string; cantidad: number | string }[] | null;
 }
 
 /** Línea cotizada. `venta_id` se llena al convertirla. */
@@ -132,6 +136,8 @@ export interface FilaCotizacionItem {
   precio_unitario: number | string;
   venta_id: IdCrudo | null;
   creado_en: string;
+  /** Cantidad × precio, redondeado a centavos; lo calcula el backend en las lecturas. */
+  subtotal?: number | string;
 }
 
 export interface FilaUsuario {

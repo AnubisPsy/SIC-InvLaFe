@@ -1,5 +1,8 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
 import { esFechaValida } from "../../compartido/validacion.js";
+import { Condiciones } from "../../compartido/condiciones.js";
+import { prepararBusqueda } from "../../compartido/busqueda.js";
+import { UNIDAD_GALONES } from "../../compartido/unidades.js";
 import { aJsonONulo, aJsonOLista } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import {
@@ -14,8 +17,9 @@ import {
  * Cotizaciones y sus líneas (`cotizacion_items`).
  *
  * Las lecturas devuelven la forma de Supabase (cliente y líneas anidadas, cada
- * línea con su producto), para que el frontend reutilice sus cálculos de
- * subtotales y totales.
+ * línea con su producto) y además las cifras calculadas aquí: `subtotal` por
+ * línea, `total` de la cotización y `por_unidad` (cantidades por unidad, sin
+ * sumar galones con cajas). El frontend ya no las calcula.
  *
  * `cotizacion_items.id` ya era numérico antes de esta migración (como
  * `compras`), así que no se castea. Todo lo demás —`cotizaciones.id`,
@@ -23,12 +27,42 @@ import {
  * `venta_id`— sí migró de uuid y se castea a texto.
  */
 
+/**
+ * Subtotal de una línea: cantidad × precio, redondeado a centavos. El total de
+ * la cotización es la suma de los subtotales ya redondeados, como en el PDF.
+ */
+const SUBTOTAL = (item: string) => `round(${item}.cantidad * ${item}.precio_unitario, 2)`;
+
+/** Total de la cotización `co` (0 si no tiene líneas). */
+const TOTAL_COTIZACION = `(
+  select round(isnull(sum(${SUBTOTAL("ti")}), 0), 2)
+    from cotizacion_items ti
+   where ti.cotizacion_id = co.id)`;
+
+/**
+ * Convertida en venta: enlazada a una venta ella o cualquiera de sus líneas
+ * (la misma regla que `bloquearCotizacion`).
+ */
+const CONVERTIDA = `(co.venta_id is not null
+  or exists (select 1 from cotizacion_items ci where ci.cotizacion_id = co.id and ci.venta_id is not null))`;
+
 const SELECT_COTIZACION = `
   select cast(co.id as nvarchar(20)) as id,
          cast(co.cliente_id as nvarchar(20)) as cliente_id,
          co.fecha, co.detalle, co.estado,
          cast(co.venta_id as nvarchar(20)) as venta_id,
          co.creado_en,
+         ${TOTAL_COTIZACION} as total,
+         ISNULL(JSON_QUERY((
+           select isnull(pu.unidad, '${UNIDAD_GALONES}') as unidad, round(sum(iu.cantidad), 2) as cantidad
+             from cotizacion_items iu
+             left join productos pu on pu.id = iu.producto_id
+            where iu.cotizacion_id = co.id
+            group by isnull(pu.unidad, '${UNIDAD_GALONES}')
+            order by case when isnull(pu.unidad, '${UNIDAD_GALONES}') = '${UNIDAD_GALONES}' then 0 else 1 end,
+                     isnull(pu.unidad, '${UNIDAD_GALONES}')
+              for json path
+         )), '[]') as por_unidad,
          JSON_QUERY((
            select cast(cl.id as nvarchar(20)) as id, cl.nombre, cl.telefono,
                   SWITCHOFFSET(cl.creado_en, '+00:00') as creado_en
@@ -39,7 +73,7 @@ const SELECT_COTIZACION = `
          ISNULL(JSON_QUERY((
            select i.id, cast(i.cotizacion_id as nvarchar(20)) as cotizacion_id,
                   cast(i.producto_id as nvarchar(20)) as producto_id,
-                  i.cantidad, i.precio_unitario,
+                  i.cantidad, i.precio_unitario, ${SUBTOTAL("i")} as subtotal,
                   cast(i.venta_id as nvarchar(20)) as venta_id,
                   SWITCHOFFSET(i.creado_en, '+00:00') as creado_en,
                   JSON_QUERY((
@@ -58,12 +92,20 @@ const SELECT_COTIZACION = `
 interface FilaCotizacion {
   cliente: unknown;
   lineas: unknown;
+  por_unidad: unknown;
+  total: unknown;
   [columna: string]: unknown;
 }
 
-/** Convierte `cliente`/`lineas` de texto JSON a objetos. */
+/** Convierte `cliente`/`lineas`/`por_unidad` de texto JSON a objetos. */
 function normalizarCotizacion(fila: FilaCotizacion): Record<string, unknown> {
-  return { ...fila, cliente: aJsonONulo(fila.cliente), lineas: aJsonOLista(fila.lineas) };
+  return {
+    ...fila,
+    total: Number(fila.total ?? 0),
+    cliente: aJsonONulo(fila.cliente),
+    lineas: aJsonOLista(fila.lineas),
+    por_unidad: aJsonOLista(fila.por_unidad),
+  };
 }
 
 /** Columnas propias de `cotizaciones` para un `OUTPUT`, con los ids casteados a texto. */
@@ -82,29 +124,120 @@ export interface FiltroCotizaciones {
   desde?: string;
   hasta?: string;
   clienteId?: string;
+  /** Cotizaciones con al menos una línea de este producto. */
+  productoId?: string;
+  /** Cliente, producto o nota; sin distinguir mayúsculas ni acentos. */
+  busqueda?: string;
+  /** Solo filtra el listado: el resumen lo ignora (las tarjetas cuentan todos los estados). */
+  estado?: Estado;
 }
 
-export async function listarCotizaciones(filtro: FiltroCotizaciones): Promise<unknown[]> {
-  const partes: string[] = [];
-  const valores: unknown[] = [];
-  const agregar = (sql: (n: string) => string, valor: unknown) => {
-    valores.push(valor);
-    partes.push(sql(`$${valores.length}`));
-  };
+/**
+ * Filtros de cotizaciones, todos en el servidor: el listado y el resumen
+ * comparten las mismas condiciones, salvo el estado, que solo acota la lista.
+ */
+function condicionesCotizaciones(filtro: FiltroCotizaciones, { conEstado }: { conEstado: boolean }): Condiciones {
+  const c = new Condiciones();
+  if (filtro.desde) c.agregar((n) => `co.fecha >= ${n}`, filtro.desde);
+  if (filtro.hasta) c.agregar((n) => `co.fecha <= ${n}`, filtro.hasta);
+  if (filtro.clienteId) c.agregar((n) => `co.cliente_id = ${n}`, filtro.clienteId);
+  if (filtro.productoId) {
+    c.agregar(
+      (n) => `exists (select 1 from cotizacion_items ip where ip.cotizacion_id = co.id and ip.producto_id = ${n})`,
+      filtro.productoId,
+    );
+  }
+  if (conEstado && filtro.estado) c.agregar((n) => `co.estado = ${n}`, filtro.estado);
+  // Mismas columnas que filtraba el navegador: nota, cliente y productos de las líneas.
+  const contiene = prepararBusqueda(filtro.busqueda, (valor) => c.marcador(valor));
+  if (contiene) {
+    c.partes.push(`(
+      ${contiene("co.detalle")}
+      or exists (select 1 from clientes cb where cb.id = co.cliente_id and ${contiene("cb.nombre")})
+      or exists (select 1 from cotizacion_items ib
+                   join productos pb on pb.id = ib.producto_id
+                  where ib.cotizacion_id = co.id and ${contiene("pb.nombre")})
+    )`);
+  }
+  return c;
+}
 
-  if (filtro.desde) agregar((n) => `co.fecha >= ${n}`, filtro.desde);
-  if (filtro.hasta) agregar((n) => `co.fecha <= ${n}`, filtro.hasta);
-  if (filtro.clienteId) agregar((n) => `co.cliente_id = ${n}`, filtro.clienteId);
-
-  const where = partes.length ? ` where ${partes.join(" and ")}` : "";
+export async function listarCotizaciones(filtro: FiltroCotizaciones & { limite: number }): Promise<unknown[]> {
+  const c = condicionesCotizaciones(filtro, { conEstado: true });
+  const limite = c.marcador(filtro.limite);
   const filas = await consultar<FilaCotizacion>(
-    `${SELECT_COTIZACION}${where}
+    `${SELECT_COTIZACION}${c.where}
      order by co.fecha desc, co.creado_en desc
-     offset 0 rows fetch next 500 rows only`,
-    valores,
+     offset 0 rows fetch next ${limite} rows only`,
+    c.valores,
     "cargar las cotizaciones",
   );
   return filas.map(normalizarCotizacion);
+}
+
+/** Cuántas cotizaciones y por cuánto dinero. */
+export interface CifraCotizaciones {
+  cantidad: number;
+  monto: number;
+}
+
+/**
+ * Cifras de TODAS las cotizaciones del filtro (sin el tope del listado ni el
+ * filtro de estado). Una cotización convertida en venta está aceptada, así
+ * que `facturadas` es parte de `aceptadas`, y `por_facturar` es el resto.
+ */
+export interface ResumenCotizaciones {
+  cotizadas: CifraCotizaciones;
+  pendientes: CifraCotizaciones;
+  aceptadas: CifraCotizaciones;
+  rechazadas: CifraCotizaciones;
+  facturadas: CifraCotizaciones;
+  /** Aceptadas que aún no se convirtieron en venta. */
+  por_facturar: CifraCotizaciones;
+  /** Monto aceptado sobre el monto cotizado, sin redondear (el formato es de la pantalla); 0 si no hay nada cotizado. */
+  porcentaje_aceptado: number;
+}
+
+const CIFRAS_RESUMEN = ["cotizadas", "pendientes", "aceptadas", "rechazadas", "facturadas", "por_facturar"] as const;
+
+export async function resumirCotizaciones(filtro: FiltroCotizaciones): Promise<ResumenCotizaciones> {
+  const c = condicionesCotizaciones(filtro, { conEstado: false });
+  const cifra = (nombre: string, condicion: string) => `
+            isnull(sum(case when ${condicion} then 1 else 0 end), 0) as ${nombre}_cantidad,
+            round(isnull(sum(case when ${condicion} then t.total else 0 end), 0), 2) as ${nombre}_monto`;
+  const fila = await consultarUno<Record<string, unknown>>(
+    `select ${[
+      cifra("cotizadas", "1 = 1"),
+      cifra("pendientes", "co.estado = 'pendiente'"),
+      cifra("aceptadas", "co.estado = 'aceptada'"),
+      cifra("rechazadas", "co.estado = 'rechazada'"),
+      cifra("facturadas", "t.convertida = 1"),
+      cifra("por_facturar", "co.estado = 'aceptada' and t.convertida = 0"),
+    ].join(",")}
+       from cotizaciones co
+      cross apply (
+        select ${TOTAL_COTIZACION} as total,
+               case when ${CONVERTIDA} then 1 else 0 end as convertida
+      ) t${c.where}`,
+    c.valores,
+    "resumir las cotizaciones",
+  );
+  const leer = (nombre: string): CifraCotizaciones => ({
+    cantidad: Number(fila?.[`${nombre}_cantidad`] ?? 0),
+    monto: Number(fila?.[`${nombre}_monto`] ?? 0),
+  });
+  const [cotizadas, pendientes, aceptadas, rechazadas, facturadas, por_facturar] = CIFRAS_RESUMEN.map(leer) as [
+    CifraCotizaciones, CifraCotizaciones, CifraCotizaciones, CifraCotizaciones, CifraCotizaciones, CifraCotizaciones,
+  ];
+  return {
+    cotizadas,
+    pendientes,
+    aceptadas,
+    rechazadas,
+    facturadas,
+    por_facturar,
+    porcentaje_aceptado: cotizadas.monto > 0 ? (aceptadas.monto / cotizadas.monto) * 100 : 0,
+  };
 }
 
 export async function obtenerCotizacion(id: string): Promise<unknown | null> {
