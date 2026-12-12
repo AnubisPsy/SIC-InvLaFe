@@ -2,6 +2,7 @@ import type {
   LoteCompraDetalle,
 } from "../../compras/domain/entidades";
 import type { VentaDetalle } from "../../ventas/domain/entidades";
+import type { Unidad } from "../../../shared/unidades";
 
 /**
  * Trazabilidad de un lote: la entrada (compra) con sus salidas (ventas) debajo.
@@ -27,18 +28,26 @@ export interface CuadreLote {
   cuadra: boolean;
 }
 
+/** Cifras de un producto que no se mide en galones (el aceite, en cajas). */
+export interface CuadreOtraUnidad {
+  producto: string;
+  unidad: Unidad;
+  comprado: number;
+  vendido: number;
+  disponible: number;
+}
+
 /**
  * Totales de la pantalla de cuadre, sobre los lotes ya filtrados. Los
- * `total*` son galones de combustible; el aceite va aparte en `aceite*`.
+ * `total*` son galones (solo productos en 'gal'); los demás van aparte en
+ * `otros`, uno por producto con su unidad.
  */
 export interface ResumenCuadre {
   lotes: number;
   totalComprado: number;
   totalVendido: number;
   totalDisponible: number;
-  aceiteComprado: number;
-  aceiteVendido: number;
-  aceiteDisponible: number;
+  otros: CuadreOtraUnidad[];
   lotesDescuadrados: number;
 }
 
@@ -53,8 +62,6 @@ export const RESUMEN_CUADRE_VACIO: ResumenCuadre = {
   totalComprado: 0,
   totalVendido: 0,
   totalDisponible: 0,
-  aceiteComprado: 0,
-  aceiteVendido: 0,
-  aceiteDisponible: 0,
+  otros: [],
   lotesDescuadrados: 0,
 };

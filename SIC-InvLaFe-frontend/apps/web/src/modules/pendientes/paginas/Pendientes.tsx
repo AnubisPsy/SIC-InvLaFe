@@ -1,5 +1,6 @@
 import {
   formatearCantidad,
+  textoOtrasUnidades,
   formatearFecha,
   formatearMonto,
   MODULOS,
@@ -152,7 +153,7 @@ function Seccion({
 }: {
   titulo: string;
   cifra: string;
-  /** Cifra aparte bajo la principal, p. ej. «Aceite: 40 gal». */
+  /** Cifra aparte bajo la principal, p. ej. «Aceite: 10 cajas». */
   aparte?: string;
   nota: string;
   children: ReactNode;
@@ -374,14 +375,14 @@ function Existencia({ seccion, ruta }: { seccion: SeccionExistencia; ruta: strin
   return (
     <Seccion
       titulo="Existencia"
-      cifra={formatearCantidad(seccion.total)}
-      // Galones de combustible; el aceite, aparte y solo si hay en existencia.
-      aparte={seccion.aceite > 0 ? `Aceite: ${formatearCantidad(seccion.aceite)}` : undefined}
+      cifra={formatearCantidad(seccion.total, "gal")}
+      // Galones (solo productos en galones); lo demás, aparte y solo si hay en existencia.
+      aparte={textoOtrasUnidades(seccion.otros)}
       nota={
         seccion.lotes === 0
           ? "No hay producto en existencia"
           : `${plural(seccion.lotes, ["lote", "lotes"])} · ${seccion.porProducto
-              .map((p) => `${p.producto} ${formatearCantidad(p.disponible)}`)
+              .map((p) => `${p.producto} ${formatearCantidad(p.disponible, p.unidad)}`)
               .join(" · ")}`
       }
       pie={ruta && seccion.lotes > 0 && (
@@ -406,7 +407,7 @@ function Existencia({ seccion, ruta }: { seccion: SeccionExistencia; ruta: strin
                     aria-valuemin={0}
                     aria-valuemax={lote.comprada}
                     aria-valuenow={lote.disponible}
-                    aria-valuetext={`${formatearCantidad(lote.disponible)} de ${formatearCantidad(lote.comprada)}`}
+                    aria-valuetext={`${formatearCantidad(lote.disponible, lote.unidad)} de ${formatearCantidad(lote.comprada, lote.unidad)}`}
                     sx={(tema) => ({
                       height: 6,
                       borderRadius: 999,
@@ -424,7 +425,7 @@ function Existencia({ seccion, ruta }: { seccion: SeccionExistencia; ruta: strin
                     />
                   </Box>
                   <Typography className="cifras" sx={{ mt: 0.5, fontSize: 12.5, color: "text.secondary" }}>
-                    {formatearCantidad(lote.disponible)} de {formatearCantidad(lote.comprada)}
+                    {formatearCantidad(lote.disponible, lote.unidad)} de {formatearCantidad(lote.comprada, lote.unidad)}
                   </Typography>
                 </Box>
               }
@@ -466,7 +467,7 @@ function NoCuadran({ seccion, ruta }: { seccion: SeccionNoCuadran; ruta: string 
             ruta={ruta}
             principal={`${lote.producto ?? "Producto"} · Factura ${lote.numeroFactura ?? "s/n"}`}
             secundario={`${lote.proveedor ?? "Sin proveedor"} · ${formatearFecha(lote.fecha)}`}
-            valor={`${lote.diferencia > 0 ? "Faltan" : "Sobran"} ${formatearCantidad(Math.abs(lote.diferencia))}`}
+            valor={`${lote.diferencia > 0 ? "Faltan" : "Sobran"} ${formatearCantidad(Math.abs(lote.diferencia), lote.unidad)}`}
           />
         ))}
       </Lista>

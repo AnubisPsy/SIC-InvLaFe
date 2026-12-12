@@ -1,4 +1,8 @@
 import {
+  TEXTO_UNIDAD,
+  UNIDADES,
+  UNIDAD_GALONES,
+  unidadDe,
   type DatosProducto,
   type Producto,
 } from "@invlafe/core";
@@ -10,13 +14,20 @@ import {
   Campo,
   Entrada,
   Modal,
+  Selector,
   useAvisos,
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
-const VACIO = { nombre: "" };
+const VACIO: DatosProducto = { nombre: "", unidad: UNIDAD_GALONES };
 
-/** Alta y edición de un producto del catálogo: solo tiene nombre. */
+const OPCIONES_UNIDAD = UNIDADES.map((unidad) => ({ valor: unidad, etiqueta: TEXTO_UNIDAD[unidad].nombre }));
+
+/**
+ * Alta y edición de un producto del catálogo: nombre y unidad de medida. La
+ * unidad no se puede cambiar si el producto ya tiene compras o cotizaciones:
+ * sus cantidades quedaron registradas en la unidad actual.
+ */
 export function ModalProducto({
   abierto,
   producto,
@@ -31,7 +42,8 @@ export function ModalProducto({
   actualizar: UseMutationResult<Producto, Error, { id: string; datos: DatosProducto }>;
   alCerrar: () => void;
 }) {
-  const [formulario, setFormulario] = useState(VACIO);
+  const [formulario, setFormulario] = useState<DatosProducto>(VACIO);
+  const unidadBloqueada = Boolean(producto?.conHistorial);
 
   const mutacion = producto ? actualizar : crear;
   const avisos = useAvisos();
@@ -39,7 +51,7 @@ export function ModalProducto({
 
   useEffect(() => {
     if (!abierto) return;
-    setFormulario(producto ? { nombre: producto.nombre } : VACIO);
+    setFormulario(producto ? { nombre: producto.nombre, unidad: producto.unidad } : VACIO);
   }, [abierto, producto]);
 
   function alGuardar() {
@@ -58,7 +70,7 @@ export function ModalProducto({
     // Un Enter repetido mientras se guarda no envía otra vez.
     if (mutacion.isPending) return;
 
-    const datos: DatosProducto = { nombre: formulario.nombre };
+    const datos: DatosProducto = { nombre: formulario.nombre, unidad: formulario.unidad };
 
     if (producto) {
       actualizar.mutate({ id: producto.id, datos }, { onSuccess: alGuardar });
@@ -100,7 +112,31 @@ export function ModalProducto({
               value={formulario.nombre}
               placeholder="Ej.: Diesel, Regular, Kero, Aceite"
               error={Boolean(campos.nombre)}
-              onChange={(evento) => setFormulario({ nombre: evento.target.value })}
+              onChange={(evento) => setFormulario((f) => ({ ...f, nombre: evento.target.value }))}
+            />
+          )}
+        </Campo>
+
+        <Campo
+          etiqueta="Unidad de medida"
+          requerido
+          error={campos.unidad}
+          ayuda={
+            unidadBloqueada
+              ? "No se puede cambiar: el producto ya tiene compras o cotizaciones en esta unidad. Si cambió la forma de medirlo, crea un producto nuevo."
+              : "En la que se compra y se vende: el combustible en galones, el aceite en cajas."
+          }
+        >
+          {(props) => (
+            <Selector
+              {...props}
+              value={formulario.unidad}
+              opciones={OPCIONES_UNIDAD}
+              disabled={unidadBloqueada}
+              error={Boolean(campos.unidad)}
+              onChange={(evento) =>
+                setFormulario((f) => ({ ...f, unidad: unidadDe(evento.target.value) }))
+              }
             />
           )}
         </Campo>

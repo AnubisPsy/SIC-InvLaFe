@@ -9,6 +9,7 @@ import {
   type FilaVenta,
 } from "../../../infrastructure/http/filas";
 import type { ID } from "../../../shared/tipos";
+import { unidadDe } from "../../../shared/unidades";
 import {
   aLoteDetalleDesdeLinea,
   type FilaLoteExpandida,
@@ -50,7 +51,7 @@ interface FilaVentaExpandida extends FilaVenta {
 interface FilaResumenVentas {
   ventas: number | string;
   galones: number | string;
-  aceite: number | string;
+  otros: { producto: string; unidad: string; cantidad: number | string }[] | null;
   facturado: number | string;
   cobrado: number | string;
   porcentaje_cobrado: number | string;
@@ -75,6 +76,7 @@ interface FilaMovimientoCliente {
   numero_factura: string | null;
   cliente: FilaCliente | null;
   cantidad: number | string | null;
+  unidad: string | null;
   cargo: number | string | null;
   abono: number | string | null;
   saldo: number | string;
@@ -121,7 +123,11 @@ const parametrosVentas = (filtro: FiltroVentas) => ({
 const aResumenVentas = (fila: FilaResumenVentas): ResumenVentas => ({
   ventas: aNumero(fila.ventas),
   galones: aNumero(fila.galones),
-  aceite: aNumero(fila.aceite),
+  otros: (fila.otros ?? []).map((o) => ({
+    producto: o.producto,
+    unidad: unidadDe(o.unidad),
+    cantidad: aNumero(o.cantidad),
+  })),
   facturado: aNumero(fila.facturado),
   cobrado: aNumero(fila.cobrado),
   porcentajeCobrado: aNumero(fila.porcentaje_cobrado),
@@ -281,6 +287,7 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
           numeroFactura: fila.numero_factura,
           cliente: fila.cliente ? aCliente(fila.cliente) : null,
           cantidad: numeroONulo(fila.cantidad),
+          unidad: unidadDe(fila.unidad),
           cargo: numeroONulo(fila.cargo),
           abono: numeroONulo(fila.abono),
           saldo: aNumero(fila.saldo),

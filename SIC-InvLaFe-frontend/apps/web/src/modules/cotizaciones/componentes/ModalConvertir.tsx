@@ -1,7 +1,8 @@
 import {
-  CONFIG_REGIONAL,
+  TEXTO_UNIDAD,
   calcularValorTotal,
   formatearCantidad,
+  unidadDe,
   formatearMonto,
   hoyISO,
   parsearNumero,
@@ -236,7 +237,7 @@ export function ModalConvertir({
                       {linea.producto?.nombre ?? "Producto"}
                     </Typography>
                     <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
-                      Cotizado: {formatearCantidad(linea.cantidad)} ×{" "}
+                      Cotizado: {formatearCantidad(linea.cantidad, unidadDe(linea.producto?.unidad))} ×{" "}
                       {formatearMonto(linea.precioUnitario)} ={" "}
                       {formatearMonto(linea.subtotal)}
                     </Typography>
@@ -271,15 +272,15 @@ export function ModalConvertir({
                       error={
                         campos[`lineas.${indice}.cantidad`] ??
                         (excede
-                          ? `El lote solo tiene ${formatearCantidad(disponible)}.`
+                          ? `El lote solo tiene ${formatearCantidad(disponible, unidadDe(linea.producto?.unidad))}.`
                           : undefined)
                       }
                       ayuda={
                         estado?.lote
-                          ? `Disponible: ${formatearCantidad(disponible)}`
+                          ? `Disponible: ${formatearCantidad(disponible, unidadDe(linea.producto?.unidad))}`
                           : undefined
                       }
-                      unidad={CONFIG_REGIONAL.unidadCantidad}
+                      unidad={TEXTO_UNIDAD[unidadDe(linea.producto?.unidad)].plural}
                       valor={estado?.cantidad ?? ""}
                       alCambiar={(cantidad) => cambiarLinea(linea.id, { cantidad })}
                     />

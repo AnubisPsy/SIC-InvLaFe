@@ -93,7 +93,12 @@ CREATE TABLE dbo.proveedores (
 
 CREATE TABLE dbo.productos (
     id     INT IDENTITY(1,1) NOT NULL CONSTRAINT productos_pkey PRIMARY KEY,
-    nombre NVARCHAR(200) NOT NULL CONSTRAINT productos_nombre_key UNIQUE
+    nombre NVARCHAR(200) NOT NULL CONSTRAINT productos_nombre_key UNIQUE,
+    -- Unidad en la que se compra y se vende: 'gal' (combustibles) o 'caja' (aceite).
+    -- No cambia una vez que el producto tiene compras o cotizaciones.
+    unidad VARCHAR(10) NOT NULL
+        CONSTRAINT productos_unidad_df DEFAULT 'gal'
+        CONSTRAINT productos_unidad_check CHECK (unidad IN ('gal', 'caja'))
 );
 
 /* ---------- Compras ---------- */

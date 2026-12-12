@@ -2,13 +2,12 @@
  * Configuración regional del negocio.
  *
  * Está aislada en un solo lugar porque es lo primero que cambia si el sistema
- * se usa en otro país: moneda, formato de fecha y unidad de medida.
+ * se usa en otro país: moneda y formato de fecha. Las unidades de
+ * medida son de cada producto (`shared/unidades.ts`).
  */
 export const CONFIG_REGIONAL = {
   locale: "es-HN",
   moneda: "LPS",
-  /** Unidad en la que se compra y vende el combustible. */
-  unidadCantidad: "gal",
   zonaHoraria: "America/Tegucigalpa",
 } as const;
 

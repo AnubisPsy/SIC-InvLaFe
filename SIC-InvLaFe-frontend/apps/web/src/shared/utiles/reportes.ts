@@ -1,4 +1,4 @@
-import type { FechaISO } from "@invlafe/core";
+import type { FechaISO, Unidad } from "@invlafe/core";
 
 /**
  * Cómo se formatea/tipa una columna en cada salida.
@@ -14,10 +14,30 @@ export interface ColumnaReporte {
   tipo: TipoColumnaReporte;
   /** Alineación en el PDF; en Excel se decide sola según el tipo. */
   alineacion?: "left" | "right" | "center";
+  /**
+   * Unidad de una columna de cantidad cuando toda la columna es de la misma
+   * (Regular, Diesel: galones). Si cada fila es de un producto distinto, la
+   * columna se llama «Cantidad» y cada celda trae su unidad (`CantidadReporte`).
+   */
+  unidad?: Unidad;
 }
 
-/** Celda cruda: `Date` en columnas de fecha, `number` en cantidad/moneda, `null` para vacío. */
-export type CeldaReporte = string | number | Date | null;
+/** Cantidad con su unidad, para una columna «Cantidad» con productos de unidades distintas. */
+export interface CantidadReporte {
+  valor: number;
+  unidad: Unidad;
+}
+
+/**
+ * Celda cruda: `Date` en columnas de fecha, `number` (o `CantidadReporte`) en
+ * cantidad/moneda, `null` para vacío. Una factura con varias unidades va como
+ * texto («300 gal · 20 cajas»): no hay un número que sumar.
+ */
+export type CeldaReporte = string | number | Date | CantidadReporte | null;
+
+export function esCantidadReporte(valor: CeldaReporte): valor is CantidadReporte {
+  return typeof valor === "object" && valor !== null && !(valor instanceof Date);
+}
 
 export interface ReporteExportable {
   /** Título de la pestaña, p. ej. "Pago a proveedor". */

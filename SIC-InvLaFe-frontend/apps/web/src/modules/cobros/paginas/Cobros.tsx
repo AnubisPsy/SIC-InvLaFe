@@ -147,7 +147,8 @@ export function Cobros() {
         { encabezado: "Fecha", tipo: "fecha" },
         { encabezado: "Cliente", tipo: "texto" },
         { encabezado: "# Factura", tipo: "texto" },
-        { encabezado: "Galones", tipo: "cantidad" },
+        // Cada venta es de un producto: la cantidad va con su unidad (gal, cajas).
+        { encabezado: "Cantidad", tipo: "cantidad" },
         { encabezado: "Valor factura", tipo: "moneda" },
         { encabezado: "Abono", tipo: "moneda" },
         { encabezado: "Saldo", tipo: "moneda" },
@@ -156,7 +157,7 @@ export function Cobros() {
         fechaISOaDate(f.fecha),
         f.cliente?.nombre ?? "—",
         f.numeroFactura ?? "—",
-        f.cantidad,
+        f.cantidad === null ? null : { valor: f.cantidad, unidad: f.unidad },
         f.cargo,
         f.abono,
         f.saldo,

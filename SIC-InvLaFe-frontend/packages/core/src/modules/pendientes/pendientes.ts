@@ -1,6 +1,7 @@
 import type { ClienteApi } from "../../infrastructure/http/cliente";
 import { aNumero } from "../../infrastructure/http/filas";
 import type { FechaISO, ID } from "../../shared/tipos";
+import { unidadDe, type CantidadDeProducto, type Unidad } from "../../shared/unidades";
 
 /**
  * Lo que está abierto hoy, tal como lo calcula `GET /api/pendientes`.
@@ -28,12 +29,12 @@ export interface SeccionDeudas {
 }
 
 export interface SeccionExistencia {
-  /** Galones de combustible en existencia (sin el aceite). */
+  /** Galones en existencia: solo los productos que se miden en galones. */
   total: number;
-  /** Aceite en existencia, aparte de los galones. */
-  aceite: number;
+  /** Productos en otra unidad (el aceite, en cajas), cada uno aparte. */
+  otros: CantidadDeProducto[];
   lotes: number;
-  porProducto: { productoId: ID; producto: string; disponible: number; lotes: number }[];
+  porProducto: { productoId: ID; producto: string; unidad: Unidad; disponible: number; lotes: number }[];
   /** Del más antiguo al más nuevo. */
   porLote: {
     loteId: ID;
@@ -41,6 +42,7 @@ export interface SeccionExistencia {
     numeroFactura: string | null;
     proveedor: string | null;
     producto: string | null;
+    unidad: Unidad;
     comprada: number;
     disponible: number;
     porcentajeDisponible: number;
@@ -55,6 +57,7 @@ export interface SeccionNoCuadran {
     numeroFactura: string | null;
     proveedor: string | null;
     producto: string | null;
+    unidad: Unidad;
     diferencia: number;
   }[];
 }
@@ -105,11 +108,16 @@ export function crearCasosUsoPendientes(api: ClienteApi): CasosUsoPendientes {
         porPagar: aDeudas(r.por_pagar as Crudo | null),
         existencia: e && {
           total: aNumero(e.total as number),
-          aceite: aNumero(e.aceite as number),
+          otros: ((e.otros as Crudo[] | null) ?? []).map((o) => ({
+            producto: String(o.producto),
+            unidad: unidadDe(o.unidad),
+            cantidad: aNumero(o.disponible as number),
+          })),
           lotes: Number(e.lotes),
           porProducto: (e.por_producto as Crudo[]).map((p) => ({
             productoId: String(p.producto_id),
             producto: String(p.producto),
+            unidad: unidadDe(p.unidad),
             disponible: aNumero(p.disponible as number),
             lotes: Number(p.lotes),
           })),
@@ -119,6 +127,7 @@ export function crearCasosUsoPendientes(api: ClienteApi): CasosUsoPendientes {
             numeroFactura: textoONulo(l.numero_factura),
             proveedor: textoONulo(l.proveedor),
             producto: textoONulo(l.producto),
+            unidad: unidadDe(l.unidad),
             comprada: aNumero(l.comprada as number),
             disponible: aNumero(l.disponible as number),
             porcentajeDisponible: Number(l.porcentaje_disponible),
@@ -132,6 +141,7 @@ export function crearCasosUsoPendientes(api: ClienteApi): CasosUsoPendientes {
             numeroFactura: textoONulo(l.numero_factura),
             proveedor: textoONulo(l.proveedor),
             producto: textoONulo(l.producto),
+            unidad: unidadDe(l.unidad),
             diferencia: aNumero(l.diferencia as number),
           })),
         },

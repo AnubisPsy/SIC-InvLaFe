@@ -4,7 +4,8 @@ import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import { esFechaValida } from "../../compartido/validacion.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
-import { claveDeProducto, esAceite, ETIQUETA_PRODUCTO, idsDeAceite, PRODUCTOS } from "../../compartido/productos.js";
+import { claveDeProducto, ETIQUETA_PRODUCTO, PRODUCTOS } from "../../compartido/productos.js";
+import { UNIDAD_GALONES, formatearCantidad } from "../../compartido/unidades.js";
 import { COLUMNAS_DERIVADAS_LOTE } from "../compras/servicio.js";
 
 /**
@@ -57,7 +58,7 @@ const SELECT_VENTA = `
                   SWITCHOFFSET(l.creado_en, '+00:00') as creado_en, l.compra_id,
                   ${COLUMNAS_DERIVADAS_LOTE},
                   JSON_QUERY((
-                    select cast(pr.id as nvarchar(20)) as id, pr.nombre
+                    select cast(pr.id as nvarchar(20)) as id, pr.nombre, pr.unidad
                       from productos pr
                      where pr.id = l.producto_id
                        for json path, without_array_wrapper, include_null_values
@@ -185,10 +186,10 @@ export async function listarVentas(filtro: FiltroVentas & { limite: number }): P
 
 export interface ResumenVentas {
   ventas: number;
-  /** Galones de combustible despachados: todo menos el aceite. */
+  /** Galones despachados: solo los productos que se miden en 'gal'. */
   galones: number;
-  /** Cantidad de aceite despachada, aparte de los galones de combustible. */
-  aceite: number;
+  /** Los productos en otra unidad (el aceite, en cajas), cada uno aparte: no se suman a los galones. */
+  otros: { producto: string; unidad: string; cantidad: number }[];
   facturado: number;
   /** Lo cobrado de esas ventas: total menos saldo, sin bajar de cero. */
   cobrado: number;
@@ -207,11 +208,10 @@ export interface ResumenVentas {
  */
 export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas> {
   const c = condicionesVentas(filtro);
-  const aceite = esAceite("la.producto_id", await idsDeAceite(), (valor) => c.marcador(valor));
-  const fila = await consultarUno<Record<Exclude<keyof ResumenVentas, "porcentaje_cobrado">, unknown>>(
+  const galones = c.marcador(UNIDAD_GALONES);
+  const fila = await consultarUno<Record<Exclude<keyof ResumenVentas, "porcentaje_cobrado" | "otros">, unknown>>(
     `select count(*) as ventas,
-            isnull(sum(case when ea.es_aceite = 1 then 0 else v.cantidad end), 0) as galones,
-            isnull(sum(case when ea.es_aceite = 1 then v.cantidad else 0 end), 0) as aceite,
+            isnull(sum(case when pa.unidad = ${galones} then v.cantidad else 0 end), 0) as galones,
             round(isnull(sum(v.valor_total), 0), 2) as facturado,
             round(isnull(sum(case when v.valor_total > v.saldo_pendiente
                                   then v.valor_total - v.saldo_pendiente else 0 end), 0), 2) as cobrado,
@@ -221,17 +221,27 @@ export async function resumirVentas(filtro: FiltroVentas): Promise<ResumenVentas
             isnull(sum(case when v.saldo_pendiente > 0 then 1 else 0 end), 0) as ventas_con_saldo
        from ventas v
        left join lotes_compra la on la.id = v.lote_compra_id
-       -- La marca va fuera del sum(): SQL Server no admite subconsultas dentro de un agregado.
-       outer apply (select case when ${aceite} then 1 else 0 end as es_aceite) ea${c.where}`,
+       left join productos pa on pa.id = la.producto_id${c.where}`,
     c.valores,
     "resumir las ventas",
+  );
+  const otros = await consultar<{ producto: string; unidad: string; cantidad: unknown }>(
+    `select pa.nombre as producto, pa.unidad, round(sum(v.cantidad), 2) as cantidad
+       from ventas v
+       join lotes_compra la on la.id = v.lote_compra_id
+       join productos pa on pa.id = la.producto_id
+      ${c.where ? `${c.where} and` : "where"} pa.unidad <> ${galones}
+      group by pa.id, pa.nombre, pa.unidad
+      order by pa.nombre`,
+    c.valores,
+    "resumir las ventas por unidad",
   );
   const facturado = Number(fila?.facturado ?? 0);
   const cobrado = Number(fila?.cobrado ?? 0);
   return {
     ventas: Number(fila?.ventas ?? 0),
     galones: Number(fila?.galones ?? 0),
-    aceite: Number(fila?.aceite ?? 0),
+    otros: otros.map((o) => ({ producto: o.producto, unidad: o.unidad, cantidad: Number(o.cantidad) })),
     facturado,
     cobrado,
     porcentaje_cobrado: facturado > 0 ? (cobrado / facturado) * 100 : 0,
@@ -309,6 +319,7 @@ interface FilaMovimientoCliente {
   numero_factura: string | null;
   cliente: unknown;
   cantidad: unknown;
+  unidad: string | null;
   cargo: unknown;
   abono: unknown;
   saldo: unknown;
@@ -343,6 +354,8 @@ export async function movimientosCliente(
   const filas = await consultar<FilaMovimientoCliente>(
     `with relevantes as (
        select v.id, v.fecha, v.numero_factura, v.cliente_id, v.cantidad, v.valor_total,
+              (select pu.unidad from lotes_compra lu join productos pu on pu.id = lu.producto_id
+                where lu.id = v.lote_compra_id) as unidad,
               row_number() over (order by v.fecha desc, v.creado_en desc) as posicion
          from ventas v${c.where}
      ),
@@ -371,7 +384,7 @@ export async function movimientosCliente(
      )
      select m.fecha, m.tipo, cast(m.venta_id as nvarchar(20)) as venta_id, r.numero_factura,
             ${JSON_CLIENTE("r.cliente_id")} as cliente,
-            m.cantidad, m.cargo, m.abono, m.saldo
+            m.cantidad, isnull(r.unidad, 'gal') as unidad, m.cargo, m.abono, m.saldo
        from movimientos m
        join relevantes r on r.id = m.venta_id
       ${rango.length ? `where ${rango.join(" and ")}` : ""}
@@ -406,6 +419,7 @@ interface FilaVentaReporte {
   cliente_id: string;
   cliente_nombre: string | null;
   producto_nombre: string | null;
+  producto_unidad: string | null;
   cantidad: number;
   valor_total: number;
   saldo_pendiente: number;
@@ -419,7 +433,7 @@ export interface FilaPorFactura {
   cliente: { id: string; nombre: string } | null;
   /** «Regular: 25x60 · Diesel: 10x60», o null si nadie anotó el desglose. */
   detalle: string | null;
-  /** Precio por galón del combustible: valor ÷ galones; null si no hubo combustible. */
+  /** Precio por galón: valor de los productos en galones ÷ galones; null si no hubo. */
   precio: number | null;
   galonaje: number;
   regular: number;
@@ -448,7 +462,7 @@ export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePo
   const c = condicionesVentas(filtro);
   const ventas = await consultar<FilaVentaReporte>(
     `select v.fecha, v.numero_factura, cast(v.cliente_id as nvarchar(20)) as cliente_id,
-            cl.nombre as cliente_nombre, pr.nombre as producto_nombre,
+            cl.nombre as cliente_nombre, pr.nombre as producto_nombre, pr.unidad as producto_unidad,
             v.cantidad, v.valor_total, v.saldo_pendiente, v.detalle,
             ${CIFRAS_COBRO_VENTA}
        from ventas v
@@ -492,13 +506,17 @@ export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePo
     else if (producto === PRODUCTOS.DIESEL) grupo.diesel += cantidad;
     else if (producto === PRODUCTOS.KERO) grupo.kero += cantidad;
 
-    if (producto === PRODUCTOS.ACEITE) {
-      grupo.valor_lubricante += valor;
-    } else {
+    // El galonaje y el combustible son lo que se mide en galones; lo demás (el
+    // aceite, en cajas) va como lubricante, por su valor: no se suman unidades distintas.
+    const enGalones = (venta.producto_unidad ?? UNIDAD_GALONES) === UNIDAD_GALONES;
+    if (enGalones) {
       grupo.valor_combustible += valor;
       grupo.galonaje += cantidad;
+    } else {
+      grupo.valor_lubricante += valor;
     }
-    if (venta.detalle && producto) grupo.detalles.set(ETIQUETA_PRODUCTO[producto], venta.detalle);
+    // Los barriles solo existen para los productos en galones.
+    if (venta.detalle && producto && enGalones) grupo.detalles.set(ETIQUETA_PRODUCTO[producto], venta.detalle);
 
     grupo.total += valor;
     grupo.total_abonado += Number(venta.total_cobrado);
@@ -621,9 +639,11 @@ export async function registrarVentaEn(
   datos: NuevaVenta,
   { prefijo = "", productoEsperado }: { prefijo?: string; productoEsperado?: string } = {},
 ): Promise<FilaVentaInsertada> {
-  const lote = await consultarUno<{ cantidad_disponible: number; producto_id: string }>(
-    `select cantidad_disponible, cast(producto_id as nvarchar(20)) as producto_id
-       from lotes_compra with (updlock, rowlock) where id = $1`,
+  const lote = await consultarUno<{ cantidad_disponible: number; producto_id: string; unidad: string | null }>(
+    `select l.cantidad_disponible, cast(l.producto_id as nvarchar(20)) as producto_id, pr.unidad
+       from lotes_compra l with (updlock, rowlock)
+       left join productos pr on pr.id = l.producto_id
+      where l.id = $1`,
     [datos.loteCompraId],
     "cargar el lote de compra",
     cliente,
@@ -655,7 +675,7 @@ export async function registrarVentaEn(
   const disponible = Number(lote.cantidad_disponible);
   if (datos.cantidad > disponible + MARGEN_CANTIDAD) {
     throw new ErrorValidacion("Revisa los datos de la venta.", {
-      [`${prefijo}cantidad`]: `El lote solo tiene ${disponible} disponibles.`,
+      [`${prefijo}cantidad`]: `El lote solo tiene ${formatearCantidad(disponible, lote.unidad ?? UNIDAD_GALONES)} disponibles.`,
     });
   }
 
@@ -680,7 +700,8 @@ export async function registrarVentaEn(
       datos.cantidad,
       datos.precioUnitario,
       redondear2(datos.cantidad * datos.precioUnitario),
-      datos.detalle,
+      // El detalle en barriles solo tiene sentido en galones.
+      (lote.unidad ?? UNIDAD_GALONES) === UNIDAD_GALONES ? datos.detalle : null,
     ],
     "registrar la venta",
     cliente,

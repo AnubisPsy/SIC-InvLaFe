@@ -1,9 +1,10 @@
-import { formatearCantidad, formatearFecha, formatearMonto, hoyISO } from "@invlafe/core";
+import { formatearCantidad, formatearFecha, formatearMonto, formatearNumero, hoyISO } from "@invlafe/core";
 import { jsPDF } from "jspdf";
 import autoTable, { type HookData } from "jspdf-autotable";
 import { cargarLogo } from "./logo";
 import { AZUL_MARCA, GRIS_CLARO, GRIS_RAYA, GRIS_TEXTO, NEGRO_AZULADO } from "./paletaPdf";
 import {
+  esCantidadReporte,
   nombreArchivoReporte,
   type CeldaReporte,
   type ColumnaReporte,
@@ -13,11 +14,16 @@ import {
 /** Formatea una celda cruda según el tipo de su columna, para el texto del PDF. */
 function textoCelda(valor: CeldaReporte, columna: ColumnaReporte): string {
   if (valor === null) return "—";
+  if (esCantidadReporte(valor) && columna.tipo !== "cantidad") return String(valor.valor);
   switch (columna.tipo) {
     case "fecha":
       return valor instanceof Date ? formatearFecha(aISO(valor)) : String(valor);
     case "cantidad":
-      return typeof valor === "number" ? formatearCantidad(valor) : String(valor);
+      if (esCantidadReporte(valor)) return formatearCantidad(valor.valor, valor.unidad);
+      if (typeof valor === "number") {
+        return columna.unidad ? formatearCantidad(valor, columna.unidad) : formatearNumero(valor);
+      }
+      return String(valor);
     case "moneda":
       return typeof valor === "number" ? formatearMonto(valor) : String(valor);
     default:

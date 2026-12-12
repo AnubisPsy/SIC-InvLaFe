@@ -56,6 +56,12 @@ const CIFRAS_COMPRA = `
       from lotes_compra l
      where l.compra_id = c.id
   ) lineas
+  outer apply (
+    select count(distinct pu.unidad) as cuantas, max(pu.unidad) as unidad
+      from lotes_compra lu
+      join productos pu on pu.id = lu.producto_id
+     where lu.compra_id = c.id
+  ) unidades
   cross apply (
     select pagos.pagado as total_pagado,
            round(case when c.valor_factura > pagos.pagado
@@ -65,15 +71,34 @@ const CIFRAS_COMPRA = `
                 else 'parcial' end as estado_pago,
            round(lineas.valor, 2) as total_lineas,
            round(lineas.comprado, 2) as total_comprado,
-           round(lineas.disponible, 2) as total_disponible
+           round(lineas.disponible, 2) as total_disponible,
+           unidades.cuantas as unidades_distintas,
+           unidades.unidad as unidad_unica
   ) cifras`;
+
+/**
+ * Cantidades de una factura por unidad (galones primero): una factura con
+ * diésel y aceite no suma galones con cajas, se muestra «300 gal · 20 cajas».
+ */
+export const POR_UNIDAD_COMPRA = (compra: string) => `ISNULL(JSON_QUERY((
+           select pu.unidad,
+                  round(sum(lu.cantidad_comprada), 2) as comprado,
+                  round(sum(lu.cantidad_disponible), 2) as disponible
+             from lotes_compra lu
+             join productos pu on pu.id = lu.producto_id
+            where lu.compra_id = ${compra}
+            group by pu.unidad
+            order by case when pu.unidad = 'gal' then 0 else 1 end, pu.unidad
+              for json path
+         )), '[]')`;
 
 /** Compra + proveedor + líneas (con su producto) + sus cifras. */
 const SELECT_COMPRA = `
   select c.id, cast(c.proveedor_id as nvarchar(20)) as proveedor_id, c.fecha,
          c.numero_factura, c.valor_factura, c.creado_en,
          cifras.total_pagado, cifras.saldo_pendiente, cifras.estado_pago,
-         cifras.total_lineas, cifras.total_comprado, cifras.total_disponible,
+         cifras.total_lineas,
+         ${POR_UNIDAD_COMPRA("c.id")} as por_unidad,
          cast(case when abs(c.valor_factura - cifras.total_lineas) > ${TOLERANCIA_MONTO}
                    then 1 else 0 end as bit) as difiere_de_factura,
          JSON_QUERY((
@@ -90,7 +115,7 @@ const SELECT_COMPRA = `
                   SWITCHOFFSET(l.creado_en, '+00:00') as creado_en, l.compra_id,
                   ${COLUMNAS_DERIVADAS_LOTE},
                   JSON_QUERY((
-                    select cast(pr.id as nvarchar(20)) as id, pr.nombre
+                    select cast(pr.id as nvarchar(20)) as id, pr.nombre, pr.unidad
                       from productos pr
                      where pr.id = l.producto_id
                        for json path, without_array_wrapper, include_null_values
@@ -109,7 +134,7 @@ export const SELECT_LOTE = `
          l.cantidad_comprada, l.precio_unitario, l.cantidad_disponible, l.creado_en, l.compra_id,
          ${COLUMNAS_DERIVADAS_LOTE},
          JSON_QUERY((
-           select cast(pr.id as nvarchar(20)) as id, pr.nombre
+           select cast(pr.id as nvarchar(20)) as id, pr.nombre, pr.unidad
              from productos pr
             where pr.id = l.producto_id
               for json path, without_array_wrapper, include_null_values
@@ -135,6 +160,7 @@ export const SELECT_LOTE = `
 interface FilaCompra {
   proveedor: unknown;
   lineas: unknown;
+  por_unidad: unknown;
   difiere_de_factura: unknown;
   [columna: string]: unknown;
 }
@@ -146,6 +172,7 @@ function normalizarCompra(fila: FilaCompra): Record<string, unknown> {
     difiere_de_factura: Boolean(fila.difiere_de_factura),
     proveedor: aJsonONulo(fila.proveedor),
     lineas: aJsonOLista(fila.lineas),
+    por_unidad: aJsonOLista(fila.por_unidad),
   };
 }
 
@@ -321,7 +348,10 @@ interface FilaMovimiento {
   compra_id: number;
   numero_factura: string | null;
   proveedor: unknown;
+  /** Solo si la factura es de una sola unidad; si mezcla, va `por_unidad`. */
   cantidad: number | null;
+  unidad: string | null;
+  por_unidad: unknown;
   precio_unitario: number | null;
   cargo: number | null;
   abono: number | null;
@@ -357,7 +387,9 @@ export async function movimientosProveedor(
   const filas = await consultar<FilaMovimiento>(
     `with facturas as (
        select c.id, c.fecha, c.numero_factura, c.valor_factura, c.proveedor_id,
-              cifras.total_comprado as cantidad,
+              case when cifras.unidades_distintas = 1 then cifras.total_comprado end as cantidad,
+              cifras.unidad_unica as unidad,
+              ${POR_UNIDAD_COMPRA("c.id")} as por_unidad,
               row_number() over (order by c.fecha desc, c.creado_en desc) as posicion
          from compras c
          ${CIFRAS_COMPRA}${c.where}
@@ -366,6 +398,7 @@ export async function movimientosProveedor(
        select f.fecha, cast('apertura' as varchar(8)) as tipo, f.id as compra_id, f.posicion,
               0 as orden, cast(null as datetimeoffset) as creado, cast(null as bigint) as pago_id,
               cast(f.cantidad as decimal(18, 4)) as cantidad,
+              f.unidad, f.por_unidad,
               cast(case when f.cantidad > 0 then round(f.valor_factura / f.cantidad, 2) end
                    as decimal(18, 4)) as precio_unitario,
               cast(f.valor_factura as decimal(18, 4)) as cargo,
@@ -374,7 +407,7 @@ export async function movimientosProveedor(
          from facturas f
        union all
        select pg.fecha, 'abono', f.id, f.posicion, 1, pg.creado_en, pg.id,
-              null, null, null,
+              null, null, null, null, null,
               cast(pg.monto as decimal(18, 4)),
               cast(round(case
                 when f.valor_factura - sum(pg.monto) over (
@@ -395,7 +428,8 @@ export async function movimientosProveedor(
                where p.id = f.proveedor_id
                  for json path, without_array_wrapper, include_null_values
             )) as proveedor,
-            m.cantidad, m.precio_unitario, m.cargo, m.abono, m.saldo
+            m.cantidad, case when f.cantidad is not null then f.unidad end as unidad,
+            m.por_unidad, m.precio_unitario, m.cargo, m.abono, m.saldo
        from movimientos m
        join facturas f on f.id = m.compra_id
       ${rango.length ? `where ${rango.join(" and ")}` : ""}
@@ -409,6 +443,7 @@ export async function movimientosProveedor(
     ...fila,
     proveedor: aJsonONulo(fila.proveedor),
     cantidad: numeroONulo(fila.cantidad),
+    por_unidad: fila.tipo === "apertura" ? aJsonOLista(fila.por_unidad) : null,
     precio_unitario: numeroONulo(fila.precio_unitario),
     cargo: numeroONulo(fila.cargo),
     abono: numeroONulo(fila.abono),

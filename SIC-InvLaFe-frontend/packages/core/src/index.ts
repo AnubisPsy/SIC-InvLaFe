@@ -9,6 +9,7 @@
 export * from "./shared/tipos";
 export * from "./shared/errores";
 export * from "./shared/numeros";
+export * from "./shared/unidades";
 export * from "./shared/fechas";
 export * from "./shared/texto";
 export { CONFIG_REGIONAL, CONFIG_SESION } from "./shared/config";

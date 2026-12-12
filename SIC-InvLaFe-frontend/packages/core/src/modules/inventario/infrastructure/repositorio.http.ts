@@ -1,6 +1,7 @@
 import type { ClienteApi } from "../../../infrastructure/http/cliente";
 import { conFiltros } from "../../../infrastructure/http/consulta";
 import { aNumero } from "../../../infrastructure/http/filas";
+import { unidadDe } from "../../../shared/unidades";
 import {
   aLoteDetalleDesdeLinea,
   type FilaLoteExpandida,
@@ -24,9 +25,7 @@ interface RespuestaCuadre {
     total_comprado: number;
     total_vendido: number;
     total_disponible: number;
-    aceite_comprado: number;
-    aceite_vendido: number;
-    aceite_disponible: number;
+    otros: { producto: string; unidad: string; comprado: number; vendido: number; disponible: number }[] | null;
     lotes_descuadrados: number;
   };
 }
@@ -65,9 +64,13 @@ export function crearRepositorioCuadre(api: ClienteApi): RepositorioCuadre {
           totalComprado: aNumero(r.resumen.total_comprado),
           totalVendido: aNumero(r.resumen.total_vendido),
           totalDisponible: aNumero(r.resumen.total_disponible),
-          aceiteComprado: aNumero(r.resumen.aceite_comprado),
-          aceiteVendido: aNumero(r.resumen.aceite_vendido),
-          aceiteDisponible: aNumero(r.resumen.aceite_disponible),
+          otros: (r.resumen.otros ?? []).map((o) => ({
+            producto: o.producto,
+            unidad: unidadDe(o.unidad),
+            comprado: aNumero(o.comprado),
+            vendido: aNumero(o.vendido),
+            disponible: aNumero(o.disponible),
+          })),
           lotesDescuadrados: r.resumen.lotes_descuadrados,
         },
       };

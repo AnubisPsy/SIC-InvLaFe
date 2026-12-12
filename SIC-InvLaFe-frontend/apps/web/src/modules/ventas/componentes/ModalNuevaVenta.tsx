@@ -1,10 +1,13 @@
 import {
-  CONFIG_REGIONAL,
+  TEXTO_UNIDAD,
+  UNIDAD_GALONES,
+  ayudaCantidad,
   calcularValorTotal,
   formatearCantidad,
   formatearMonto,
   hoyISO,
   parsearNumero,
+  unidadDe,
   type LoteCompraDetalle,
 } from "@invlafe/core";
 import { useClientes, useRegistrarVenta } from "@invlafe/query";
@@ -51,6 +54,10 @@ export function ModalNuevaVenta({
   const cantidad = parsearNumero(formulario.cantidad) ?? 0;
   const precio = parsearNumero(formulario.precioUnitario) ?? 0;
   const total = calcularValorTotal(cantidad, precio);
+  // La cantidad va en la unidad del producto del lote; el desglose en
+  // barriles solo tiene sentido para lo que se mide en galones.
+  const unidad = lote ? unidadDe(lote.producto?.unidad) : null;
+  const enGalones = unidad === UNIDAD_GALONES;
   const excedeExistencia = Boolean(lote) && cantidad > (lote?.cantidadDisponible ?? 0);
 
   function alGuardar() {
@@ -78,7 +85,7 @@ export function ModalNuevaVenta({
         numeroFactura: formulario.numeroFactura,
         cantidad,
         precioUnitario: precio,
-        detalle: formulario.detalle,
+        detalle: enGalones ? formulario.detalle : "",
       },
       { onSuccess: alGuardar },
     );
@@ -197,16 +204,20 @@ export function ModalNuevaVenta({
           <CampoDecimal
             etiqueta="Cantidad"
             requerido
-            unidad={CONFIG_REGIONAL.unidadCantidad}
+            unidad={unidad ? TEXTO_UNIDAD[unidad].plural : undefined}
             valor={formulario.cantidad}
             alCambiar={(cantidad) => setFormulario((f) => ({ ...f, cantidad }))}
             error={
               campos.cantidad ??
               (excedeExistencia
-                ? `El lote solo tiene ${formatearCantidad(lote?.cantidadDisponible ?? 0)}.`
+                ? `El lote solo tiene ${formatearCantidad(lote?.cantidadDisponible ?? 0, unidad ?? UNIDAD_GALONES)}.`
                 : undefined)
             }
-            ayuda={lote ? `Disponible: ${formatearCantidad(lote.cantidadDisponible)}` : undefined}
+            ayuda={
+              lote && unidad
+                ? `${ayudaCantidad(unidad)} Disponible: ${formatearCantidad(lote.cantidadDisponible, unidad)}`
+                : ayudaCantidad(null)
+            }
           />
 
           <CampoDecimal
@@ -219,6 +230,7 @@ export function ModalNuevaVenta({
           />
         </Box>
 
+        {enGalones && (
         <Campo
           etiqueta="Detalle (barriles)"
           error={campos.detalle}
@@ -235,6 +247,7 @@ export function ModalNuevaVenta({
             />
           )}
         </Campo>
+        )}
 
         <Stack
           direction="row"

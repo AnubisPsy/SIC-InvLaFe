@@ -77,7 +77,7 @@ export function TarjetaMetrica({
   etiqueta: string;
   valor: string;
   nota?: ReactNode;
-  /** Cifra aparte bajo el valor, p. ej. «Aceite: 40 gal» junto a los galones de combustible. */
+  /** Cifra aparte bajo el valor, p. ej. «Aceite: 10 cajas» junto a los galones. */
   secundario?: ReactNode;
   tono?: "neutro" | "exito" | "advertencia" | "error";
 }) {

@@ -1,5 +1,6 @@
 import {
   formatearCantidad,
+  unidadDe,
   formatearFecha,
   formatearMonto,
   hoyISO,
@@ -151,7 +152,7 @@ export function ModalAbonoProveedor({
                     {linea.producto?.nombre ?? "—"}
                   </Typography>
                   <Typography sx={{ fontSize: 14, fontVariantNumeric: "tabular-nums", color: "text.secondary" }}>
-                    {formatearCantidad(linea.cantidadComprada)} ×{" "}
+                    {formatearCantidad(linea.cantidadComprada, unidadDe(linea.producto?.unidad))} ×{" "}
                     {formatearMonto(linea.precioUnitario)} ={" "}
                     <Typography component="span" sx={{ fontWeight: 500, color: "text.primary" }}>
                       {formatearMonto(linea.valorLinea)}

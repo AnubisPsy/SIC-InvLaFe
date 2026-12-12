@@ -43,7 +43,7 @@ const SELECT_COTIZACION = `
                   cast(i.venta_id as nvarchar(20)) as venta_id,
                   SWITCHOFFSET(i.creado_en, '+00:00') as creado_en,
                   JSON_QUERY((
-                    select cast(pr.id as nvarchar(20)) as id, pr.nombre
+                    select cast(pr.id as nvarchar(20)) as id, pr.nombre, pr.unidad
                       from productos pr
                      where pr.id = i.producto_id
                        for json path, without_array_wrapper, include_null_values
