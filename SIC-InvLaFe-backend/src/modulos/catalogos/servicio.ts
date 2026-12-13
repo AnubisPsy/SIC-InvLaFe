@@ -235,15 +235,29 @@ export const MENSAJE_UNIDAD_CON_HISTORIAL =
  * categoría cambia siempre: solo decide en qué pantalla aparece.
  */
 async function actualizarProducto(def: DefinicionCatalogo, id: string, datos: DatosCatalogo): Promise<Registro> {
+  // Solo las columnas que llegaron: un parámetro nulo sin tipo llega a SQL
+  // Server como bit, e `isnull(@p, unidad)` convertiría la unidad a bit.
+  const valores: unknown[] = [datos.nombre, id];
+  const asignaciones = ["nombre = $1"];
+  let candadoUnidad = "";
+  if (datos.unidad) {
+    valores.push(datos.unidad);
+    const marcador = `$${valores.length}`;
+    asignaciones.push(`unidad = ${marcador}`);
+    candadoUnidad = `
+       and (unidad = ${marcador}
+            or (not exists (select 1 from lotes_compra l where l.producto_id = $2)
+                and not exists (select 1 from cotizacion_items ci where ci.producto_id = $2)))`;
+  }
+  if (datos.categoria) {
+    valores.push(datos.categoria);
+    asignaciones.push(`categoria = $${valores.length}`);
+  }
   const fila = await consultarUno<Fila>(
-    `update ${def.tabla} set nombre = $1, unidad = isnull($2, unidad), categoria = isnull($4, categoria)
+    `update ${def.tabla} set ${asignaciones.join(", ")}
      output ${columnasInsertadas(def)}
-     where id = $3
-       and ($2 is null
-            or unidad = $2
-            or (not exists (select 1 from lotes_compra l where l.producto_id = $3)
-                and not exists (select 1 from cotizacion_items ci where ci.producto_id = $3)))`,
-    [datos.nombre, datos.unidad ?? null, id, datos.categoria ?? null],
+     where id = $2${candadoUnidad}`,
+    valores,
     `actualizar el ${def.etiqueta}`,
   );
   if (fila) return (await obtener(def, id)) ?? aRegistro(def, fila);

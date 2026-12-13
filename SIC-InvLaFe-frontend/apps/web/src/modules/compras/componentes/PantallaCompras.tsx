@@ -367,7 +367,15 @@ export function PantallaCompras({
       <Tabla anchoMinimo="lg">
         <Cabecera>
           <Fila>
-            <Celda cabecera />
+            <Celda cabecera>
+              {/* La columna del botón de desplegar: sin texto visible, pero con nombre para los lectores. */}
+              <Box
+                component="span"
+                sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}
+              >
+                Ver productos
+              </Box>
+            </Celda>
             <Celda cabecera>Fecha</Celda>
             <Celda cabecera>Proveedor</Celda>
             <Celda cabecera>Productos</Celda>
