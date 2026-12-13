@@ -83,7 +83,7 @@ export function PanelProductos() {
         )}
       </Stack>
 
-      <Tabla>
+      <Tabla apilarEnMovil etiqueta="Productos">
         <Cabecera>
           <Fila>
             <Celda cabecera>Nombre</Celda>
@@ -135,9 +135,9 @@ export function PanelProductos() {
                       {producto.nombre}
                     </Typography>
                   </Celda>
-                  <Celda>{TEXTO_UNIDAD[producto.unidad].nombre}</Celda>
-                  <Celda>{TEXTO_CATEGORIA[producto.categoria]}</Celda>
-                  <Celda alineacion="derecha">
+                  <Celda etiqueta="Unidad">{TEXTO_UNIDAD[producto.unidad].nombre}</Celda>
+                  <Celda etiqueta="Categoría">{TEXTO_CATEGORIA[producto.categoria]}</Celda>
+                  <Celda etiqueta="" alineacion="derecha">
                     <Stack direction="row" sx={{ justifyContent: "flex-end", gap: 0.5 }}>
                       {permisos.editar && (
                         <Boton
