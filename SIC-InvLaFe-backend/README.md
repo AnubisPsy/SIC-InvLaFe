@@ -147,6 +147,18 @@ acción en el módulo del catálogo (Clientes, Proveedores o Productos). Leer pi
 | Clientes | Control de carga, Cobro a clientes, Cotizaciones |
 | Proveedores | Pago a proveedor, Control de aceite, Cuadre |
 
+`GET /{catálogo}/directorio` es para la pantalla del catálogo (pide «ver» en su
+módulo): los mismos registros con su `uso` (cuántas ventas, compras y
+cotizaciones tienen y `ultimaActividad`), un `resumen` (`total`,
+`sinMovimientos`) y `conSaldo`. Los productos traen además su `existencia`
+disponible y el resumen `conExistencia`. El `saldo` de cada registro y
+`resumen.conSaldo` / `resumen.saldoTotal` solo llegan con `conSaldo: true`: a
+quien tiene «ver» en Cobro a clientes (clientes) o en Pago a proveedor
+(proveedores). Los saldos usan las mismas reglas que Cobros y Compras.
+
+`DELETE` de un registro con movimientos responde `409` diciendo cuáles: «No se
+puede eliminar «Ana»: tiene 3 ventas y 1 cotización.».
+
 Los productos llevan `unidad` (`gal` o `caja`; fija una vez que el producto
 tiene compras o cotizaciones) y `categoriaId` (se puede cambiar siempre); al
 leerlos traen `categoria: { id, nombre, clave }`.

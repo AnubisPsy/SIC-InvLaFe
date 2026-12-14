@@ -45,7 +45,7 @@ export const COLUMNAS_DERIVADAS_LOTE = `
  * usaba el frontend: el saldo es el valor de la factura menos los abonos, sin
  * bajar de cero; «pagado» admite medio centavo de tolerancia.
  */
-const CIFRAS_COMPRA = `
+export const CIFRAS_COMPRA = `
   outer apply (
     select round(isnull(sum(pg.monto), 0), 2) as pagado
       from pagos_proveedor pg
