@@ -5,8 +5,12 @@ import type {
   DatosCategoria,
   DatosContacto,
   DatosProducto,
+  Directorio,
   Producto,
   Proveedor,
+  UsoCliente,
+  UsoProducto,
+  UsoProveedor,
 } from "../domain/entidades";
 import type {
   RepositorioCategorias,
@@ -17,16 +21,19 @@ import type {
 
 export interface CasosUsoCatalogos {
   listarProveedores(): Promise<Proveedor[]>;
+  directorioProveedores(): Promise<Directorio<Proveedor, UsoProveedor>>;
   crearProveedor(datos: DatosContacto): Promise<Proveedor>;
   actualizarProveedor(id: ID, datos: DatosContacto): Promise<Proveedor>;
   eliminarProveedor(id: ID): Promise<void>;
 
   listarClientes(): Promise<Cliente[]>;
+  directorioClientes(): Promise<Directorio<Cliente, UsoCliente>>;
   crearCliente(datos: DatosContacto): Promise<Cliente>;
   actualizarCliente(id: ID, datos: DatosContacto): Promise<Cliente>;
   eliminarCliente(id: ID): Promise<void>;
 
   listarProductos(): Promise<Producto[]>;
+  directorioProductos(): Promise<Directorio<Producto, UsoProducto>>;
   crearProducto(datos: DatosProducto): Promise<Producto>;
   actualizarProducto(id: ID, datos: DatosProducto): Promise<Producto>;
   eliminarProducto(id: ID): Promise<void>;
@@ -49,16 +56,19 @@ export function crearCasosUsoCatalogos(deps: {
 
   return {
     listarProveedores: () => proveedores.listar(),
+    directorioProveedores: () => proveedores.directorio(),
     crearProveedor: (datos) => proveedores.crear(datos),
     actualizarProveedor: (id, datos) => proveedores.actualizar(id, datos),
     eliminarProveedor: (id) => proveedores.eliminar(id),
 
     listarClientes: () => clientes.listar(),
+    directorioClientes: () => clientes.directorio(),
     crearCliente: (datos) => clientes.crear(datos),
     actualizarCliente: (id, datos) => clientes.actualizar(id, datos),
     eliminarCliente: (id) => clientes.eliminar(id),
 
     listarProductos: () => productos.listar(),
+    directorioProductos: () => productos.directorio(),
     crearProducto: (datos) => productos.crear(datos),
     actualizarProducto: (id, datos) => productos.actualizar(id, datos),
     eliminarProducto: (id) => productos.eliminar(id),

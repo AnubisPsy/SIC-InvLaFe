@@ -33,6 +33,38 @@ export function useProductos() {
   });
 }
 
+/**
+ * Directorio de cada catálogo (uso, saldos, existencia). Siempre vencido: sus
+ * cifras cambian con ventas, compras y cotizaciones, así que se vuelve a pedir
+ * al abrir la pantalla.
+ */
+export function useDirectorioProveedores() {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.catalogos.directorioProveedores,
+    queryFn: () => core.catalogos.directorioProveedores(),
+    staleTime: 0,
+  });
+}
+
+export function useDirectorioClientes() {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.catalogos.directorioClientes,
+    queryFn: () => core.catalogos.directorioClientes(),
+    staleTime: 0,
+  });
+}
+
+export function useDirectorioProductos() {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.catalogos.directorioProductos,
+    queryFn: () => core.catalogos.directorioProductos(),
+    staleTime: 0,
+  });
+}
+
 export function useCrearProveedor() {
   const core = useCore();
   const clienteQuery = useQueryClient();

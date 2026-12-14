@@ -8,8 +8,12 @@ import type {
   DatosCategoria,
   DatosContacto,
   DatosProducto,
+  Directorio,
   Producto,
   Proveedor,
+  UsoCliente,
+  UsoProducto,
+  UsoProveedor,
 } from "../domain/entidades";
 import { validarCategoria, validarContacto, validarProducto } from "../domain/entidades";
 import type {
@@ -26,7 +30,7 @@ import type {
  * función. La validación se hace aquí también, antes de enviar, para mostrar
  * los errores al instante; el backend vuelve a validar.
  */
-function crearRepositorioCatalogo<T, D>(
+function crearRepositorioCatalogo<T, D, U>(
   api: ClienteApi,
   recurso: string,
   etiqueta: string,
@@ -38,6 +42,11 @@ function crearRepositorioCatalogo<T, D>(
     async listar(): Promise<T[]> {
       const r = await api.solicitar<{ registros: T[] }>(base, { contexto: `cargar los ${recurso}` });
       return r.registros;
+    },
+
+    /** Uso, saldos y existencia de cada registro, para la pantalla del catálogo. */
+    async directorio(): Promise<Directorio<T, U>> {
+      return api.solicitar<Directorio<T, U>>(`${base}/directorio`, { contexto: `cargar los ${recurso}` });
     },
 
     async obtener(registroId: ID): Promise<T | null> {
@@ -75,19 +84,19 @@ function crearRepositorioCatalogo<T, D>(
 }
 
 export function crearRepositorioProveedores(api: ClienteApi): RepositorioProveedores {
-  return crearRepositorioCatalogo<Proveedor, DatosContacto>(api, "proveedores", "proveedor", (d) =>
+  return crearRepositorioCatalogo<Proveedor, DatosContacto, UsoProveedor>(api, "proveedores", "proveedor", (d) =>
     validarContacto(d, "proveedor"),
   );
 }
 
 export function crearRepositorioClientes(api: ClienteApi): RepositorioClientes {
-  return crearRepositorioCatalogo<Cliente, DatosContacto>(api, "clientes", "cliente", (d) =>
+  return crearRepositorioCatalogo<Cliente, DatosContacto, UsoCliente>(api, "clientes", "cliente", (d) =>
     validarContacto(d, "cliente"),
   );
 }
 
 export function crearRepositorioProductos(api: ClienteApi): RepositorioProductos {
-  return crearRepositorioCatalogo<Producto, DatosProducto>(api, "productos", "producto", validarProducto);
+  return crearRepositorioCatalogo<Producto, DatosProducto, UsoProducto>(api, "productos", "producto", validarProducto);
 }
 
 interface FilaCategoria {

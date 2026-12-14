@@ -1,7 +1,7 @@
 import { MODULOS } from "@invlafe/core";
 import {
   useActualizarCliente,
-  useClientes,
+  useDirectorioClientes,
   useCrearCliente,
   useEliminarCliente,
 } from "@invlafe/query";
@@ -22,7 +22,9 @@ export function Clientes() {
         singular="cliente"
         plural="clientes"
         icono={Users}
-        usarLista={useClientes}
+        moduloSaldo={MODULOS.COBRO_CLIENTES}
+        etiquetaSaldo="Por cobrar"
+        usarDirectorio={useDirectorioClientes}
         usarCrear={useCrearCliente}
         usarActualizar={useActualizarCliente}
         usarEliminar={useEliminarCliente}

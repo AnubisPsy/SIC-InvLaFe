@@ -77,6 +77,13 @@ export type {
 
 // --- Catálogos ---------------------------------------------------------------
 export {
+  totalMovimientos,
+  type Directorio,
+  type EntradaDirectorio,
+  type ResumenDirectorio,
+  type UsoCliente,
+  type UsoProducto,
+  type UsoProveedor,
   type ProductoColumna,
   type ProductoDeLinea,
   validarContacto,

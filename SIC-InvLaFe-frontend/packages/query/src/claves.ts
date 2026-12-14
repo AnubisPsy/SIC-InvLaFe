@@ -22,6 +22,14 @@ export const claves = {
     proveedores: ["catalogos", "proveedores"] as const,
     clientes: ["catalogos", "clientes"] as const,
     productos: ["catalogos", "productos"] as const,
+    /**
+     * Bajo la clave de su catálogo: crear, editar o borrar un registro también
+     * lo invalida. Lo que cambia por ventas o compras se refresca al volver a
+     * la pantalla (`staleTime: 0`).
+     */
+    directorioProveedores: ["catalogos", "proveedores", "directorio"] as const,
+    directorioClientes: ["catalogos", "clientes", "directorio"] as const,
+    directorioProductos: ["catalogos", "productos", "directorio"] as const,
     categorias: ["catalogos", "categorias"] as const,
   },
 

@@ -1,29 +1,49 @@
 import {
   formatearFecha,
+  formatearMonto,
+  totalMovimientos,
   type ClaveModulo,
   type DatosContacto,
+  type Directorio,
+  type EntradaDirectorio,
+  type UsoCliente,
+  type UsoProveedor,
 } from "@invlafe/core";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import { Box, Stack, Typography } from "@mui/material";
-import { Pencil, Plus, Trash2, type LucideIcon } from "lucide-react";
+import { CircleOff, Pencil, Plus, Trash2, Wallet, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   Boton,
   Cabecera,
   Celda,
+  CeldaNumero,
   Cuerpo,
-  Entrada,
   EstadoConsulta,
   EstadoVacio,
+  Etiqueta,
   Fila,
+  FilaEstadoTabla,
   ModalConfirmacion,
+  Selector,
+  Subtexto,
   Tabla,
+  TarjetaMetrica,
+  VacioSinCoincidencias,
   useAccion,
   useModal,
   usePuede,
+  type ColumnaEsqueleto,
 } from "../../../shared/ui";
+import { BarraDirectorio, CeldaActividad, CeldaUso, MetricasDirectorio, ModalEnUso } from "./Directorio";
 import { ModalContacto } from "./ModalContacto";
 import type { Contacto } from "./tipos";
+import { normalizarBusqueda } from "./uso";
+
+type Uso = UsoCliente | UsoProveedor;
+type Entrada = EntradaDirectorio<Contacto, Uso>;
+type Mostrar = "" | "con-saldo" | "con-movimientos" | "sin-movimientos";
+type Orden = "nombre" | "actividad" | "saldo";
 
 export interface PropsPanelContactos {
   modulo: ClaveModulo;
@@ -31,6 +51,14 @@ export interface PropsPanelContactos {
   singular: string;
   plural: string;
   icono: LucideIcon;
+  /** «Por cobrar» (clientes) o «Por pagar» (proveedores). */
+  etiquetaSaldo: string;
+  /**
+   * Pantalla dueña del saldo (Cobros o Pago a proveedor). El backend manda el
+   * saldo solo a quien la ve; con el mismo permiso, la pantalla reserva la
+   * tarjeta y la columna mientras carga y no salta al llegar los datos.
+   */
+  moduloSaldo: ClaveModulo;
   /**
    * Hooks del catálogo correspondiente.
    *
@@ -39,93 +67,189 @@ export interface PropsPanelContactos {
    * entre renders, y porque cambiar de `/clientes` a `/proveedores` desmonta
    * este componente en lugar de reconfigurarlo.
    */
-  usarLista: () => UseQueryResult<Contacto[]>;
+  usarDirectorio: () => UseQueryResult<Directorio<Contacto, Uso>>;
   usarCrear: () => UseMutationResult<Contacto, Error, DatosContacto>;
-  usarActualizar: () => UseMutationResult<
-    Contacto,
-    Error,
-    { id: string; datos: DatosContacto }
-  >;
+  usarActualizar: () => UseMutationResult<Contacto, Error, { id: string; datos: DatosContacto }>;
   usarEliminar: () => UseMutationResult<void, Error, string>;
 }
 
+/**
+ * Directorio de clientes o proveedores: con cuántos movimientos tiene cada uno,
+ * el último y, si quien lo ve tiene acceso a Cobros / Pago a proveedor, su
+ * saldo. Todas las cifras vienen del backend; aquí solo se filtra y ordena la
+ * lista ya completa.
+ */
 export function PanelContactos({
   modulo,
   singular,
   plural,
   icono: Icono,
-  usarLista,
+  etiquetaSaldo,
+  moduloSaldo,
+  usarDirectorio,
   usarCrear,
   usarActualizar,
   usarEliminar,
 }: PropsPanelContactos) {
   const [enEdicion, setEnEdicion] = useState<Contacto | null>(null);
-  const [aEliminar, setAEliminar] = useState<Contacto | null>(null);
+  const [aEliminar, setAEliminar] = useState<Entrada | null>(null);
+  const [enUso, setEnUso] = useState<Entrada | null>(null);
   const [busqueda, setBusqueda] = useState("");
+  const [mostrar, setMostrar] = useState<Mostrar>("");
+  const [orden, setOrden] = useState<Orden>("nombre");
 
   const permisos = usePuede(modulo);
+  const veSaldos = usePuede(moduloSaldo).ver;
   const modalContacto = useModal();
 
-  const consulta = usarLista();
+  const consulta = usarDirectorio();
   const crear = usarCrear();
   const actualizar = usarActualizar();
-  const eliminar = useAccion(usarEliminar(), { exito: `${singular.charAt(0).toUpperCase()}${singular.slice(1)} eliminado` });
+  const Singular = `${singular.charAt(0).toUpperCase()}${singular.slice(1)}`;
+  const Plural = `${plural.charAt(0).toUpperCase()}${plural.slice(1)}`;
+  const eliminar = useAccion(usarEliminar(), { exito: `${Singular} eliminado` });
   const cerrarEliminar = () => {
     setAEliminar(null);
     eliminar.reiniciar();
   };
 
-  /**
-   * El catálogo se filtra en memoria y no en la base: son listas de decenas de
-   * filas que ya vienen enteras para llenar los desplegables de ventas y lotes,
-   * así que pedirlas otra vez por cada letra tecleada sería peor.
-   */
-  const visibles = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
-    const lista = consulta.data ?? [];
-    if (!termino) return lista;
+  const directorio = consulta.data;
+  const conSaldo = directorio?.conSaldo ?? veSaldos;
+  const hayFiltros = Boolean(busqueda.trim() || mostrar);
 
-    return lista.filter(
-      (contacto) =>
-        contacto.nombre.toLowerCase().includes(termino) ||
-        (contacto.telefono ?? "").toLowerCase().includes(termino),
+  const visibles = useMemo(() => {
+    const termino = normalizarBusqueda(busqueda);
+    const filtrados = (directorio?.registros ?? []).filter((registro) => {
+      if (
+        termino &&
+        !normalizarBusqueda(registro.nombre).includes(termino) &&
+        !(registro.telefono ?? "").includes(termino)
+      ) {
+        return false;
+      }
+      const movimientos = totalMovimientos(registro.uso);
+      if (mostrar === "con-saldo") return (registro.saldo ?? 0) > 0;
+      if (mostrar === "con-movimientos") return movimientos > 0;
+      if (mostrar === "sin-movimientos") return movimientos === 0;
+      return true;
+    });
+    if (orden === "nombre") return filtrados;
+    // La lista llega ordenada por nombre; a igual saldo o fecha, se conserva ese orden.
+    return [...filtrados].sort((a, b) =>
+      orden === "saldo"
+        ? (b.saldo ?? 0) - (a.saldo ?? 0)
+        : (b.uso.ultimaActividad ?? "").localeCompare(a.uso.ultimaActividad ?? ""),
     );
-  }, [consulta.data, busqueda]);
+  }, [directorio, busqueda, mostrar, orden]);
+
+  function limpiarFiltros() {
+    setBusqueda("");
+    setMostrar("");
+  }
 
   function abrirNuevo() {
     setEnEdicion(null);
     modalContacto.abrir();
   }
 
+  function pedirEliminar(registro: Entrada) {
+    if (totalMovimientos(registro.uso) > 0) setEnUso(registro);
+    else setAEliminar(registro);
+  }
+
+  const columnas: ColumnaEsqueleto[] = [
+    { ancho: "28%" },
+    {},
+    {},
+    {},
+    ...(conSaldo ? [{ alineacion: "derecha" as const }] : []),
+    { alineacion: "derecha" },
+  ];
+  const resumen = directorio?.resumen;
+  const conMovimientos = resumen ? resumen.total - resumen.sinMovimientos : 0;
+
   return (
     <>
-      <Stack
-        direction="row"
-        sx={{ mb: 2, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1.5 }}
-      >
-        <Box sx={{ width: { xs: "100%", sm: "auto" }, maxWidth: { sm: 320 } }}>
-          <Entrada
-            type="search"
-            value={busqueda}
-            placeholder={`Buscar ${plural}…`}
-            aria-label={`Buscar ${plural}`}
-            onChange={(evento) => setBusqueda(evento.target.value)}
-          />
-        </Box>
-
-        {permisos.crear && (
-          <Boton onClick={abrirNuevo} iconoInicio={<Plus size={16} aria-hidden />}>
-            Nuevo {singular}
-          </Boton>
+      <MetricasDirectorio cargando={consulta.isPending || !resumen} cantidad={conSaldo ? 3 : 2}>
+        {resumen && (
+          <>
+            <TarjetaMetrica
+              icono={<Icono size={20} aria-hidden />}
+              etiqueta={Plural}
+              valor={String(resumen.total)}
+              nota={`${conMovimientos} con movimientos`}
+            />
+            {conSaldo && (
+              <TarjetaMetrica
+                icono={<Wallet size={20} aria-hidden />}
+                etiqueta={etiquetaSaldo}
+                valor={formatearMonto(resumen.saldoTotal ?? 0)}
+                nota={`${resumen.conSaldo ?? 0} ${resumen.conSaldo === 1 ? singular : plural} con saldo`}
+                tono={(resumen.saldoTotal ?? 0) > 0 ? "error" : "exito"}
+              />
+            )}
+            <TarjetaMetrica
+              icono={<CircleOff size={20} aria-hidden />}
+              etiqueta="Sin movimientos"
+              valor={String(resumen.sinMovimientos)}
+              nota="Se pueden eliminar"
+            />
+          </>
         )}
-      </Stack>
+      </MetricasDirectorio>
 
-      <Tabla>
+      <BarraDirectorio
+        busqueda={busqueda}
+        alBuscar={setBusqueda}
+        marcador="Nombre o teléfono…"
+        hayFiltros={hayFiltros}
+        alLimpiar={limpiarFiltros}
+        accion={
+          permisos.crear && (
+            <Boton onClick={abrirNuevo} iconoInicio={<Plus size={16} aria-hidden />}>
+              Nuevo {singular}
+            </Boton>
+          )
+        }
+      >
+        <div>
+          <Etiqueta htmlFor="directorio-mostrar">Mostrar</Etiqueta>
+          <Selector
+            id="directorio-mostrar"
+            marcador="Todos"
+            marcadorSeleccionable
+            value={mostrar}
+            opciones={[
+              ...(conSaldo ? [{ valor: "con-saldo", etiqueta: "Con saldo" }] : []),
+              { valor: "con-movimientos", etiqueta: "Con movimientos" },
+              { valor: "sin-movimientos", etiqueta: "Sin movimientos" },
+            ]}
+            onChange={(evento) => setMostrar(evento.target.value as Mostrar)}
+          />
+        </div>
+        <div>
+          <Etiqueta htmlFor="directorio-orden">Ordenar por</Etiqueta>
+          <Selector
+            id="directorio-orden"
+            value={orden}
+            opciones={[
+              { valor: "nombre", etiqueta: "Nombre" },
+              { valor: "actividad", etiqueta: "Actividad reciente" },
+              ...(conSaldo ? [{ valor: "saldo", etiqueta: "Mayor saldo" }] : []),
+            ]}
+            onChange={(evento) => setOrden(evento.target.value as Orden)}
+          />
+        </div>
+      </BarraDirectorio>
+
+      <Tabla anchoMinimo="md" apilarEnMovil etiqueta={Plural}>
         <Cabecera>
           <Fila>
             <Celda cabecera>Nombre</Celda>
             <Celda cabecera>Teléfono</Celda>
-            <Celda cabecera>Alta</Celda>
+            <Celda cabecera>Movimientos</Celda>
+            <Celda cabecera>Última actividad</Celda>
+            {conSaldo && <Celda cabecera alineacion="derecha">{etiquetaSaldo}</Celda>}
             <Celda cabecera alineacion="derecha">Acciones</Celda>
           </Fila>
         </Cabecera>
@@ -133,58 +257,65 @@ export function PanelContactos({
           <EstadoConsulta
             enTabla
             consulta={consulta}
-            columnas={4}
+            columnas={columnas}
             anuncio={(n) => `${n} ${n === 1 ? singular : plural}`}
-            datos={visibles}
+            datos={directorio ? visibles : undefined}
             vacio={
-              <Fila>
-                <Celda colSpan={4}>
+              <FilaEstadoTabla>
+                {hayFiltros ? (
+                  <VacioSinCoincidencias
+                    titulo={`Ningún ${singular} coincide con los filtros`}
+                    descripcion="Prueba con otro nombre o teléfono, o muestra todos."
+                    alLimpiar={limpiarFiltros}
+                  />
+                ) : (
                   <EstadoVacio
                     icono={<Icono size={24} aria-hidden />}
-                    titulo={
-                      busqueda.trim()
-                        ? `Ningún ${singular} coincide con la búsqueda`
-                        : `Todavía no hay ${plural}`
-                    }
-                    descripcion={
-                      busqueda.trim()
-                        ? "Prueba con otro nombre o número de teléfono."
-                        : `Da de alta el primero para poder seleccionarlo al registrar movimientos.`
-                    }
+                    titulo={`Todavía no hay ${plural}`}
+                    descripcion="Da de alta el primero para poder seleccionarlo al registrar movimientos."
                     accion={
-                      permisos.crear &&
-                      !busqueda.trim() && (
+                      permisos.crear && (
                         <Boton onClick={abrirNuevo} iconoInicio={<Plus size={16} aria-hidden />}>
                           Nuevo {singular}
                         </Boton>
                       )
                     }
                   />
-                </Celda>
-              </Fila>
+                )}
+              </FilaEstadoTabla>
             }
           >
             {(items) =>
-              items.map((contacto) => (
-                <Fila key={contacto.id}>
-                  <Celda>
-                    <Typography sx={{ fontSize: "inherit", fontWeight: 500, color: "text.primary" }}>
-                      {contacto.nombre}
-                    </Typography>
+              items.map((registro) => (
+                <Fila key={registro.id}>
+                  <Celda sx={{ fontWeight: 500, color: "text.primary" }}>
+                    {registro.nombre}
+                    <Subtexto>Alta {formatearFecha(registro.creadoEn)}</Subtexto>
                   </Celda>
-                  <Celda>{contacto.telefono ?? "—"}</Celda>
-                  <Celda sx={{ whiteSpace: "nowrap" }}>
-                    {formatearFecha(contacto.creadoEn)}
+                  <Celda etiqueta="Teléfono" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+                    {registro.telefono ?? (
+                      <Typography component="span" sx={{ fontSize: "inherit", color: "text.secondary" }}>
+                        Sin teléfono
+                      </Typography>
+                    )}
                   </Celda>
-                  <Celda alineacion="derecha">
+                  <CeldaUso uso={registro.uso} />
+                  <CeldaActividad fecha={registro.uso.ultimaActividad} />
+                  {conSaldo && (
+                    <CeldaNumero etiqueta={etiquetaSaldo} destacado={(registro.saldo ?? 0) > 0}>
+                      {formatearMonto(registro.saldo ?? 0)}
+                    </CeldaNumero>
+                  )}
+                  {/* Etiqueta vacía: en la tarjeta, los botones van solos, a la derecha. */}
+                  <Celda etiqueta="" alineacion="derecha">
                     <Stack direction="row" sx={{ justifyContent: "flex-end", gap: 0.5 }}>
                       {permisos.editar && (
                         <Boton
                           variante="fantasma"
                           tamano="sm"
-                          aria-label={`Editar ${contacto.nombre}`}
+                          aria-label={`Editar ${registro.nombre}`}
                           onClick={() => {
-                            setEnEdicion(contacto);
+                            setEnEdicion(registro);
                             modalContacto.abrir();
                           }}
                           iconoInicio={<Pencil size={16} aria-hidden />}
@@ -194,8 +325,8 @@ export function PanelContactos({
                         <Boton
                           variante="fantasma"
                           tamano="sm"
-                          aria-label={`Eliminar ${contacto.nombre}`}
-                          onClick={() => setAEliminar(contacto)}
+                          aria-label={`Eliminar ${registro.nombre}`}
+                          onClick={() => pedirEliminar(registro)}
                           iconoInicio={
                             <Box component="span" sx={{ display: "flex", color: "error.500" }}>
                               <Trash2 size={16} color="currentColor" aria-hidden />
@@ -224,6 +355,8 @@ export function PanelContactos({
         }}
       />
 
+      <ModalEnUso nombre={enUso?.nombre ?? null} uso={enUso?.uso ?? null} singular={singular} alCerrar={() => setEnUso(null)} />
+
       <ModalConfirmacion
         abierto={Boolean(aEliminar)}
         alCerrar={cerrarEliminar}
@@ -237,9 +370,8 @@ export function PanelContactos({
         }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
-          Se eliminará <strong>{aEliminar?.nombre}</strong> del catálogo. Los
-          movimientos ya registrados a su nombre no se borran, pero la base puede
-          rechazar el borrado si todavía hay alguno que lo referencia.
+          Se eliminará <strong>{aEliminar?.nombre}</strong> del catálogo. No tiene movimientos
+          registrados.
         </Typography>
       </ModalConfirmacion>
     </>
