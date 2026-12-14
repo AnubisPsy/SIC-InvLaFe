@@ -5,8 +5,12 @@ import type {
   DatosCategoria,
   DatosContacto,
   DatosProducto,
+  Directorio,
   Producto,
   Proveedor,
+  UsoCliente,
+  UsoProducto,
+  UsoProveedor,
 } from "./entidades";
 
 /**
@@ -15,6 +19,7 @@ import type {
  */
 export interface RepositorioProveedores {
   listar(): Promise<Proveedor[]>;
+  directorio(): Promise<Directorio<Proveedor, UsoProveedor>>;
   obtener(id: ID): Promise<Proveedor | null>;
   crear(datos: DatosContacto): Promise<Proveedor>;
   actualizar(id: ID, datos: DatosContacto): Promise<Proveedor>;
@@ -23,6 +28,7 @@ export interface RepositorioProveedores {
 
 export interface RepositorioClientes {
   listar(): Promise<Cliente[]>;
+  directorio(): Promise<Directorio<Cliente, UsoCliente>>;
   obtener(id: ID): Promise<Cliente | null>;
   crear(datos: DatosContacto): Promise<Cliente>;
   actualizar(id: ID, datos: DatosContacto): Promise<Cliente>;
@@ -31,6 +37,7 @@ export interface RepositorioClientes {
 
 export interface RepositorioProductos {
   listar(): Promise<Producto[]>;
+  directorio(): Promise<Directorio<Producto, UsoProducto>>;
   obtener(id: ID): Promise<Producto | null>;
   crear(datos: DatosProducto): Promise<Producto>;
   actualizar(id: ID, datos: DatosProducto): Promise<Producto>;

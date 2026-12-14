@@ -1,6 +1,6 @@
 import { textoONulo } from "../../../shared/texto";
 import { ErrorValidacion } from "../../../shared/errores";
-import type { FechaHoraISO, ID } from "../../../shared/tipos";
+import type { FechaHoraISO, FechaISO, ID } from "../../../shared/tipos";
 import { esUnidad, type Unidad } from "../../../shared/unidades";
 import {
   MAXIMO_NOMBRE_CATEGORIA,
@@ -41,6 +41,58 @@ export interface Producto {
  * necesita para mostrarlo. La categoría solo la trae el catálogo.
  */
 export type ProductoDeLinea = Pick<Producto, "id" | "nombre" | "unidad">;
+
+// --- Directorio: la pantalla de cada catálogo ---------------------------------
+
+/** Uso de un cliente: sus ventas y cotizaciones. */
+export interface UsoCliente {
+  ventas: number;
+  cotizaciones: number;
+  /** Su venta o cotización más reciente; null si no tiene. */
+  ultimaActividad: FechaISO | null;
+}
+
+/** Uso de un proveedor: sus compras. */
+export interface UsoProveedor {
+  compras: number;
+  ultimaActividad: FechaISO | null;
+}
+
+/** Uso de un producto: las compras, ventas y cotizaciones en que aparece. */
+export interface UsoProducto {
+  compras: number;
+  ventas: number;
+  cotizaciones: number;
+  ultimaActividad: FechaISO | null;
+}
+
+/**
+ * Un registro del directorio. `saldo` (por cobrar / por pagar) solo llega a
+ * quien ve Cobros o Pago a proveedor; `existencia`, solo en productos.
+ */
+export type EntradaDirectorio<T, U> = T & { uso: U; saldo?: number; existencia?: number };
+
+export interface ResumenDirectorio {
+  total: number;
+  /** Sin ningún movimiento: se pueden eliminar. */
+  sinMovimientos: number;
+  conSaldo?: number;
+  saldoTotal?: number;
+  conExistencia?: number;
+}
+
+/** Lo calcula el backend; la pantalla solo lo muestra. */
+export interface Directorio<T, U> {
+  registros: EntradaDirectorio<T, U>[];
+  resumen: ResumenDirectorio;
+  /** Si quien consulta ve los saldos: decide si hay columna de saldo. */
+  conSaldo: boolean;
+}
+
+/** Los movimientos que impiden borrar un registro. */
+export function totalMovimientos(uso: UsoCliente | UsoProveedor | UsoProducto): number {
+  return ("ventas" in uso ? uso.ventas : 0) + ("compras" in uso ? uso.compras : 0) + ("cotizaciones" in uso ? uso.cotizaciones : 0);
+}
 
 /**
  * Un producto como columna de un reporte. Los reportes no tienen productos

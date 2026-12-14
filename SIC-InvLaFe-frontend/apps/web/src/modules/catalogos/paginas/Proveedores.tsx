@@ -3,7 +3,7 @@ import {
   useActualizarProveedor,
   useCrearProveedor,
   useEliminarProveedor,
-  useProveedores,
+  useDirectorioProveedores,
 } from "@invlafe/query";
 import { Truck } from "lucide-react";
 import { EncabezadoPagina } from "../../../shared/ui";
@@ -14,7 +14,7 @@ export function Proveedores() {
     <>
       <EncabezadoPagina
         titulo="Proveedores"
-        descripcion="Directorio de proveedores. Son los que aparecen al registrar un lote de compra o un pago."
+        descripcion="Directorio de proveedores. Son los que aparecen al registrar una compra o un abono."
       />
 
       <PanelContactos
@@ -22,7 +22,9 @@ export function Proveedores() {
         singular="proveedor"
         plural="proveedores"
         icono={Truck}
-        usarLista={useProveedores}
+        moduloSaldo={MODULOS.PAGO_PROVEEDOR}
+        etiquetaSaldo="Por pagar"
+        usarDirectorio={useDirectorioProveedores}
         usarCrear={useCrearProveedor}
         usarActualizar={useActualizarProveedor}
         usarEliminar={useEliminarProveedor}

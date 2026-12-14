@@ -152,6 +152,14 @@ Las categorías nuevas aparecen en todo, con su propia columna de valor en
 Despachos. Los reportes arman sus columnas con los productos y categorías que
 tienen movimiento.
 
+**Las pantallas de Clientes, Proveedores y Productos muestran el directorio**
+(`/api/{catálogo}/directorio`): cuántos movimientos tiene cada registro, el
+último, la existencia de cada producto y, solo para quien ve Cobros o Pago a
+proveedor, el saldo. Lo calcula el backend; la pantalla solo filtra y ordena la
+lista completa. Un registro con movimientos no se puede eliminar, y la pantalla
+lo explica antes de intentarlo. Los desplegables de las demás pantallas siguen
+usando la lista simple.
+
 **La moneda y la zona horaria viven en un solo archivo:**
 `core/src/shared/config.ts`. Ahora mismo, `es-DO` / `DOP` /
 `America/Santo_Domingo`.
