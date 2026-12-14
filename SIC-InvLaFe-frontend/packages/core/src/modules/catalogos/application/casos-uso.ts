@@ -1,12 +1,15 @@
 import type { ID } from "../../../shared/tipos";
 import type {
+  Categoria,
   Cliente,
+  DatosCategoria,
   DatosContacto,
   DatosProducto,
   Producto,
   Proveedor,
 } from "../domain/entidades";
 import type {
+  RepositorioCategorias,
   RepositorioClientes,
   RepositorioProductos,
   RepositorioProveedores,
@@ -27,14 +30,22 @@ export interface CasosUsoCatalogos {
   crearProducto(datos: DatosProducto): Promise<Producto>;
   actualizarProducto(id: ID, datos: DatosProducto): Promise<Producto>;
   eliminarProducto(id: ID): Promise<void>;
+
+  listarCategorias(): Promise<Categoria[]>;
+  crearCategoria(datos: DatosCategoria): Promise<Categoria>;
+  /** También las del sistema: su clave no cambia, y las pantallas solo miran la clave. */
+  renombrarCategoria(id: ID, datos: DatosCategoria): Promise<Categoria>;
+  /** Solo las que no son del sistema y ningún producto usa; el backend lo comprueba. */
+  eliminarCategoria(id: ID): Promise<void>;
 }
 
 export function crearCasosUsoCatalogos(deps: {
   proveedores: RepositorioProveedores;
   clientes: RepositorioClientes;
   productos: RepositorioProductos;
+  categorias: RepositorioCategorias;
 }): CasosUsoCatalogos {
-  const { proveedores, clientes, productos } = deps;
+  const { proveedores, clientes, productos, categorias } = deps;
 
   return {
     listarProveedores: () => proveedores.listar(),
@@ -51,6 +62,11 @@ export function crearCasosUsoCatalogos(deps: {
     crearProducto: (datos) => productos.crear(datos),
     actualizarProducto: (id, datos) => productos.actualizar(id, datos),
     eliminarProducto: (id) => productos.eliminar(id),
+
+    listarCategorias: () => categorias.listar(),
+    crearCategoria: (datos) => categorias.crear(datos),
+    renombrarCategoria: (id, datos) => categorias.renombrar(id, datos),
+    eliminarCategoria: (id) => categorias.eliminar(id),
 
   };
 }

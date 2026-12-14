@@ -1,6 +1,6 @@
 import type { Request } from "express";
 import { ErrorValidacion } from "./errores.js";
-import { CATEGORIAS, esCategoria, type Categoria } from "./productos.js";
+import { CLAVES_CATEGORIA, esClaveCategoria, type ClaveCategoria } from "./productos.js";
 import { esObjetoPlano } from "./validacion.js";
 
 /**
@@ -26,11 +26,11 @@ export function filtroFecha(req: Request, nombre: string): string | undefined {
   return texto;
 }
 
-/** Categoría de producto de `?categoria=`: combustible o aceite. */
-export function filtroCategoria(req: Request): Categoria | undefined {
+/** Categoría del sistema de `?categoria=` (por su clave): combustible o aceite. */
+export function filtroCategoria(req: Request): ClaveCategoria | undefined {
   const texto = filtroTexto(req, "categoria");
-  if (texto !== undefined && !esCategoria(texto)) {
-    throw new ErrorValidacion(`El filtro «categoria» debe ser ${CATEGORIAS.join(" o ")}.`);
+  if (texto !== undefined && !esClaveCategoria(texto)) {
+    throw new ErrorValidacion(`El filtro «categoria» debe ser ${CLAVES_CATEGORIA.join(" o ")}.`);
   }
   return texto;
 }

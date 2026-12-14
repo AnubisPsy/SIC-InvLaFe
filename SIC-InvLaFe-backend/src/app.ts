@@ -7,6 +7,7 @@ import { baseDisponible } from "./infraestructura/db/pool.js";
 import { manejarErrores, rutaNoEncontrada } from "./middleware/errores.js";
 import { rutasAcceso } from "./modulos/acceso/rutas.js";
 import { rutasClientes, rutasProductos, rutasProveedores } from "./modulos/catalogos/rutas.js";
+import { rutasCategorias } from "./modulos/categorias/rutas.js";
 import { rutasCompras, rutasLotes, rutasPagosProveedor } from "./modulos/compras/rutas.js";
 import { rutasCotizaciones } from "./modulos/cotizaciones/rutas.js";
 import { rutasCuadre } from "./modulos/inventario/rutas.js";
@@ -100,6 +101,7 @@ export function crearApp(): Express {
   app.use("/api/clientes", rutasClientes);
   app.use("/api/proveedores", rutasProveedores);
   app.use("/api/productos", rutasProductos);
+  app.use("/api/categorias", rutasCategorias);
   app.use("/api/compras", rutasCompras);
   app.use("/api/lotes", rutasLotes);
   app.use("/api/pagos-proveedor", rutasPagosProveedor);

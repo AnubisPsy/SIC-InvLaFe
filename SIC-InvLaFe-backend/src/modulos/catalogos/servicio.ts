@@ -1,5 +1,5 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
-import { CATEGORIAS, CATEGORIA_POR_DEFECTO, esCategoria, type Categoria } from "../../compartido/productos.js";
+import { CLAVE_COMBUSTIBLE, type ClaveCategoria } from "../../compartido/productos.js";
 import { UNIDADES, esUnidad, type Unidad } from "../../compartido/unidades.js";
 import { esObjetoPlano, esTelefonoValido, textoONulo } from "../../compartido/validacion.js";
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
@@ -47,7 +47,8 @@ export interface Registro {
   telefono?: string | null;
   creadoEn?: string;
   unidad?: Unidad;
-  categoria?: Categoria;
+  /** Solo productos. `clave` solo la tienen Combustible y Aceite. */
+  categoria?: { id: string; nombre: string; clave: ClaveCategoria | null };
   /** Solo productos: si ya tiene compras o cotizaciones (su unidad queda fija). */
   conHistorial?: boolean;
 }
@@ -59,22 +60,26 @@ interface Fila {
   telefono?: string | null;
   creado_en?: string;
   unidad?: Unidad;
-  categoria?: Categoria;
+  categoria_id?: string | number;
+  categoria_nombre?: string | null;
+  categoria_clave?: ClaveCategoria | null;
   con_historial?: number | boolean;
 }
 
 function columnas(def: DefinicionCatalogo): string {
   if (def.conTelefono) return "id, nombre, telefono, creado_en";
-  return def.conUnidad ? "id, nombre, unidad, categoria" : "id, nombre";
+  return def.conUnidad ? "id, nombre, unidad, categoria_id" : "id, nombre";
 }
 
 /**
- * Columnas de las lecturas. Los productos traen además si ya tienen compras o
- * cotizaciones: con historial, su unidad no se puede cambiar.
+ * Columnas de las lecturas. Los productos traen además su categoría y si ya
+ * tienen compras o cotizaciones: con historial, su unidad no se puede cambiar.
  */
 function columnasLectura(def: DefinicionCatalogo): string {
   if (!def.conUnidad) return columnas(def);
   return `${columnas(def)},
+    (select ca.nombre from categorias ca where ca.id = ${def.tabla}.categoria_id) as categoria_nombre,
+    (select ca.clave from categorias ca where ca.id = ${def.tabla}.categoria_id) as categoria_clave,
     case when exists (select 1 from lotes_compra l where l.producto_id = ${def.tabla}.id)
            or exists (select 1 from cotizacion_items ci where ci.producto_id = ${def.tabla}.id)
          then 1 else 0 end as con_historial`;
@@ -98,7 +103,11 @@ function aRegistro(def: DefinicionCatalogo, fila: Fila): Registro {
     id,
     nombre: fila.nombre,
     unidad: fila.unidad ?? "gal",
-    categoria: fila.categoria ?? CATEGORIA_POR_DEFECTO,
+    categoria: {
+      id: String(fila.categoria_id ?? ""),
+      nombre: fila.categoria_nombre ?? "",
+      clave: fila.categoria_clave ?? null,
+    },
     conHistorial: Boolean(fila.con_historial),
   };
 }
@@ -113,12 +122,12 @@ export interface DatosCatalogo {
    */
   unidad?: Unidad;
   /**
-   * Solo productos. Al crear, sin categoría queda en 'combustible'; al editar,
-   * sin categoría se conserva la que tiene. Se puede cambiar aunque el
-   * producto tenga historial: no reinterpreta ninguna cantidad, solo decide
-   * dónde aparece.
+   * Solo productos: id de `categorias`. Al crear, sin categoría queda en
+   * Combustible; al editar, sin categoría se conserva la que tiene. Se puede
+   * cambiar aunque el producto tenga historial: no reinterpreta ninguna
+   * cantidad, solo decide dónde aparece.
    */
-  categoria?: Categoria;
+  categoriaId?: string;
 }
 
 /** Mismas reglas que `validarContacto` y `validarProducto` del frontend. */
@@ -147,17 +156,37 @@ export function validarDatos(def: DefinicionCatalogo, cuerpo: unknown): DatosCat
     else campos.unidad = `Elige una unidad válida: ${UNIDADES.join(" o ")}.`;
   }
 
-  let categoria: Categoria | undefined;
-  if (def.conUnidad && cuerpo.categoria !== undefined && cuerpo.categoria !== null) {
-    if (esCategoria(cuerpo.categoria)) categoria = cuerpo.categoria;
-    else campos.categoria = `Elige una categoría válida: ${CATEGORIAS.join(" o ")}.`;
+  let categoriaId: string | undefined;
+  if (def.conUnidad && cuerpo.categoriaId !== undefined && cuerpo.categoriaId !== null && cuerpo.categoriaId !== "") {
+    const texto = String(cuerpo.categoriaId);
+    if (/^\d{1,9}$/.test(texto)) categoriaId = texto;
+    else campos.categoriaId = "Elige una categoría de la lista.";
   }
 
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion(`Revisa los datos del ${def.etiqueta}.`, campos);
   }
 
-  return { nombre, telefono, ...(unidad ? { unidad } : {}), ...(categoria ? { categoria } : {}) };
+  return { nombre, telefono, ...(unidad ? { unidad } : {}), ...(categoriaId ? { categoriaId } : {}) };
+}
+
+/**
+ * La categoría elegida tiene que existir: si alguien la borró mientras el
+ * formulario estaba abierto, se dice así y no con el error genérico de la
+ * clave foránea.
+ */
+async function revisarCategoria(categoriaId: string | undefined): Promise<void> {
+  if (!categoriaId) return;
+  const existe = await consultarUno<{ id: number }>(
+    "select id from categorias where id = $1",
+    [categoriaId],
+    "revisar la categoría",
+  );
+  if (!existe) {
+    throw new ErrorValidacion("Revisa los datos del producto.", {
+      categoriaId: "Esa categoría ya no existe. Elige otra de la lista.",
+    });
+  }
 }
 
 export async function listar(def: DefinicionCatalogo): Promise<Registro[]> {
@@ -178,6 +207,29 @@ export async function obtener(def: DefinicionCatalogo, id: string): Promise<Regi
   return fila ? aRegistro(def, fila) : null;
 }
 
+/** Sin categoría, Combustible. Vuelve con su categoría, que el OUTPUT no trae. */
+async function crearProducto(def: DefinicionCatalogo, datos: DatosCatalogo): Promise<Fila> {
+  await revisarCategoria(datos.categoriaId);
+  // Sin parámetros nulos: el driver los manda como bit.
+  const categoria = datos.categoriaId ? "$3" : `(select id from categorias where clave = '${CLAVE_COMBUSTIBLE}')`;
+  const valores: unknown[] = [datos.nombre, datos.unidad ?? "gal"];
+  if (datos.categoriaId) valores.push(datos.categoriaId);
+  const fila = await consultarUno<Fila>(
+    `insert into ${def.tabla} (nombre, unidad, categoria_id)
+     output ${columnasInsertadas(def)}
+     values ($1, $2, ${categoria})`,
+    valores,
+    `crear el ${def.etiqueta}`,
+  );
+  if (!fila) return fila as unknown as Fila;
+  const completo = await consultarUno<Fila>(
+    `select ${columnasLectura(def)} from ${def.tabla} where id = $1`,
+    [fila.id],
+    `cargar el ${def.etiqueta}`,
+  );
+  return completo ?? fila;
+}
+
 export async function crear(def: DefinicionCatalogo, datos: DatosCatalogo): Promise<Registro> {
   const fila = def.conTelefono
     ? await consultarUno<Fila>(
@@ -186,11 +238,7 @@ export async function crear(def: DefinicionCatalogo, datos: DatosCatalogo): Prom
         `crear el ${def.etiqueta}`,
       )
     : def.conUnidad
-    ? await consultarUno<Fila>(
-        `insert into ${def.tabla} (nombre, unidad, categoria) output ${columnasInsertadas(def)} values ($1, $2, $3)`,
-        [datos.nombre, datos.unidad ?? "gal", datos.categoria ?? CATEGORIA_POR_DEFECTO],
-        `crear el ${def.etiqueta}`,
-      )
+    ? await crearProducto(def, datos)
     : await consultarUno<Fila>(
         `insert into ${def.tabla} (nombre) output ${columnasInsertadas(def)} values ($1)`,
         [datos.nombre],
@@ -249,9 +297,10 @@ async function actualizarProducto(def: DefinicionCatalogo, id: string, datos: Da
             or (not exists (select 1 from lotes_compra l where l.producto_id = $2)
                 and not exists (select 1 from cotizacion_items ci where ci.producto_id = $2)))`;
   }
-  if (datos.categoria) {
-    valores.push(datos.categoria);
-    asignaciones.push(`categoria = $${valores.length}`);
+  if (datos.categoriaId) {
+    await revisarCategoria(datos.categoriaId);
+    valores.push(datos.categoriaId);
+    asignaciones.push(`categoria_id = $${valores.length}`);
   }
   const fila = await consultarUno<Fila>(
     `update ${def.tabla} set ${asignaciones.join(", ")}

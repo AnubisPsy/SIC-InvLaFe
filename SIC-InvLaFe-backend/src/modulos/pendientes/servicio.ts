@@ -1,5 +1,6 @@
 import { hoyEnNegocio } from "../../compartido/fechas.js";
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+import { sumaEnGalones, unirCategoria } from "../../compartido/productos.js";
 import { UNIDAD_GALONES } from "../../compartido/unidades.js";
 import { MODULOS, type Accion, type ClaveModulo } from "../acceso/modulos.js";
 import { consultarCuadre, resumirCuadre, TOLERANCIA_GALONES } from "../inventario/cuadre.js";
@@ -210,14 +211,16 @@ async function existenciaActual(): Promise<SeccionExistencia> {
   const conExistencia = `l.cantidad_disponible >= ${TOLERANCIA_GALONES}`;
 
   const [porProducto, porLote] = await Promise.all([
-    consultar<SeccionExistencia["por_producto"][number]>(
+    consultar<SeccionExistencia["por_producto"][number] & { suma_galones: number }>(
       `select cast(pr.id as nvarchar(20)) as producto_id, pr.nombre as producto, pr.unidad,
               round(sum(l.cantidad_disponible), 2) as disponible,
-              count(*) as lotes
+              count(*) as lotes,
+              case when ${sumaEnGalones("pr", "ca")} then 1 else 0 end as suma_galones
          from lotes_compra l
          join productos pr on pr.id = l.producto_id
+         ${unirCategoria("pr", "ca")}
         where ${conExistencia}
-        group by pr.id, pr.nombre, pr.unidad
+        group by pr.id, pr.nombre, pr.unidad, ca.clave
         order by pr.nombre`,
       [],
       "calcular la existencia por producto",
@@ -243,14 +246,17 @@ async function existenciaActual(): Promise<SeccionExistencia> {
     ),
   ]);
 
-  const productos = porProducto.map((fila) => ({
+  // `suma_galones` decide el total y no viaja: la pantalla recibe `total` y `otros`.
+  const productos = porProducto.map(({ suma_galones: _, ...fila }) => ({
     ...fila,
     disponible: Number(fila.disponible),
     lotes: Number(fila.lotes),
   }));
+  const sumanGalones = new Set(porProducto.filter((fila) => Number(fila.suma_galones) === 1).map((fila) => fila.producto_id));
 
   const sumar = (lista: typeof productos) => Number(lista.reduce((t, p) => t + p.disponible, 0).toFixed(2));
-  const enGalones = (p: (typeof productos)[number]) => p.unidad === UNIDAD_GALONES;
+  // Solo el combustible en galones suma en el total; lo demás va en `otros`, con su unidad.
+  const enGalones = (p: (typeof productos)[number]) => sumanGalones.has(p.producto_id);
   return {
     total: sumar(productos.filter(enGalones)),
     otros: productos

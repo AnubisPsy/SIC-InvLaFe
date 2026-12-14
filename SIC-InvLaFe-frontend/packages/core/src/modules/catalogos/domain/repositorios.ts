@@ -1,5 +1,13 @@
 import type { ID } from "../../../shared/tipos";
-import type { Cliente, DatosContacto, DatosProducto, Producto, Proveedor } from "./entidades";
+import type {
+  Categoria,
+  Cliente,
+  DatosCategoria,
+  DatosContacto,
+  DatosProducto,
+  Producto,
+  Proveedor,
+} from "./entidades";
 
 /**
  * Puertos del módulo de catálogos. El dominio depende de estas interfaces;
@@ -26,5 +34,12 @@ export interface RepositorioProductos {
   obtener(id: ID): Promise<Producto | null>;
   crear(datos: DatosProducto): Promise<Producto>;
   actualizar(id: ID, datos: DatosProducto): Promise<Producto>;
+  eliminar(id: ID): Promise<void>;
+}
+
+export interface RepositorioCategorias {
+  listar(): Promise<Categoria[]>;
+  crear(datos: DatosCategoria): Promise<Categoria>;
+  renombrar(id: ID, datos: DatosCategoria): Promise<Categoria>;
   eliminar(id: ID): Promise<void>;
 }

@@ -18,6 +18,7 @@ import {
 } from "../modules/catalogos/application/casos-uso";
 import {
   crearRepositorioClientes,
+  crearRepositorioCategorias,
   crearRepositorioProductos,
   crearRepositorioProveedores,
 } from "../modules/catalogos/infrastructure/repositorios.http";
@@ -90,6 +91,7 @@ export function crearContenedor(config: ConfiguracionContenedor): ContenedorCore
   const repoProveedores = crearRepositorioProveedores(api);
   const repoClientes = crearRepositorioClientes(api);
   const repoProductos = crearRepositorioProductos(api);
+  const repoCategorias = crearRepositorioCategorias(api);
   const repoCompras = crearRepositorioCompras(api);
   const repoLotes = crearRepositorioLotes(api);
   const repoPagosProveedor = crearRepositorioPagosProveedor(api);
@@ -108,6 +110,7 @@ export function crearContenedor(config: ConfiguracionContenedor): ContenedorCore
     proveedores: repoProveedores,
     clientes: repoClientes,
     productos: repoProductos,
+    categorias: repoCategorias,
   });
 
   const compras = crearCasosUsoCompras({

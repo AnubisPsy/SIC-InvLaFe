@@ -1,4 +1,4 @@
-import type { DatosContacto, DatosProducto, ID } from "@invlafe/core";
+import type { DatosCategoria, DatosContacto, DatosProducto, ID } from "@invlafe/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { claves } from "./claves";
 import { useCore } from "./contexto";
@@ -118,6 +118,8 @@ export function useCrearProducto() {
     mutationFn: (datos: DatosProducto) => core.catalogos.crearProducto(datos),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.catalogos.productos });
+      // Cada categoría dice cuántos productos la usan.
+      clienteQuery.invalidateQueries({ queryKey: claves.catalogos.categorias });
     },
   });
 }
@@ -131,6 +133,8 @@ export function useActualizarProducto() {
       core.catalogos.actualizarProducto(id, datos),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.catalogos.productos });
+      // Cada categoría dice cuántos productos la usan.
+      clienteQuery.invalidateQueries({ queryKey: claves.catalogos.categorias });
     },
   });
 }
@@ -143,6 +147,55 @@ export function useEliminarProducto() {
     mutationFn: (id: ID) => core.catalogos.eliminarProducto(id),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.catalogos.productos });
+      // Cada categoría dice cuántos productos la usan.
+      clienteQuery.invalidateQueries({ queryKey: claves.catalogos.categorias });
+    },
+  });
+}
+
+export function useCategorias() {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.catalogos.categorias,
+    queryFn: () => core.catalogos.listarCategorias(),
+    staleTime: TIEMPO_FRESCO,
+  });
+}
+
+export function useCrearCategoria() {
+  const core = useCore();
+  const clienteQuery = useQueryClient();
+
+  return useMutation({
+    mutationFn: (datos: DatosCategoria) => core.catalogos.crearCategoria(datos),
+    onSuccess: () => {
+      clienteQuery.invalidateQueries({ queryKey: claves.catalogos.categorias });
+    },
+  });
+}
+
+export function useRenombrarCategoria() {
+  const core = useCore();
+  const clienteQuery = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, datos }: { id: ID; datos: DatosCategoria }) => core.catalogos.renombrarCategoria(id, datos),
+    onSuccess: () => {
+      clienteQuery.invalidateQueries({ queryKey: claves.catalogos.categorias });
+      // Los productos traen el nombre de su categoría.
+      clienteQuery.invalidateQueries({ queryKey: claves.catalogos.productos });
+    },
+  });
+}
+
+export function useEliminarCategoria() {
+  const core = useCore();
+  const clienteQuery = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: ID) => core.catalogos.eliminarCategoria(id),
+    onSuccess: () => {
+      clienteQuery.invalidateQueries({ queryKey: claves.catalogos.categorias });
     },
   });
 }

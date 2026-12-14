@@ -19,6 +19,7 @@ export const MODULOS = {
   COTIZACIONES: "cotizaciones",
   CLIENTES: "clientes",
   PROVEEDORES: "proveedores",
+  PRODUCTOS: "productos",
   USUARIOS_ROLES: "usuarios_roles",
 } as const;
 
@@ -76,6 +77,12 @@ const ALIAS_MODULO: Record<ClaveModulo, readonly string[]> = {
     "directorio_proveedores",
     "maestro_proveedores",
   ],
+  [MODULOS.PRODUCTOS]: [
+    "productos",
+    "catalogo_productos",
+    "directorio_productos",
+    "maestro_productos",
+  ],
   [MODULOS.USUARIOS_ROLES]: [
     "usuarios_roles",
     "usuarios_y_roles",
@@ -96,6 +103,7 @@ export const ETIQUETA_MODULO: Record<ClaveModulo, string> = {
   [MODULOS.COTIZACIONES]: "Cotizaciones",
   [MODULOS.CLIENTES]: "Clientes",
   [MODULOS.PROVEEDORES]: "Proveedores",
+  [MODULOS.PRODUCTOS]: "Productos",
   [MODULOS.USUARIOS_ROLES]: "Usuarios y roles",
 };
 

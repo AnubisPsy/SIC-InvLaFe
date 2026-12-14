@@ -120,11 +120,16 @@ export interface FilaReporteCarga {
   detalle: string | null;
   /** Precio por galón del combustible (valor ÷ galones); null sin combustible. */
   precio: number | null;
+  /** Galones de la categoría Combustible: las demás no suman aquí. */
   galonaje: number;
   /** Cantidad de cada producto de `ReporteCarga.productos`, por id; sin la clave si no llevó. */
   cantidades: Record<ID, number>;
+  /** Valor de la categoría Aceite. */
   valorLubricante: number;
+  /** Valor de la categoría Combustible. */
   valorCombustible: number;
+  /** Valor de cada categoría de `ReporteCarga.categorias`, por id; sin la clave si no llevó. */
+  valoresCategoria: Record<ID, number>;
   total: number;
   totalAbonado: number;
   saldo: number;
@@ -133,8 +138,17 @@ export interface FilaReporteCarga {
 export interface ReporteCarga {
   /** Columnas de cantidad: los productos despachados en el filtro, galones primero. */
   productos: ProductoColumna[];
+  /** Columnas de valor de las categorías nuevas con ventas en el filtro, por nombre. */
+  categorias: { id: ID; nombre: string }[];
   filas: FilaReporteCarga[];
-  totales: { lubricante: number; combustible: number; total: number; totalAbonado: number };
+  totales: {
+    lubricante: number;
+    combustible: number;
+    /** Por id de `categorias`. */
+    porCategoria: Record<ID, number>;
+    total: number;
+    totalAbonado: number;
+  };
 }
 
 export const LIMITE_VENTAS_POR_DEFECTO = 500;

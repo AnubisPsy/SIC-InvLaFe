@@ -91,6 +91,23 @@ CREATE TABLE dbo.proveedores (
     creado_en DATETIMEOFFSET(3) NOT NULL DEFAULT SYSDATETIMEOFFSET()
 );
 
+-- Categorías de producto. Combustible y Aceite son del sistema: llevan una
+-- clave fija de la que dependen las pantallas (solo Combustible suma en las
+-- cifras de galones; Aceite es Control de aceite y el valor de lubricante de
+-- Despachos), no se borran y se pueden renombrar. Las demás, sin clave, son
+-- generales: aparecen en todo pero no suman en combustible ni en aceite.
+CREATE TABLE dbo.categorias (
+    id        INT IDENTITY(1,1) NOT NULL CONSTRAINT categorias_pkey PRIMARY KEY,
+    nombre    NVARCHAR(60) COLLATE Modern_Spanish_CI_AI NOT NULL
+        CONSTRAINT categorias_nombre_key UNIQUE,
+    clave     VARCHAR(20) NULL
+        CONSTRAINT categorias_clave_check CHECK (clave IN ('combustible', 'aceite')),
+    creado_en DATETIME2 NOT NULL CONSTRAINT categorias_creado_en_df DEFAULT SYSUTCDATETIME()
+);
+CREATE UNIQUE INDEX categorias_clave_key ON dbo.categorias (clave) WHERE clave IS NOT NULL;
+
+INSERT INTO dbo.categorias (nombre, clave) VALUES (N'Combustible', 'combustible'), (N'Aceite', 'aceite');
+
 CREATE TABLE dbo.productos (
     id     INT IDENTITY(1,1) NOT NULL CONSTRAINT productos_pkey PRIMARY KEY,
     nombre NVARCHAR(200) NOT NULL CONSTRAINT productos_nombre_key UNIQUE,
@@ -99,13 +116,10 @@ CREATE TABLE dbo.productos (
     unidad VARCHAR(10) NOT NULL
         CONSTRAINT productos_unidad_df DEFAULT 'gal'
         CONSTRAINT productos_unidad_check CHECK (unidad IN ('gal', 'caja')),
-    -- A qué pantalla pertenece: 'aceite' va a Control de aceite y al valor de
-    -- lubricante de Despachos; lo demás es combustible. Es independiente de la
-    -- unidad (un producto en cajas no siempre es aceite) y se puede cambiar
-    -- aunque tenga historial: no reinterpreta ninguna cantidad.
-    categoria VARCHAR(20) NOT NULL
-        CONSTRAINT productos_categoria_df DEFAULT 'combustible'
-        CONSTRAINT productos_categoria_check CHECK (categoria IN ('combustible', 'aceite'))
+    -- Independiente de la unidad (un producto en cajas no siempre es aceite) y
+    -- se puede cambiar aunque tenga historial: no reinterpreta ninguna cantidad.
+    categoria_id INT NOT NULL
+        CONSTRAINT productos_categoria_id_fkey REFERENCES dbo.categorias (id)
 );
 
 /* ---------- Compras ---------- */
