@@ -92,6 +92,7 @@ interface FilaPorFactura {
   cantidades: Record<string, number | string>;
   valor_lubricante: number | string;
   valor_combustible: number | string;
+  valores_categoria?: Record<string, number | string>;
   total: number | string;
   total_abonado: number | string;
   saldo: number | string;
@@ -99,10 +100,12 @@ interface FilaPorFactura {
 
 interface RespuestaPorFactura {
   productos: { id: string | number; nombre: string; unidad: string }[];
+  categorias?: { id: string | number; nombre: string }[];
   filas: FilaPorFactura[];
   totales: {
     lubricante: number | string;
     combustible: number | string;
+    por_categoria?: Record<string, number | string>;
     total: number | string;
     total_abonado: number | string;
   };
@@ -146,6 +149,10 @@ const aCliente = (fila: FilaCliente) => ({
 const numeroONulo = (valor: number | string | null): number | null =>
   valor === null ? null : aNumero(valor);
 
+/** `{ id: cifra }` del backend con los ids como texto y las cifras como número. */
+const porId = (valores: Record<string, number | string> | undefined): Record<ID, number> =>
+  Object.fromEntries(Object.entries(valores ?? {}).map(([clave, valor]) => [String(clave), aNumero(valor)]));
+
 const aFilaReporteCarga = (fila: FilaPorFactura): FilaReporteCarga => ({
   fecha: aFecha(fila.fecha),
   numeroFactura: fila.numero_factura,
@@ -158,6 +165,7 @@ const aFilaReporteCarga = (fila: FilaPorFactura): FilaReporteCarga => ({
   ),
   valorLubricante: aNumero(fila.valor_lubricante),
   valorCombustible: aNumero(fila.valor_combustible),
+  valoresCategoria: porId(fila.valores_categoria),
   total: aNumero(fila.total),
   totalAbonado: aNumero(fila.total_abonado),
   saldo: aNumero(fila.saldo),
@@ -237,10 +245,12 @@ export function crearRepositorioVentas(api: ClienteApi): RepositorioVentas {
       );
       return {
         productos: r.productos.map((p) => ({ id: aId(p.id), nombre: p.nombre, unidad: unidadDe(p.unidad) })),
+        categorias: (r.categorias ?? []).map((c) => ({ id: aId(c.id), nombre: c.nombre })),
         filas: r.filas.map(aFilaReporteCarga),
         totales: {
           lubricante: aNumero(r.totales.lubricante),
           combustible: aNumero(r.totales.combustible),
+          porCategoria: porId(r.totales.por_categoria),
           total: aNumero(r.totales.total),
           totalAbonado: aNumero(r.totales.total_abonado),
         },

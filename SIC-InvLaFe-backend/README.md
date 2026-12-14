@@ -139,8 +139,16 @@ Exigen el permiso correspondiente sobre «Usuarios y roles».
 `/clientes`, `/proveedores` y `/productos`, cada uno con `GET` y `POST` en la
 raíz y `GET`, `PATCH` y `DELETE` en `/:id`.
 Los productos llevan `unidad` (`gal` o `caja`; fija una vez que el producto
-tiene compras o cotizaciones) y `categoria` (`combustible` o `aceite`; se puede
-cambiar siempre).
+tiene compras o cotizaciones) y `categoriaId` (se puede cambiar siempre); al
+leerlos traen `categoria: { id, nombre, clave }`.
+
+`/categorias`: `GET` con sesión; `POST` (crear en Productos), `PATCH /:id`
+(renombrar; editar en Productos) y `DELETE /:id` (eliminar en Productos).
+Combustible y Aceite son del sistema (`clave` fija): se pueden renombrar pero no
+borrar. Las demás se borran solo si ningún producto las usa. El nombre no se
+repite sin distinguir mayúsculas ni acentos. Solo los productos en galones de
+la categoría Combustible suman en las cifras de galones; el filtro
+`categoria` de compras y lotes recibe la clave (`combustible` o `aceite`).
 
 ### Compras
 

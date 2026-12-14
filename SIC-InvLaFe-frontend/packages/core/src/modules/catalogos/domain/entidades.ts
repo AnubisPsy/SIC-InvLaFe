@@ -2,7 +2,11 @@ import { textoONulo } from "../../../shared/texto";
 import { ErrorValidacion } from "../../../shared/errores";
 import type { FechaHoraISO, ID } from "../../../shared/tipos";
 import { esUnidad, type Unidad } from "../../../shared/unidades";
-import { esCategoria, type Categoria } from "../../../shared/categorias";
+import {
+  MAXIMO_NOMBRE_CATEGORIA,
+  compararNombreCategoria,
+  type ClaveCategoria,
+} from "../../../shared/categorias";
 
 export interface Proveedor {
   id: ID;
@@ -24,7 +28,7 @@ export interface Producto {
   /** Unidad en que se compra y vende: el combustible en galones, el aceite en cajas. */
   unidad: Unidad;
   /** A qué pantalla pertenece: el aceite va a «Control de aceite». Se puede cambiar siempre. */
-  categoria: Categoria;
+  categoria: CategoriaDeProducto;
   /**
    * Ya tiene compras o cotizaciones. Solo lo trae el catálogo: con historial
    * la unidad no se puede cambiar (el backend lo rechaza).
@@ -59,7 +63,28 @@ export interface DatosContacto {
 export interface DatosProducto {
   nombre: string;
   unidad: Unidad;
-  categoria: Categoria;
+  categoriaId: ID;
+}
+
+/**
+ * Categoría de producto. Combustible y Aceite son del sistema (llevan
+ * `clave`): no se borran. Las demás son generales: aparecen en todo pero no
+ * suman en combustible ni en aceite.
+ */
+export interface Categoria {
+  id: ID;
+  nombre: string;
+  /** Solo Combustible y Aceite. */
+  clave: ClaveCategoria | null;
+  /** Productos que la usan: con alguno, no se puede borrar. */
+  productos: number;
+}
+
+/** La categoría tal como viene dentro de un producto. */
+export type CategoriaDeProducto = Pick<Categoria, "id" | "nombre" | "clave">;
+
+export interface DatosCategoria {
+  nombre: string;
 }
 
 interface ContactoNormalizado {
@@ -107,11 +132,39 @@ export function validarProducto(datos: DatosProducto): DatosProducto {
     campos.nombre = "El nombre no puede pasar de 120 caracteres.";
   }
   if (!esUnidad(datos.unidad)) campos.unidad = "Elige una unidad válida: gal o caja.";
-  if (!esCategoria(datos.categoria)) campos.categoria = "Elige una categoría válida: combustible o aceite.";
+  if (!datos.categoriaId) campos.categoriaId = "Elige la categoría.";
 
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion("Revisa los datos del producto.", campos);
   }
 
-  return { nombre, unidad: datos.unidad, categoria: datos.categoria };
+  return { nombre, unidad: datos.unidad, categoriaId: datos.categoriaId };
+}
+
+/**
+ * Nombre de una categoría: obligatorio, de 2 a 60 caracteres y sin repetir
+ * otra (sin distinguir mayúsculas ni acentos). `existentes` es el catálogo
+ * cargado; el servidor vuelve a revisar el duplicado, por si otra persona la
+ * creó mientras tanto. `exceptoId`, al renombrar, es la propia categoría.
+ */
+export function validarCategoria(
+  datos: DatosCategoria,
+  existentes: readonly Pick<Categoria, "id" | "nombre">[] = [],
+  exceptoId?: ID,
+): DatosCategoria {
+  const nombre = (datos.nombre ?? "").trim().replace(/\s+/g, " ");
+  let error: string | null = null;
+  if (!nombre) error = "Escribe el nombre de la categoría.";
+  else if (nombre.length < 2) error = "El nombre debe tener al menos 2 caracteres.";
+  else if (nombre.length > MAXIMO_NOMBRE_CATEGORIA) {
+    error = `El nombre no puede pasar de ${MAXIMO_NOMBRE_CATEGORIA} caracteres.`;
+  } else {
+    const comparable = compararNombreCategoria(nombre);
+    const repetida = existentes.find(
+      (otra) => otra.id !== exceptoId && compararNombreCategoria(otra.nombre) === comparable,
+    );
+    if (repetida) error = `Ya existe la categoría «${repetida.nombre}».`;
+  }
+  if (error) throw new ErrorValidacion("Revisa el nombre de la categoría.", { nombre: error });
+  return { nombre };
 }

@@ -1,4 +1,5 @@
 import { EncabezadoPagina } from "../../../shared/ui";
+import { PanelCategorias } from "../componentes/PanelCategorias";
 import { PanelProductos } from "../componentes/PanelProductos";
 
 export function Productos() {
@@ -10,6 +11,7 @@ export function Productos() {
       />
 
       <PanelProductos />
+      <PanelCategorias />
     </>
   );
 }

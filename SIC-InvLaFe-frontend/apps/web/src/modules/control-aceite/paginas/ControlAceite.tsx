@@ -1,5 +1,5 @@
-import { CATEGORIA_ACEITE, MODULOS } from "@invlafe/core";
-import { useProductos } from "@invlafe/query";
+import { CLAVE_ACEITE, MODULOS } from "@invlafe/core";
+import { useCategorias, useProductos } from "@invlafe/query";
 import { Box } from "@mui/material";
 import { Alerta, Cargador } from "../../../shared/ui";
 import { PantallaCompras } from "../../compras/componentes/PantallaCompras";
@@ -12,8 +12,11 @@ import { PantallaCompras } from "../../compras/componentes/PantallaCompras";
  */
 export function ControlAceite() {
   const productos = useProductos();
+  // Solo para el aviso: la categoría se puede renombrar, y se nombra como está.
+  const categorias = useCategorias();
+  const nombreAceite = categorias.data?.find((categoria) => categoria.clave === CLAVE_ACEITE)?.nombre ?? "Aceite";
 
-  const aceites = (productos.data ?? []).filter((producto) => producto.categoria === CATEGORIA_ACEITE);
+  const aceites = (productos.data ?? []).filter((producto) => producto.categoria.clave === CLAVE_ACEITE);
 
   if (productos.isPending) return <Cargador etiqueta="Cargando el catálogo…" />;
 
@@ -21,8 +24,8 @@ export function ControlAceite() {
     return (
       <Box sx={{ mx: "auto", maxWidth: 576, py: 5 }}>
         <Alerta tipo="advertencia" titulo="No hay productos de aceite">
-          Ningún producto tiene la categoría Aceite. Asígnala en Catálogos → Productos para usar
-          este módulo.
+          Ningún producto tiene la categoría {nombreAceite}. Asígnala en Catálogos → Productos para
+          usar este módulo.
         </Alerta>
       </Box>
     );
@@ -37,7 +40,7 @@ export function ControlAceite() {
       modulo={MODULOS.CONTROL_ACEITE}
       titulo="Control de aceite"
       descripcion="Compras, saldos y abonos de las facturas que traen productos de aceite."
-      categoria={CATEGORIA_ACEITE}
+      categoria={CLAVE_ACEITE}
       productoFijo={unico?.id ?? null}
       nombreProducto={unico?.nombre}
     />

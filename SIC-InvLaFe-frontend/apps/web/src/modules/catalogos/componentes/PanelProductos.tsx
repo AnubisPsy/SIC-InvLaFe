@@ -1,6 +1,5 @@
 import {
   MODULOS,
-  TEXTO_CATEGORIA,
   TEXTO_UNIDAD,
   type Producto,
 } from "@invlafe/core";
@@ -136,7 +135,7 @@ export function PanelProductos() {
                     </Typography>
                   </Celda>
                   <Celda etiqueta="Unidad">{TEXTO_UNIDAD[producto.unidad].nombre}</Celda>
-                  <Celda etiqueta="Categoría">{TEXTO_CATEGORIA[producto.categoria]}</Celda>
+                  <Celda etiqueta="Categoría">{producto.categoria.nombre}</Celda>
                   <Celda etiqueta="" alineacion="derecha">
                     <Stack direction="row" sx={{ justifyContent: "flex-end", gap: 0.5 }}>
                       {permisos.editar && (

@@ -22,6 +22,7 @@ export const claves = {
     proveedores: ["catalogos", "proveedores"] as const,
     clientes: ["catalogos", "clientes"] as const,
     productos: ["catalogos", "productos"] as const,
+    categorias: ["catalogos", "categorias"] as const,
   },
 
   compras: {

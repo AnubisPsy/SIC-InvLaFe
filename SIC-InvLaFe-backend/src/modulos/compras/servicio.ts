@@ -1,4 +1,4 @@
-import type { Categoria } from "../../compartido/productos.js";
+import type { ClaveCategoria } from "../../compartido/productos.js";
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
 import { formatearMonto, redondear2, revisarImporte } from "../../compartido/consultas.js";
@@ -203,8 +203,8 @@ export interface FiltroCompras {
   proveedorId?: string;
   /** Facturas que traen este producto (la factura se devuelve entera). */
   productoId?: string;
-  /** Facturas que traen algún producto de esta categoría; lo usa Control de aceite. */
-  categoria?: Categoria;
+  /** Facturas que traen algún producto de esta categoría del sistema; lo usa Control de aceite. */
+  categoria?: ClaveCategoria;
   estadoPago?: EstadoPago;
   /** Factura, proveedor o producto; sin distinguir mayúsculas ni acentos. */
   busqueda?: string;
@@ -232,8 +232,10 @@ function condicionesCompras(
   if (filtro.categoria) {
     // Sin productos de la categoría no entra ninguna factura: cero resultados, nunca «todos».
     c.agregar(
-      (n) => `exists (select 1 from lotes_compra lp join productos pc on pc.id = lp.producto_id
-                       where lp.compra_id = c.id and pc.categoria = ${n})`,
+      (n) => `exists (select 1 from lotes_compra lp
+                         join productos pc on pc.id = lp.producto_id
+                         join categorias cc on cc.id = pc.categoria_id
+                       where lp.compra_id = c.id and cc.clave = ${n})`,
       filtro.categoria,
     );
   }
@@ -582,7 +584,7 @@ export interface FiltroLotes {
   hasta?: string;
   proveedorId?: string;
   productoId?: string;
-  categoria?: Categoria;
+  categoria?: ClaveCategoria;
   soloDisponibles: boolean;
   limite: number;
 }
@@ -594,7 +596,11 @@ export async function listarLotes(filtro: FiltroLotes): Promise<unknown[]> {
   if (filtro.proveedorId) c.agregar((n) => `c.proveedor_id = ${n}`, filtro.proveedorId);
   if (filtro.productoId) c.agregar((n) => `l.producto_id = ${n}`, filtro.productoId);
   if (filtro.categoria) {
-    c.agregar((n) => `exists (select 1 from productos pc where pc.id = l.producto_id and pc.categoria = ${n})`, filtro.categoria);
+    c.agregar(
+      (n) => `exists (select 1 from productos pc join categorias cc on cc.id = pc.categoria_id
+                       where pc.id = l.producto_id and cc.clave = ${n})`,
+      filtro.categoria,
+    );
   }
   if (filtro.soloDisponibles) c.partes.push("l.cantidad_disponible > 0");
 

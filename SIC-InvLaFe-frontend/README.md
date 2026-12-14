@@ -144,10 +144,13 @@ en la base y no controlamos su escritura, así que `"Ventas"`, `"ventas"` y
 `core/src/modules/acceso/domain/modulos.ts`.
 
 **Los productos nunca se reconocen por su nombre.** Cada uno tiene una unidad
-(`gal` o `caja`: qué se puede sumar) y una categoría (`combustible` o
-`aceite`: en qué pantalla aparece; el aceite va a Control de aceite y al
-valor de lubricante de Despachos). Los reportes arman sus columnas con los
-productos que tienen movimiento.
+(`gal` o `caja`: qué se puede sumar) y una categoría del catálogo
+`/api/categorias`. Combustible y Aceite son del sistema y se reconocen por su
+clave, nunca por el nombre: solo Combustible en galones suma en las cifras de
+galones, y Aceite es Control de aceite y el valor de lubricante de Despachos.
+Las categorías nuevas aparecen en todo, con su propia columna de valor en
+Despachos. Los reportes arman sus columnas con los productos y categorías que
+tienen movimiento.
 
 **La moneda y la zona horaria viven en un solo archivo:**
 `core/src/shared/config.ts`. Ahora mismo, `es-DO` / `DOP` /

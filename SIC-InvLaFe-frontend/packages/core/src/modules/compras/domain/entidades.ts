@@ -1,4 +1,4 @@
-import type { Categoria } from "../../../shared/categorias";
+import type { ClaveCategoria } from "../../../shared/categorias";
 import { ErrorValidacion } from "../../../shared/errores";
 import { esFechaISOValida } from "../../../shared/fechas";
 import {
@@ -154,7 +154,7 @@ export interface FiltroCompras extends RangoFechas {
   proveedorId?: ID;
   productoId?: ID;
   /** Facturas que traen algún producto de esta categoría; lo usa «Control de aceite». */
-  categoria?: Categoria;
+  categoria?: ClaveCategoria;
   estadoPago?: EstadoPago;
   busqueda?: string;
   limite?: number;
@@ -171,7 +171,7 @@ export interface FiltroLotes extends RangoFechas {
   proveedorId?: ID;
   productoId?: ID;
   /** Líneas de productos de esta categoría. */
-  categoria?: Categoria;
+  categoria?: ClaveCategoria;
   /** Solo líneas con existencia > 0, para el selector de ventas. */
   soloDisponibles?: boolean;
   /** Factura, proveedor o producto. La aplica el backend del cuadre (`/api/cuadre`). */

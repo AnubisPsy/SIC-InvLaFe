@@ -1,15 +1,19 @@
 import type { ClienteApi } from "../../../infrastructure/http/cliente";
 import { id } from "../../../infrastructure/http/consulta";
 import type { ID } from "../../../shared/tipos";
+import { esClaveCategoria } from "../../../shared/categorias";
 import type {
+  Categoria,
   Cliente,
+  DatosCategoria,
   DatosContacto,
   DatosProducto,
   Producto,
   Proveedor,
 } from "../domain/entidades";
-import { validarContacto, validarProducto } from "../domain/entidades";
+import { validarCategoria, validarContacto, validarProducto } from "../domain/entidades";
 import type {
+  RepositorioCategorias,
   RepositorioClientes,
   RepositorioProductos,
   RepositorioProveedores,
@@ -84,4 +88,57 @@ export function crearRepositorioClientes(api: ClienteApi): RepositorioClientes {
 
 export function crearRepositorioProductos(api: ClienteApi): RepositorioProductos {
   return crearRepositorioCatalogo<Producto, DatosProducto>(api, "productos", "producto", validarProducto);
+}
+
+interface FilaCategoria {
+  id: string | number;
+  nombre: string;
+  clave: string | null;
+  productos: number | string;
+}
+
+const aCategoria = (fila: FilaCategoria): Categoria => ({
+  id: String(fila.id),
+  nombre: fila.nombre,
+  clave: esClaveCategoria(fila.clave) ? fila.clave : null,
+  productos: Number(fila.productos),
+});
+
+/**
+ * Categorías de producto. Crear, renombrar y borrar exigen permiso en
+ * Productos (crear, editar, eliminar); el backend lo comprueba.
+ */
+export function crearRepositorioCategorias(api: ClienteApi): RepositorioCategorias {
+  const base = "/api/categorias";
+  return {
+    async listar() {
+      const r = await api.solicitar<{ registros: FilaCategoria[] }>(base, { contexto: "cargar las categorías" });
+      return r.registros.map(aCategoria);
+    },
+
+    async crear(datos: DatosCategoria) {
+      const r = await api.solicitar<{ registro: FilaCategoria }>(base, {
+        metodo: "POST",
+        contexto: "crear la categoría",
+        cuerpo: validarCategoria(datos),
+      });
+      return aCategoria(r.registro);
+    },
+
+    async renombrar(categoriaId: ID, datos: DatosCategoria) {
+      const r = await api.solicitar<{ registro: FilaCategoria }>(`${base}/${id(categoriaId)}`, {
+        metodo: "PATCH",
+        contexto: "renombrar la categoría",
+        cuerpo: validarCategoria(datos),
+      });
+      return aCategoria(r.registro);
+    },
+
+    async eliminar(categoriaId: ID) {
+      await api.solicitar<void>(`${base}/${id(categoriaId)}`, {
+        metodo: "DELETE",
+        contexto: "borrar la categoría",
+      });
+    },
+  };
 }

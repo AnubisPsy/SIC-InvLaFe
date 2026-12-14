@@ -25,21 +25,45 @@ export function ordenarColumnas(productos: Iterable<ProductoColumna>): ProductoC
 }
 
 /**
- * Categoría de cada producto: a qué pantalla pertenece. Mismas claves que
- * `CATEGORIAS` del frontend (`packages/core/src/shared/categorias.ts`) y que
- * el CHECK de `productos.categoria`: si se agrega una, hay que agregarla en
- * los tres sitios. Es independiente de la unidad: la unidad dice qué se
- * puede sumar; la categoría, dónde aparece el producto.
+ * Claves de las categorías del sistema. Las categorías son un catálogo
+ * (`categorias`), pero Combustible y Aceite llevan una clave fija de la que
+ * dependen las pantallas: no se borran, y renombrarlas no cambia nada porque
+ * el código nunca mira el nombre. Mismas claves que `CLAVES_CATEGORIA` del
+ * frontend (`packages/core/src/shared/categorias.ts`) y que el CHECK de
+ * `categorias.clave`.
+ *
+ * Las categorías que crea el usuario no llevan clave: aparecen en todo, pero
+ * no suman en combustible ni en aceite.
  */
-export const CATEGORIAS = ["combustible", "aceite"] as const;
+export const CLAVES_CATEGORIA = ["combustible", "aceite"] as const;
 
-export type Categoria = (typeof CATEGORIAS)[number];
+export type ClaveCategoria = (typeof CLAVES_CATEGORIA)[number];
 
-/** La de Control de aceite y del valor de lubricante en Despachos. */
-export const CATEGORIA_ACEITE: Categoria = "aceite";
+/** La única que suma en las cifras de galones. */
+export const CLAVE_COMBUSTIBLE: ClaveCategoria = "combustible";
 
-export const CATEGORIA_POR_DEFECTO: Categoria = "combustible";
+/** Control de aceite y el valor de lubricante de Despachos. */
+export const CLAVE_ACEITE: ClaveCategoria = "aceite";
 
-export function esCategoria(valor: unknown): valor is Categoria {
-  return typeof valor === "string" && (CATEGORIAS as readonly string[]).includes(valor);
+export function esClaveCategoria(valor: unknown): valor is ClaveCategoria {
+  return typeof valor === "string" && (CLAVES_CATEGORIA as readonly string[]).includes(valor);
+}
+
+/** `left join` de la categoría del producto `pr`, con alias `ca`, para `sumaEnGalones`. */
+export function unirCategoria(pr: string, ca: string): string {
+  return `left join categorias ${ca} on ${ca}.id = ${pr}.categoria_id`;
+}
+
+/**
+ * Condición SQL: el producto con alias `pr` (y su categoría unida con
+ * `unirCategoria` como `ca`) suma en las cifras de galones: tarjetas de
+ * Despachos, Cuadre y Pendientes. Tiene que medirse en galones y ser de la
+ * categoría Combustible; lo demás va aparte, con su unidad. Sin subconsultas,
+ * para poder usarla dentro de `sum()` y de `group by`. Las constantes van en
+ * el texto: son del código, no del usuario. Las categorías nuevas no tienen
+ * clave: `isnull` evita que la comparación dé UNKNOWN, porque `not UNKNOWN`
+ * también es UNKNOWN y el producto no caería ni en los galones ni en `otros`.
+ */
+export function sumaEnGalones(pr: string, ca: string): string {
+  return `(${pr}.unidad = '${UNIDAD_GALONES}' and isnull(${ca}.clave, '') = '${CLAVE_COMBUSTIBLE}')`;
 }

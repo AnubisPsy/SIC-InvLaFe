@@ -1,6 +1,6 @@
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
-import { ordenarColumnas, type ProductoColumna } from "../../compartido/productos.js";
+import { ordenarColumnas, sumaEnGalones, unirCategoria, type ProductoColumna } from "../../compartido/productos.js";
 import { UNIDAD_GALONES } from "../../compartido/unidades.js";
 import { SELECT_LOTE, normalizarLote, type FilaLote } from "../compras/servicio.js";
 
@@ -210,17 +210,19 @@ export async function consultarCuadre(filtro: FiltroCuadre): Promise<CuadreDeLot
  */
 export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre> {
   const { sql, valores } = sqlCuadre({ ...filtro, soloDescuadrados: false, limite: SIN_TOPE });
-  const galones = marcadorDe(valores)(UNIDAD_GALONES);
+  // Solo el combustible en galones suma; lo demás va en `otros`, con su unidad.
+  const galones = sumaEnGalones("pr", "ca");
   const fila = await consultarUno<Record<Exclude<keyof ResumenCuadre, "otros">, number>>(
-    `select isnull(sum(case when pr.unidad = ${galones} then 1 else 0 end), 0) as lotes,
-            isnull(sum(case when pr.unidad = ${galones} and q.disponible > 0 then 1 else 0 end), 0) as lotes_con_existencia,
+    `select isnull(sum(case when ${galones} then 1 else 0 end), 0) as lotes,
+            isnull(sum(case when ${galones} and q.disponible > 0 then 1 else 0 end), 0) as lotes_con_existencia,
             count(*) as lotes_total,
-            round(isnull(sum(case when pr.unidad = ${galones} then q.cantidad_comprada else 0 end), 0), 2) as total_comprado,
-            round(isnull(sum(case when pr.unidad = ${galones} then q.total_vendido else 0 end), 0), 2) as total_vendido,
-            round(isnull(sum(case when pr.unidad = ${galones} then q.disponible else 0 end), 0), 2) as total_disponible,
+            round(isnull(sum(case when ${galones} then q.cantidad_comprada else 0 end), 0), 2) as total_comprado,
+            round(isnull(sum(case when ${galones} then q.total_vendido else 0 end), 0), 2) as total_vendido,
+            round(isnull(sum(case when ${galones} then q.disponible else 0 end), 0), 2) as total_disponible,
             isnull(sum(case when abs(q.diferencia) > ${TOLERANCIA_GALONES} then 1 else 0 end), 0) as lotes_descuadrados
        from (${sql}) q
-       left join productos pr on pr.id = q.producto_id`,
+       left join productos pr on pr.id = q.producto_id
+       ${unirCategoria("pr", "ca")}`,
     valores,
     "calcular el resumen del cuadre",
   );
@@ -233,7 +235,8 @@ export async function resumirCuadre(filtro: FiltroCuadre): Promise<ResumenCuadre
             round(sum(q.disponible), 2) as disponible
        from (${sql}) q
        join productos pr on pr.id = q.producto_id
-      where pr.unidad <> ${galones}
+       ${unirCategoria("pr", "ca")}
+      where not ${galones}
       group by pr.id, pr.nombre, pr.unidad
       order by pr.nombre`,
     valores,
