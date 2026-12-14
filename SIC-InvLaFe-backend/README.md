@@ -137,12 +137,21 @@ Exigen el permiso correspondiente sobre «Usuarios y roles».
 ### Catálogos
 
 `/clientes`, `/proveedores` y `/productos`, cada uno con `GET` y `POST` en la
-raíz y `GET`, `PATCH` y `DELETE` en `/:id`.
+raíz y `GET`, `PATCH` y `DELETE` en `/:id`. Crear, editar y eliminar piden esa
+acción en el módulo del catálogo (Clientes, Proveedores o Productos). Leer pide
+«ver» en el módulo o en alguna pantalla que use la lista:
+
+| Catálogo | Lo leen, además de su módulo |
+| --- | --- |
+| Productos | Pago a proveedor, Control de aceite, Control de carga, Cotizaciones, Cuadre |
+| Clientes | Control de carga, Cobro a clientes, Cotizaciones |
+| Proveedores | Pago a proveedor, Control de aceite, Cuadre |
+
 Los productos llevan `unidad` (`gal` o `caja`; fija una vez que el producto
 tiene compras o cotizaciones) y `categoriaId` (se puede cambiar siempre); al
 leerlos traen `categoria: { id, nombre, clave }`.
 
-`/categorias`: `GET` con sesión; `POST` (crear en Productos), `PATCH /:id`
+`/categorias`: `GET` con los mismos lectores que Productos; `POST` (crear en Productos), `PATCH /:id`
 (renombrar; editar en Productos) y `DELETE /:id` (eliminar en Productos).
 Combustible y Aceite son del sistema (`clave` fija): se pueden renombrar pero no
 borrar. Las demás se borran solo si ningún producto las usa. El nombre no se
