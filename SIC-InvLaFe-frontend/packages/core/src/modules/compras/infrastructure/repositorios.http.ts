@@ -198,7 +198,7 @@ const parametrosCompras = (filtro: FiltroCompras) => ({
   hasta: filtro.hasta,
   proveedorId: filtro.proveedorId,
   productoId: filtro.productoId,
-  productoIds: filtro.productoIds,
+  categoria: filtro.categoria,
   estadoPago: filtro.estadoPago,
   busqueda: filtro.busqueda?.trim(),
 });
@@ -305,7 +305,7 @@ export function crearRepositorioLotes(api: ClienteApi): RepositorioLotes {
         hasta: filtro.hasta,
         proveedorId: filtro.proveedorId,
         productoId: filtro.productoId,
-        productoIds: filtro.productoIds,
+        categoria: filtro.categoria,
         soloDisponibles: filtro.soloDisponibles,
         limite: filtro.limite ?? LIMITE_LOTES_POR_DEFECTO,
       }),

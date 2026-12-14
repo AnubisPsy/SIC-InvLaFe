@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import { ErrorValidacion } from "./errores.js";
+import { CATEGORIAS, esCategoria, type Categoria } from "./productos.js";
 import { esObjetoPlano } from "./validacion.js";
 
 /**
@@ -25,11 +26,13 @@ export function filtroFecha(req: Request, nombre: string): string | undefined {
   return texto;
 }
 
-/** Lista separada por comas: `?productoIds=a,b,c`. */
-export function filtroLista(req: Request, nombre: string): string[] | undefined {
-  const texto = filtroTexto(req, nombre);
-  if (texto === undefined) return undefined;
-  return texto.split(",").map((parte) => parte.trim()).filter(Boolean);
+/** Categoría de producto de `?categoria=`: combustible o aceite. */
+export function filtroCategoria(req: Request): Categoria | undefined {
+  const texto = filtroTexto(req, "categoria");
+  if (texto !== undefined && !esCategoria(texto)) {
+    throw new ErrorValidacion(`El filtro «categoria» debe ser ${CATEGORIAS.join(" o ")}.`);
+  }
+  return texto;
 }
 
 export function filtroBooleano(req: Request, nombre: string): boolean {

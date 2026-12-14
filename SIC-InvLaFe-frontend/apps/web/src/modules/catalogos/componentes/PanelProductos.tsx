@@ -1,5 +1,6 @@
 import {
   MODULOS,
+  TEXTO_CATEGORIA,
   TEXTO_UNIDAD,
   type Producto,
 } from "@invlafe/core";
@@ -82,11 +83,12 @@ export function PanelProductos() {
         )}
       </Stack>
 
-      <Tabla>
+      <Tabla apilarEnMovil etiqueta="Productos">
         <Cabecera>
           <Fila>
             <Celda cabecera>Nombre</Celda>
             <Celda cabecera>Unidad</Celda>
+            <Celda cabecera>Categoría</Celda>
             <Celda cabecera alineacion="derecha">Acciones</Celda>
           </Fila>
         </Cabecera>
@@ -94,12 +96,12 @@ export function PanelProductos() {
           <EstadoConsulta
             enTabla
             consulta={consulta}
-            columnas={3}
+            columnas={4}
             anuncio={(n) => (n === 1 ? "1 producto" : `${n} productos`)}
             datos={visibles}
             vacio={
               <Fila>
-                <Celda colSpan={3}>
+                <Celda colSpan={4}>
                   <EstadoVacio
                     icono={<Package size={24} aria-hidden />}
                     titulo={
@@ -133,8 +135,9 @@ export function PanelProductos() {
                       {producto.nombre}
                     </Typography>
                   </Celda>
-                  <Celda>{TEXTO_UNIDAD[producto.unidad].nombre}</Celda>
-                  <Celda alineacion="derecha">
+                  <Celda etiqueta="Unidad">{TEXTO_UNIDAD[producto.unidad].nombre}</Celda>
+                  <Celda etiqueta="Categoría">{TEXTO_CATEGORIA[producto.categoria]}</Celda>
+                  <Celda etiqueta="" alineacion="derecha">
                     <Stack direction="row" sx={{ justifyContent: "flex-end", gap: 0.5 }}>
                       {permisos.editar && (
                         <Boton

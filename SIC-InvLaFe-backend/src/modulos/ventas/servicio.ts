@@ -4,7 +4,7 @@ import { aJsonONulo } from "../../infraestructura/db/filas.js";
 import { consultar, consultarUno, transaccion, type Ejecutor } from "../../infraestructura/db/pool.js";
 import { esFechaValida } from "../../compartido/validacion.js";
 import { prepararBusqueda } from "../../compartido/busqueda.js";
-import { ordenarColumnas, type ProductoColumna } from "../../compartido/productos.js";
+import { CATEGORIA_ACEITE, ordenarColumnas, type ProductoColumna } from "../../compartido/productos.js";
 import { UNIDAD_GALONES, formatearCantidad } from "../../compartido/unidades.js";
 import { COLUMNAS_DERIVADAS_LOTE } from "../compras/servicio.js";
 import { Condiciones } from "../../compartido/condiciones.js";
@@ -403,6 +403,7 @@ interface FilaVentaReporte {
   producto_id: string | null;
   producto_nombre: string | null;
   producto_unidad: string | null;
+  producto_categoria: string | null;
   cantidad: number;
   valor_total: number;
   saldo_pendiente: number;
@@ -421,7 +422,9 @@ export interface FilaPorFactura {
   galonaje: number;
   /** Cantidad de cada producto de `productos` en esta factura, por id; sin la clave si no llevó. */
   cantidades: Record<string, number>;
+  /** Valor de los productos de categoría aceite. */
   valor_lubricante: number;
+  /** Valor de los demás productos (categoría combustible). */
   valor_combustible: number;
   total: number;
   total_abonado: number;
@@ -447,7 +450,7 @@ export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePo
   const ventas = await consultar<FilaVentaReporte>(
     `select v.fecha, v.numero_factura, cast(v.cliente_id as nvarchar(20)) as cliente_id,
             cl.nombre as cliente_nombre, cast(pr.id as nvarchar(20)) as producto_id, pr.nombre as producto_nombre, pr.unidad as producto_unidad,
-            v.cantidad, v.valor_total, v.saldo_pendiente, v.detalle,
+            pr.categoria as producto_categoria, v.cantidad, v.valor_total, v.saldo_pendiente, v.detalle,
             ${CIFRAS_COBRO_VENTA}
        from ventas v
        left join clientes cl on cl.id = v.cliente_id
@@ -458,7 +461,8 @@ export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePo
     "armar el reporte de despachos",
   );
 
-  type Grupo = Omit<FilaPorFactura, "detalle" | "precio"> & { detalles: Map<string, string> };
+  // `valorGalones` es solo para el precio por galón: el valor de lo que se mide en galones.
+  type Grupo = Omit<FilaPorFactura, "detalle" | "precio"> & { detalles: Map<string, string>; valorGalones: number };
   const grupos = new Map<string, Grupo>();
   const productos = new Map<string, ProductoColumna>();
   for (const venta of ventas) {
@@ -472,6 +476,7 @@ export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePo
         cliente: venta.cliente_nombre === null ? null : { id: venta.cliente_id, nombre: venta.cliente_nombre },
         galonaje: 0,
         cantidades: {},
+        valorGalones: 0,
         valor_lubricante: 0,
         valor_combustible: 0,
         total: 0,
@@ -493,15 +498,16 @@ export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePo
       grupo.cantidades[venta.producto_id] = redondear2((grupo.cantidades[venta.producto_id] ?? 0) + cantidad);
     }
 
-    // El galonaje y el combustible son lo que se mide en galones; lo demás (el
-    // aceite, en cajas) va como lubricante, por su valor: no se suman unidades distintas.
+    // El galonaje y el precio por galón son lo que se mide en galones: no se
+    // suman unidades distintas. Los valores se separan por categoría: el aceite
+    // va a lubricante y lo demás a combustible, se mida como se mida.
     const enGalones = unidad === UNIDAD_GALONES;
     if (enGalones) {
-      grupo.valor_combustible += valor;
       grupo.galonaje += cantidad;
-    } else {
-      grupo.valor_lubricante += valor;
+      grupo.valorGalones += valor;
     }
+    if (venta.producto_categoria === CATEGORIA_ACEITE) grupo.valor_lubricante += valor;
+    else grupo.valor_combustible += valor;
     // Los barriles solo existen para los productos en galones.
     if (venta.detalle && venta.producto_nombre && enGalones) grupo.detalles.set(venta.producto_nombre, venta.detalle);
 
@@ -513,10 +519,10 @@ export async function reportePorFactura(filtro: FiltroVentas): Promise<ReportePo
   // Orden estable por fecha ascendente, igual que la hoja.
   const filas: FilaPorFactura[] = [...grupos.values()]
     .sort((a, b) => a.fecha.localeCompare(b.fecha))
-    .map(({ detalles, ...grupo }) => ({
+    .map(({ detalles, valorGalones, ...grupo }) => ({
       ...grupo,
       detalle: detalles.size > 0 ? [...detalles].map(([p, d]) => `${p}: ${d}`).join(" · ") : null,
-      precio: grupo.galonaje > 0 ? grupo.valor_combustible / grupo.galonaje : null,
+      precio: grupo.galonaje > 0 ? valorGalones / grupo.galonaje : null,
     }));
 
   const sumar = (valores: number[]) => redondear2(valores.reduce((t, v) => t + v, 0));

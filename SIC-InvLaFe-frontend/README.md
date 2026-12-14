@@ -138,11 +138,16 @@ roles y permisos.
 contraseña nueva desde «Usuarios y roles»; si el único administrador la olvida,
 se restablece en el servidor (ver el README del backend).
 
-**Los nombres de `modulos` y `productos` se casan por alias normalizados.** Son
-texto libre en la base y no controlamos su escritura, así que `"Diésel"`,
-`"diesel"` y `"DIESEL"` colapsan al mismo valor. Los alias están en
-`core/src/modules/acceso/domain/modulos.ts` y
-`core/src/modules/catalogos/domain/entidades.ts`.
+**Los nombres de `modulos` se casan por alias normalizados.** Son texto libre
+en la base y no controlamos su escritura, así que `"Ventas"`, `"ventas"` y
+`"VENTAS"` colapsan al mismo valor. Los alias están en
+`core/src/modules/acceso/domain/modulos.ts`.
+
+**Los productos nunca se reconocen por su nombre.** Cada uno tiene una unidad
+(`gal` o `caja`: qué se puede sumar) y una categoría (`combustible` o
+`aceite`: en qué pantalla aparece; el aceite va a Control de aceite y al
+valor de lubricante de Despachos). Los reportes arman sus columnas con los
+productos que tienen movimiento.
 
 **La moneda y la zona horaria viven en un solo archivo:**
 `core/src/shared/config.ts`. Ahora mismo, `es-DO` / `DOP` /

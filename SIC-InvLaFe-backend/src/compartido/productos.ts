@@ -23,3 +23,23 @@ export function ordenarColumnas(productos: Iterable<ProductoColumna>): ProductoC
           : a.unidad.localeCompare(b.unidad),
   );
 }
+
+/**
+ * Categoría de cada producto: a qué pantalla pertenece. Mismas claves que
+ * `CATEGORIAS` del frontend (`packages/core/src/shared/categorias.ts`) y que
+ * el CHECK de `productos.categoria`: si se agrega una, hay que agregarla en
+ * los tres sitios. Es independiente de la unidad: la unidad dice qué se
+ * puede sumar; la categoría, dónde aparece el producto.
+ */
+export const CATEGORIAS = ["combustible", "aceite"] as const;
+
+export type Categoria = (typeof CATEGORIAS)[number];
+
+/** La de Control de aceite y del valor de lubricante en Despachos. */
+export const CATEGORIA_ACEITE: Categoria = "aceite";
+
+export const CATEGORIA_POR_DEFECTO: Categoria = "combustible";
+
+export function esCategoria(valor: unknown): valor is Categoria {
+  return typeof valor === "string" && (CATEGORIAS as readonly string[]).includes(valor);
+}

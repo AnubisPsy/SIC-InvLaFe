@@ -4,7 +4,7 @@ import { redondearCantidad, redondearMonto, revisarImporte, sumarMontos } from "
 import { normalizar, textoONulo } from "../../../shared/texto";
 import type { FechaHoraISO, FechaISO, ID, RangoFechas } from "../../../shared/tipos";
 import type { CantidadEnUnidad } from "../../../shared/unidades";
-import type { Cliente, Producto } from "../../catalogos/domain/entidades";
+import type { Cliente, ProductoDeLinea } from "../../catalogos/domain/entidades";
 import type { Venta } from "../../ventas/domain/entidades";
 
 export const ESTADOS_COTIZACION = {
@@ -81,7 +81,7 @@ export interface LineaCotizacion {
 }
 
 export interface LineaCotizacionDetalle extends LineaCotizacion {
-  producto: Producto | null;
+  producto: ProductoDeLinea | null;
   subtotal: number;
 }
 

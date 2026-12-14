@@ -6,7 +6,7 @@ import {
   filtroBooleano,
   filtroFecha,
   filtroLimite,
-  filtroLista,
+  filtroCategoria,
   filtroTexto,
 } from "../../compartido/consultas.js";
 import { parametroDeRuta } from "../../compartido/http.js";
@@ -83,7 +83,7 @@ function filtroCompras(req: Request): FiltroCompras {
     hasta: filtroFecha(req, "hasta"),
     proveedorId: filtroTexto(req, "proveedorId"),
     productoId: filtroTexto(req, "productoId"),
-    productoIds: filtroLista(req, "productoIds"),
+    categoria: filtroCategoria(req),
     estadoPago: estado as EstadoPago | undefined,
     busqueda: filtroTexto(req, "busqueda"),
   };
@@ -167,7 +167,7 @@ rutasLotes.get("/", verLotes, async (req, res) => {
     hasta: filtroFecha(req, "hasta"),
     proveedorId: filtroTexto(req, "proveedorId"),
     productoId: filtroTexto(req, "productoId"),
-    productoIds: filtroLista(req, "productoIds"),
+    categoria: filtroCategoria(req),
     soloDisponibles: filtroBooleano(req, "soloDisponibles"),
     limite: filtroLimite(req, LIMITE_POR_DEFECTO),
   });

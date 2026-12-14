@@ -10,6 +10,7 @@ export * from "./shared/tipos";
 export * from "./shared/errores";
 export * from "./shared/numeros";
 export * from "./shared/unidades";
+export * from "./shared/categorias";
 export * from "./shared/fechas";
 export * from "./shared/texto";
 export { CONFIG_REGIONAL, CONFIG_SESION } from "./shared/config";
@@ -76,8 +77,8 @@ export type {
 
 // --- Catálogos ---------------------------------------------------------------
 export {
-  esAceite,
   type ProductoColumna,
+  type ProductoDeLinea,
   validarContacto,
   validarProducto,
   type Cliente,

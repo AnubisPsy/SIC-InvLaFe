@@ -1,7 +1,11 @@
 import {
+  CATEGORIAS,
+  CATEGORIA_POR_DEFECTO,
+  TEXTO_CATEGORIA,
   TEXTO_UNIDAD,
   UNIDADES,
   UNIDAD_GALONES,
+  categoriaDe,
   unidadDe,
   type DatosProducto,
   type Producto,
@@ -19,14 +23,16 @@ import {
 } from "../../../shared/ui";
 import { erroresDeCampo } from "../../auth/utiles/errores";
 
-const VACIO: DatosProducto = { nombre: "", unidad: UNIDAD_GALONES };
+const VACIO: DatosProducto = { nombre: "", unidad: UNIDAD_GALONES, categoria: CATEGORIA_POR_DEFECTO };
 
 const OPCIONES_UNIDAD = UNIDADES.map((unidad) => ({ valor: unidad, etiqueta: TEXTO_UNIDAD[unidad].nombre }));
+const OPCIONES_CATEGORIA = CATEGORIAS.map((categoria) => ({ valor: categoria, etiqueta: TEXTO_CATEGORIA[categoria] }));
 
 /**
- * Alta y edición de un producto del catálogo: nombre y unidad de medida. La
- * unidad no se puede cambiar si el producto ya tiene compras o cotizaciones:
- * sus cantidades quedaron registradas en la unidad actual.
+ * Alta y edición de un producto del catálogo: nombre, unidad de medida y
+ * categoría. La unidad no se puede cambiar si el producto ya tiene compras o
+ * cotizaciones: sus cantidades quedaron registradas en la unidad actual. La
+ * categoría sí, siempre: solo decide en qué pantalla aparece.
  */
 export function ModalProducto({
   abierto,
@@ -51,7 +57,9 @@ export function ModalProducto({
 
   useEffect(() => {
     if (!abierto) return;
-    setFormulario(producto ? { nombre: producto.nombre, unidad: producto.unidad } : VACIO);
+    setFormulario(
+      producto ? { nombre: producto.nombre, unidad: producto.unidad, categoria: producto.categoria } : VACIO,
+    );
   }, [abierto, producto]);
 
   function alGuardar() {
@@ -70,7 +78,11 @@ export function ModalProducto({
     // Un Enter repetido mientras se guarda no envía otra vez.
     if (mutacion.isPending) return;
 
-    const datos: DatosProducto = { nombre: formulario.nombre, unidad: formulario.unidad };
+    const datos: DatosProducto = {
+      nombre: formulario.nombre,
+      unidad: formulario.unidad,
+      categoria: formulario.categoria,
+    };
 
     if (producto) {
       actualizar.mutate({ id: producto.id, datos }, { onSuccess: alGuardar });
@@ -136,6 +148,25 @@ export function ModalProducto({
               error={Boolean(campos.unidad)}
               onChange={(evento) =>
                 setFormulario((f) => ({ ...f, unidad: unidadDe(evento.target.value) }))
+              }
+            />
+          )}
+        </Campo>
+
+        <Campo
+          etiqueta="Categoría"
+          requerido
+          error={campos.categoria}
+          ayuda="Los productos de aceite aparecen en Control de aceite y en el valor de lubricante de Despachos. Se puede cambiar aunque el producto tenga compras."
+        >
+          {(props) => (
+            <Selector
+              {...props}
+              value={formulario.categoria}
+              opciones={OPCIONES_CATEGORIA}
+              error={Boolean(campos.categoria)}
+              onChange={(evento) =>
+                setFormulario((f) => ({ ...f, categoria: categoriaDe(evento.target.value) }))
               }
             />
           )}

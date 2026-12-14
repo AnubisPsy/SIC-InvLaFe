@@ -1,4 +1,5 @@
 import { ErrorConflicto, ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
+import { CATEGORIAS, CATEGORIA_POR_DEFECTO, esCategoria, type Categoria } from "../../compartido/productos.js";
 import { UNIDADES, esUnidad, type Unidad } from "../../compartido/unidades.js";
 import { esObjetoPlano, esTelefonoValido, textoONulo } from "../../compartido/validacion.js";
 import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
@@ -16,7 +17,7 @@ export interface DefinicionCatalogo {
   etiqueta: string;
   /** Si el registro lleva teléfono (clientes y proveedores sí, productos no). */
   conTelefono: boolean;
-  /** Si el registro lleva unidad de medida (solo productos). */
+  /** Si el registro lleva unidad de medida y categoría (solo productos). */
   conUnidad?: boolean;
 }
 
@@ -46,6 +47,7 @@ export interface Registro {
   telefono?: string | null;
   creadoEn?: string;
   unidad?: Unidad;
+  categoria?: Categoria;
   /** Solo productos: si ya tiene compras o cotizaciones (su unidad queda fija). */
   conHistorial?: boolean;
 }
@@ -57,12 +59,13 @@ interface Fila {
   telefono?: string | null;
   creado_en?: string;
   unidad?: Unidad;
+  categoria?: Categoria;
   con_historial?: number | boolean;
 }
 
 function columnas(def: DefinicionCatalogo): string {
   if (def.conTelefono) return "id, nombre, telefono, creado_en";
-  return def.conUnidad ? "id, nombre, unidad" : "id, nombre";
+  return def.conUnidad ? "id, nombre, unidad, categoria" : "id, nombre";
 }
 
 /**
@@ -91,7 +94,13 @@ function aRegistro(def: DefinicionCatalogo, fila: Fila): Registro {
     return { id, nombre: fila.nombre, telefono: fila.telefono ?? null, creadoEn: fila.creado_en ?? "" };
   }
   if (!def.conUnidad) return { id, nombre: fila.nombre };
-  return { id, nombre: fila.nombre, unidad: fila.unidad ?? "gal", conHistorial: Boolean(fila.con_historial) };
+  return {
+    id,
+    nombre: fila.nombre,
+    unidad: fila.unidad ?? "gal",
+    categoria: fila.categoria ?? CATEGORIA_POR_DEFECTO,
+    conHistorial: Boolean(fila.con_historial),
+  };
 }
 
 /** Datos que se pueden escribir, ya validados. */
@@ -103,6 +112,13 @@ export interface DatosCatalogo {
    * de la columna); al editar, sin unidad se conserva la que tiene.
    */
   unidad?: Unidad;
+  /**
+   * Solo productos. Al crear, sin categoría queda en 'combustible'; al editar,
+   * sin categoría se conserva la que tiene. Se puede cambiar aunque el
+   * producto tenga historial: no reinterpreta ninguna cantidad, solo decide
+   * dónde aparece.
+   */
+  categoria?: Categoria;
 }
 
 /** Mismas reglas que `validarContacto` y `validarProducto` del frontend. */
@@ -131,11 +147,17 @@ export function validarDatos(def: DefinicionCatalogo, cuerpo: unknown): DatosCat
     else campos.unidad = `Elige una unidad válida: ${UNIDADES.join(" o ")}.`;
   }
 
+  let categoria: Categoria | undefined;
+  if (def.conUnidad && cuerpo.categoria !== undefined && cuerpo.categoria !== null) {
+    if (esCategoria(cuerpo.categoria)) categoria = cuerpo.categoria;
+    else campos.categoria = `Elige una categoría válida: ${CATEGORIAS.join(" o ")}.`;
+  }
+
   if (Object.keys(campos).length > 0) {
     throw new ErrorValidacion(`Revisa los datos del ${def.etiqueta}.`, campos);
   }
 
-  return { nombre, telefono, ...(unidad ? { unidad } : {}) };
+  return { nombre, telefono, ...(unidad ? { unidad } : {}), ...(categoria ? { categoria } : {}) };
 }
 
 export async function listar(def: DefinicionCatalogo): Promise<Registro[]> {
@@ -165,8 +187,8 @@ export async function crear(def: DefinicionCatalogo, datos: DatosCatalogo): Prom
       )
     : def.conUnidad
     ? await consultarUno<Fila>(
-        `insert into ${def.tabla} (nombre, unidad) output ${columnasInsertadas(def)} values ($1, $2)`,
-        [datos.nombre, datos.unidad ?? "gal"],
+        `insert into ${def.tabla} (nombre, unidad, categoria) output ${columnasInsertadas(def)} values ($1, $2, $3)`,
+        [datos.nombre, datos.unidad ?? "gal", datos.categoria ?? CATEGORIA_POR_DEFECTO],
         `crear el ${def.etiqueta}`,
       )
     : await consultarUno<Fila>(
@@ -182,7 +204,7 @@ export async function actualizar(
   id: string,
   datos: DatosCatalogo,
 ): Promise<Registro> {
-  if (def.conUnidad && datos.unidad) return actualizarProducto(def, id, datos, datos.unidad);
+  if (def.conUnidad) return actualizarProducto(def, id, datos);
   const fila = def.conTelefono
     ? await consultarUno<Fila>(
         `update ${def.tabla} set nombre = $1, telefono = $2
@@ -205,26 +227,37 @@ export const MENSAJE_UNIDAD_CON_HISTORIAL =
   "en la unidad actual. Si de verdad cambió la forma de medirlo, crea un producto nuevo.";
 
 /**
- * Nombre y unidad de un producto. La unidad solo cambia si el producto todavía
- * no tiene compras (lotes) ni cotizaciones: sus cantidades se anotaron en la
- * unidad de entonces, y cambiarla las reinterpretaría todas. Se revisa y se
- * escribe en una sola sentencia, para que una compra registrada en medio no
- * se cuele.
+ * Nombre, unidad y categoría de un producto; sin unidad o sin categoría se
+ * conserva la que tiene. La unidad solo cambia si el producto todavía no tiene
+ * compras (lotes) ni cotizaciones: sus cantidades se anotaron en la unidad de
+ * entonces, y cambiarla las reinterpretaría todas. Se revisa y se escribe en
+ * una sola sentencia, para que una compra registrada en medio no se cuele. La
+ * categoría cambia siempre: solo decide en qué pantalla aparece.
  */
-async function actualizarProducto(
-  def: DefinicionCatalogo,
-  id: string,
-  datos: DatosCatalogo,
-  unidad: Unidad,
-): Promise<Registro> {
+async function actualizarProducto(def: DefinicionCatalogo, id: string, datos: DatosCatalogo): Promise<Registro> {
+  // Solo las columnas que llegaron: un parámetro nulo sin tipo llega a SQL
+  // Server como bit, e `isnull(@p, unidad)` convertiría la unidad a bit.
+  const valores: unknown[] = [datos.nombre, id];
+  const asignaciones = ["nombre = $1"];
+  let candadoUnidad = "";
+  if (datos.unidad) {
+    valores.push(datos.unidad);
+    const marcador = `$${valores.length}`;
+    asignaciones.push(`unidad = ${marcador}`);
+    candadoUnidad = `
+       and (unidad = ${marcador}
+            or (not exists (select 1 from lotes_compra l where l.producto_id = $2)
+                and not exists (select 1 from cotizacion_items ci where ci.producto_id = $2)))`;
+  }
+  if (datos.categoria) {
+    valores.push(datos.categoria);
+    asignaciones.push(`categoria = $${valores.length}`);
+  }
   const fila = await consultarUno<Fila>(
-    `update ${def.tabla} set nombre = $1, unidad = $2
+    `update ${def.tabla} set ${asignaciones.join(", ")}
      output ${columnasInsertadas(def)}
-     where id = $3
-       and (unidad = $2
-            or (not exists (select 1 from lotes_compra l where l.producto_id = $3)
-                and not exists (select 1 from cotizacion_items ci where ci.producto_id = $3)))`,
-    [datos.nombre, unidad, id],
+     where id = $2${candadoUnidad}`,
+    valores,
     `actualizar el ${def.etiqueta}`,
   );
   if (fila) return (await obtener(def, id)) ?? aRegistro(def, fila);

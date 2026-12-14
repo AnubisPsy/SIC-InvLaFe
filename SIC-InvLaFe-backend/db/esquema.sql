@@ -98,7 +98,14 @@ CREATE TABLE dbo.productos (
     -- No cambia una vez que el producto tiene compras o cotizaciones.
     unidad VARCHAR(10) NOT NULL
         CONSTRAINT productos_unidad_df DEFAULT 'gal'
-        CONSTRAINT productos_unidad_check CHECK (unidad IN ('gal', 'caja'))
+        CONSTRAINT productos_unidad_check CHECK (unidad IN ('gal', 'caja')),
+    -- A qué pantalla pertenece: 'aceite' va a Control de aceite y al valor de
+    -- lubricante de Despachos; lo demás es combustible. Es independiente de la
+    -- unidad (un producto en cajas no siempre es aceite) y se puede cambiar
+    -- aunque tenga historial: no reinterpreta ninguna cantidad.
+    categoria VARCHAR(20) NOT NULL
+        CONSTRAINT productos_categoria_df DEFAULT 'combustible'
+        CONSTRAINT productos_categoria_check CHECK (categoria IN ('combustible', 'aceite'))
 );
 
 /* ---------- Compras ---------- */
