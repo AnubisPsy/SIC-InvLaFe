@@ -1,5 +1,6 @@
 import { Box, Skeleton, Stack, TableCell, TableRow } from "@mui/material";
 import { ALTO_ELEMENTO_LISTA } from "./medidas";
+import { OCULTO_A_LA_VISTA } from "./ocultoALaVista";
 
 /**
  * Esqueletos con la forma de lo que viene.
@@ -59,14 +60,7 @@ function TextoOculto({ children }: { children: string }) {
   return (
     <Box
       component="span"
-      sx={{
-        position: "absolute",
-        width: 1,
-        height: 1,
-        overflow: "hidden",
-        clip: "rect(0 0 0 0)",
-        whiteSpace: "nowrap",
-      }}
+      sx={OCULTO_A_LA_VISTA}
     >
       {children}
     </Box>

@@ -6,16 +6,7 @@ import { agruparPorGrupo, NAVEGACION, RUTA_INICIO } from "../app/navegacion";
 import { useBarraLateral } from "../contextos/BarraLateralContexto";
 import { Marca } from "./Marca";
 import { ALTURA_ENCABEZADO, ANCHO_COLAPSADA, ANCHO_EXPANDIDA } from "./medidas";
-
-/** Oculto a la vista pero presente para el lector de pantalla. */
-const VISUALMENTE_OCULTO = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
+import { OCULTO_A_LA_VISTA } from "../shared/ui/ocultoALaVista";
 
 /**
  * Menú de escritorio y tableta. En el teléfono no se muestra: lo sustituye la
@@ -110,7 +101,7 @@ export function BarraLateral() {
                       color: "text.secondary",
                       whiteSpace: "nowrap",
                     }
-                  : VISUALMENTE_OCULTO
+                  : OCULTO_A_LA_VISTA
               }
             >
               {grupo.etiqueta}
