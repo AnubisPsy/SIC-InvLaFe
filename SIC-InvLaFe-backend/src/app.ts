@@ -121,17 +121,31 @@ export function crearApp(): Express {
    * `/ventas` al recargar la página, que de otro modo serían un 404 porque
    * el servidor no tiene ese archivo.
    *
-   * Nunca intercepta `/api/...`: lo que no encuentre ahí sigue de largo
+   * Nunca intercepta `/api` ni `/api/...`: lo que no encuentre ahí sigue de largo
    * hasta `rutaNoEncontrada`, que responde el mismo 404 en JSON de siempre.
    */
   if (entorno.frontendDist) {
     const distDir = entorno.frontendDist;
-    app.use(express.static(distDir));
+
+    // Vite pone en `assets/` los archivos con un hash en el nombre: su
+    // contenido nunca cambia, así que el navegador puede guardarlos un año sin
+    // volver a preguntar. `index.html` es lo contrario: siempre se revalida,
+    // para que tras un despliegue se cargue el que apunta a los assets nuevos.
+    app.use(
+      "/assets",
+      express.static(path.join(distDir, "assets"), {
+        immutable: true,
+        maxAge: "1y",
+      }),
+    );
+    app.use(express.static(distDir, { index: false }));
     app.use((req, res, next) => {
-      if (req.method !== "GET" || req.path.startsWith("/api/")) {
+      const esApi = req.path === "/api" || req.path.startsWith("/api/");
+      if ((req.method !== "GET" && req.method !== "HEAD") || esApi) {
         next();
         return;
       }
+      res.setHeader("Cache-Control", "no-cache");
       res.sendFile(path.join(distDir, "index.html"));
     });
   }
