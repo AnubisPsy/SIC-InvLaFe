@@ -1,4 +1,8 @@
-import { ErrorNoEncontrado, ErrorValidacion } from "../../compartido/errores.js";
+import {
+  ErrorConflicto,
+  ErrorNoEncontrado,
+  ErrorValidacion,
+} from "../../compartido/errores.js";
 import { esObjetoPlano } from "../../compartido/validacion.js";
 import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
 import {
@@ -7,6 +11,8 @@ import {
   type FilaModulo,
   type FilaPermisoRol,
 } from "../../infraestructura/db/filas.js";
+import { exigirQueQuedeAdministrador, rolesAdministradores } from "../acceso/administradores.js";
+import { claveDeModulo } from "../acceso/modulos.js";
 
 // --- Formas que devuelve la API (iguales a las entidades del frontend) -------
 
@@ -73,6 +79,64 @@ export async function obtenerRol(id: string): Promise<Rol | null> {
   return fila ? aRol(fila) : null;
 }
 
+/** Rol del directorio: con cuántos usuarios y módulos cuenta. */
+export interface RolDirectorio extends Rol {
+  /** Usuarios asignados, activos o no: cualquiera impide borrar el rol. */
+  usuarios: number;
+  usuariosActivos: number;
+  /** Módulos de la aplicación que el rol puede ver. */
+  modulos: number;
+  /** Puede ver y editar «Usuarios y roles». */
+  administra: boolean;
+}
+
+/**
+ * Los roles con sus cifras, para la lista de la pantalla. Los módulos se
+ * cuentan por clave de la aplicación, igual que los permisos efectivos: dos
+ * filas de `modulos` que casan con el mismo módulo cuentan una vez, y las que
+ * no casan con ninguno no cuentan.
+ */
+export async function directorioRoles(): Promise<RolDirectorio[]> {
+  const [roles, usuarios, modulos, permisos, administran] = await Promise.all([
+    listarRoles(),
+    consultar<{ rol_id: number | string; usuarios: number; activos: number }>(
+      `select rol_id, count(*) as usuarios, sum(case when activo = 1 then 1 else 0 end) as activos
+         from usuarios
+        where rol_id is not null
+        group by rol_id`,
+      [],
+      "contar los usuarios de cada rol",
+    ),
+    consultar<FilaModulo>("select id, nombre from modulos", [], "cargar los módulos"),
+    consultar<{ rol_id: number | string; modulo_id: number | string }>(
+      "select rol_id, modulo_id from permisos_rol where puede_ver = 1",
+      [],
+      "cargar los permisos de los roles",
+    ),
+    rolesAdministradores(),
+  ]);
+
+  const porRol = new Map(usuarios.map((fila) => [aId(fila.rol_id), fila]));
+  const claveDeId = new Map(modulos.map((fila) => [aId(fila.id), claveDeModulo(fila.nombre)]));
+  const visibles = new Map<string, Set<string>>();
+  for (const permiso of permisos) {
+    const clave = claveDeId.get(aId(permiso.modulo_id));
+    if (!clave) continue;
+    const rolId = aId(permiso.rol_id);
+    const conjunto = visibles.get(rolId) ?? new Set<string>();
+    conjunto.add(clave);
+    visibles.set(rolId, conjunto);
+  }
+
+  return roles.map((rol) => ({
+    ...rol,
+    usuarios: porRol.get(rol.id)?.usuarios ?? 0,
+    usuariosActivos: porRol.get(rol.id)?.activos ?? 0,
+    modulos: visibles.get(rol.id)?.size ?? 0,
+    administra: administran.has(rol.id),
+  }));
+}
+
 export function validarNombreRol(cuerpo: unknown): string {
   const nombre =
     esObjetoPlano(cuerpo) && typeof cuerpo.nombre === "string" ? cuerpo.nombre.trim() : "";
@@ -84,7 +148,22 @@ export function validarNombreRol(cuerpo: unknown): string {
   return nombre;
 }
 
+/** El nombre es único en la base; se avisa antes, en el campo, y no con un 409 genérico. */
+async function exigirNombreLibre(nombre: string, excluyendoId?: string): Promise<void> {
+  const fila = await consultarUno(
+    "select top (1) 1 as existe from roles where nombre = $1 and id is distinct from $2",
+    [nombre, excluyendoId ?? null],
+    "comprobar si el nombre del rol ya existe",
+  );
+  if (fila) {
+    throw new ErrorValidacion("Ya existe un rol con ese nombre.", {
+      nombre: "Ya hay un rol con este nombre. Elige otro.",
+    });
+  }
+}
+
 export async function crearRol(nombre: string): Promise<Rol> {
+  await exigirNombreLibre(nombre);
   const fila = await consultarUno<FilaRol>(
     "insert into roles (nombre) output inserted.id, inserted.nombre, inserted.creado_en values ($1)",
     [nombre],
@@ -94,6 +173,7 @@ export async function crearRol(nombre: string): Promise<Rol> {
 }
 
 export async function actualizarRol(id: string, nombre: string): Promise<Rol> {
+  await exigirNombreLibre(nombre, id);
   const fila = await consultarUno<FilaRol>(
     "update roles set nombre = $1 output inserted.id, inserted.nombre, inserted.creado_en where id = $2",
     [nombre, id],
@@ -103,8 +183,23 @@ export async function actualizarRol(id: string, nombre: string): Promise<Rol> {
   return aRol(fila);
 }
 
-/** Si el rol tiene usuarios, la base lo impide y responde con un 409. */
+/**
+ * Un rol con usuarios no se borra: se quedarían sin permisos. Se responde
+ * 409 diciendo cuántos lo tienen, en vez del error genérico de la base.
+ */
 export async function eliminarRol(id: string): Promise<void> {
+  const rol = await obtenerRol(id);
+  if (!rol) throw new ErrorNoEncontrado("No se encontró el rol.");
+
+  const usuarios = await contarUsuariosDelRol(id);
+  if (usuarios > 0) {
+    throw new ErrorConflicto(
+      `No se puede eliminar el rol «${rol.nombre}»: ` +
+        (usuarios === 1 ? "lo tiene 1 usuario" : `lo tienen ${usuarios} usuarios`) +
+        ". Asígnales otro rol antes de eliminarlo.",
+    );
+  }
+
   const borradas = await consultar(
     "delete from roles output deleted.id where id = $1",
     [id],
@@ -182,6 +277,8 @@ export async function guardarPermisosDelRol(
   rolId: string,
   permisos: readonly PermisoEditable[],
 ): Promise<PermisoRol[]> {
+  if (!(await obtenerRol(rolId))) throw new ErrorNoEncontrado("No se encontró el rol.");
+
   return transaccion(async (cliente) => {
     await consultar("delete from permisos_rol where rol_id = $1", [rolId], "guardar los permisos del rol", cliente);
 
@@ -201,6 +298,13 @@ export async function guardarPermisosDelRol(
       );
       if (fila) guardadas.push(aPermisoRol(fila));
     }
+
+    await exigirQueQuedeAdministrador(
+      cliente,
+      "No se pueden guardar estos permisos: nadie podría administrar usuarios y roles. " +
+        "Deja «Ver» y «Editar» en «Usuarios y roles» para este rol, o da antes ese " +
+        "acceso a otro rol con usuarios activos.",
+    );
     return guardadas;
   }, "guardar los permisos del rol");
 }
