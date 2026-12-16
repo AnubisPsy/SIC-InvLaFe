@@ -1,9 +1,18 @@
 import type { ID } from "../../../shared/tipos";
-import type { DatosRol, DatosUsuario, Rol, Usuario, UsuarioDetalle } from "./entidades";
+import type {
+  DatosRol,
+  DatosUsuario,
+  DirectorioUsuarios,
+  Rol,
+  RolDirectorio,
+  Usuario,
+  UsuarioDetalle,
+} from "./entidades";
 import type { Modulo } from "./modulos";
 import type { PermisoEditable, PermisoRol } from "./permisos";
 
 export interface RepositorioUsuarios {
+  directorio(): Promise<DirectorioUsuarios>;
   listar(): Promise<UsuarioDetalle[]>;
   obtener(id: ID): Promise<UsuarioDetalle | null>;
   /** Resuelve el usuario del sistema a partir del email de la sesión de Auth. */
@@ -15,6 +24,7 @@ export interface RepositorioUsuarios {
 }
 
 export interface RepositorioRoles {
+  directorio(): Promise<RolDirectorio[]>;
   listar(): Promise<Rol[]>;
   obtener(id: ID): Promise<Rol | null>;
   crear(datos: DatosRol): Promise<Rol>;

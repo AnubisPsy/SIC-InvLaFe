@@ -26,15 +26,7 @@ export function UsuariosRoles() {
         direction="row"
         role="tablist"
         aria-label="Secciones de administración"
-        sx={{
-          display: "inline-flex",
-          mb: 3,
-          borderRadius: 3,
-          border: 1,
-          borderColor: "divider",
-          bgcolor: "background.paper",
-          p: 0.5,
-        }}
+        sx={{ mb: 3, gap: 1, borderBottom: 1, borderColor: "divider" }}
       >
         {PESTANAS.map(({ clave, etiqueta, icono: Icono }) => (
           <Box
@@ -44,28 +36,26 @@ export function UsuariosRoles() {
             role="tab"
             aria-selected={pestana === clave}
             onClick={() => setPestana(clave)}
-            sx={[
-              {
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-                border: 0,
-                cursor: "pointer",
-                borderRadius: 2,
-                px: 2,
-                py: 1,
-                fontSize: 14,
-                fontWeight: 500,
-                transition: "background-color 0.15s, color 0.15s",
-              },
-              pestana === clave
-                ? { bgcolor: "primary.500", color: "primary.contrastText", boxShadow: 1 }
-                : {
-                    bgcolor: "transparent",
-                    color: "text.secondary",
-                    "&:hover": { bgcolor: "action.hover" },
-                  },
-            ]}
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flex: { xs: 1, sm: "0 0 auto" },
+              gap: 1,
+              minHeight: 44,
+              px: 1.5,
+              mb: "-1px",
+              border: 0,
+              borderBottom: 2,
+              borderColor: pestana === clave ? "primary.main" : "transparent",
+              bgcolor: "transparent",
+              cursor: "pointer",
+              fontFamily: "inherit",
+              fontSize: 14,
+              fontWeight: 500,
+              color: pestana === clave ? "primary.main" : "text.secondary",
+              "&:hover": { color: "primary.main" },
+            }}
           >
             <Icono size={16} aria-hidden />
             {etiqueta}

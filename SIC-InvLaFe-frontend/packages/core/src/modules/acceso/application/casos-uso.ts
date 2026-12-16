@@ -6,6 +6,8 @@ import type {
   Rol,
   Usuario,
   UsuarioDetalle,
+  DirectorioUsuarios,
+  RolDirectorio,
 } from "../domain/entidades";
 import { validarRol, validarUsuario } from "../domain/entidades";
 import type { ClaveModulo, Modulo } from "../domain/modulos";
@@ -33,6 +35,8 @@ export interface MatrizPermisos {
 
 export interface CasosUsoAcceso {
   listarUsuarios(): Promise<UsuarioDetalle[]>;
+  directorioUsuarios(): Promise<DirectorioUsuarios>;
+  directorioRoles(): Promise<RolDirectorio[]>;
   crearUsuario(datos: DatosUsuario): Promise<Usuario>;
   actualizarUsuario(id: ID, datos: DatosUsuario): Promise<Usuario>;
   cambiarActivoUsuario(id: ID, activo: boolean): Promise<Usuario>;
@@ -59,6 +63,8 @@ export function crearCasosUsoAcceso(deps: {
 
   return {
     listarUsuarios: () => usuarios.listar(),
+    directorioUsuarios: () => usuarios.directorio(),
+    directorioRoles: () => roles.directorio(),
     // Crear exige contraseña porque también se crea la cuenta de acceso;
     // editar la acepta vacía, que significa "deja la que tiene".
     crearUsuario: (datos) =>

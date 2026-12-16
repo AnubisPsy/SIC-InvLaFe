@@ -1,7 +1,15 @@
 import type { ClienteApi } from "../../../infrastructure/http/cliente";
 import { conFiltros, id } from "../../../infrastructure/http/consulta";
 import type { ID } from "../../../shared/tipos";
-import type { DatosRol, DatosUsuario, Rol, Usuario, UsuarioDetalle } from "../domain/entidades";
+import type {
+  DatosRol,
+  DatosUsuario,
+  DirectorioUsuarios,
+  Rol,
+  RolDirectorio,
+  Usuario,
+  UsuarioDetalle,
+} from "../domain/entidades";
 import { claveDeModulo, type Modulo } from "../domain/modulos";
 import type { PermisoEditable, PermisoRol } from "../domain/permisos";
 import type {
@@ -34,6 +42,12 @@ function cuerpoUsuario(datos: DatosUsuario) {
 
 export function crearRepositorioUsuarios(api: ClienteApi): RepositorioUsuarios {
   return {
+    directorio() {
+      return api.solicitar<DirectorioUsuarios>("/api/usuarios/directorio", {
+        contexto: "cargar los usuarios",
+      });
+    },
+
     async listar() {
       const r = await api.solicitar<{ usuarios: UsuarioDetalle[] }>("/api/usuarios", {
         contexto: "cargar los usuarios",
@@ -95,6 +109,13 @@ export function crearRepositorioUsuarios(api: ClienteApi): RepositorioUsuarios {
 
 export function crearRepositorioRoles(api: ClienteApi): RepositorioRoles {
   return {
+    async directorio() {
+      const r = await api.solicitar<{ roles: RolDirectorio[] }>("/api/roles/directorio", {
+        contexto: "cargar los roles",
+      });
+      return r.roles;
+    },
+
     async listar() {
       const r = await api.solicitar<{ roles: Rol[] }>("/api/roles", { contexto: "cargar los roles" });
       return r.roles;

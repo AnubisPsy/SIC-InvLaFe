@@ -299,10 +299,13 @@ export function Casilla({
   etiqueta,
   disabled,
   className,
+  nombreAccesible,
 }: {
   checked: boolean;
   onChange: (valor: boolean) => void;
   etiqueta?: ReactNode;
+  /** Para casillas sin etiqueta visible, como las de una tabla. */
+  nombreAccesible?: string;
   disabled?: boolean;
   className?: string;
 }) {
@@ -314,6 +317,7 @@ export function Casilla({
         <Checkbox
           checked={checked}
           onChange={(evento) => onChange(evento.target.checked)}
+          slotProps={nombreAccesible ? { input: { "aria-label": nombreAccesible } } : undefined}
         />
       }
       label={etiqueta}
