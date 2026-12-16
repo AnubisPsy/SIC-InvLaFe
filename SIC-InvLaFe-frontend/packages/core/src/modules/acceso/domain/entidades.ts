@@ -40,6 +40,33 @@ export interface UsuarioDetalle extends Usuario {
   rol: Rol | null;
 }
 
+/** Usuario del directorio: además, si puede administrar usuarios y roles. */
+export interface UsuarioDirectorio extends UsuarioDetalle {
+  administrador: boolean;
+}
+
+export interface DirectorioUsuarios {
+  usuarios: UsuarioDirectorio[];
+  resumen: {
+    total: number;
+    activos: number;
+    inactivos: number;
+    /** Activos que todavía deben cambiar la contraseña asignada. */
+    debenCambiarContrasena: number;
+    /** Activos que pueden administrar usuarios y roles. */
+    administradores: number;
+  };
+}
+
+/** Rol del directorio, con las cifras que calcula el backend. */
+export interface RolDirectorio extends Rol {
+  usuarios: number;
+  usuariosActivos: number;
+  /** Módulos de la aplicación que el rol puede ver. */
+  modulos: number;
+  administra: boolean;
+}
+
 export interface DatosUsuario {
   nombre: string;
   correo: string;

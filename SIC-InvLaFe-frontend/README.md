@@ -160,6 +160,10 @@ lista completa. Un registro con movimientos no se puede eliminar, y la pantalla
 lo explica antes de intentarlo. Los desplegables de las demás pantallas siguen
 usando la lista simple.
 
+**Usuarios y roles** usa `/api/usuarios/directorio` y `/api/roles/directorio`.
+Un rol con usuarios no se puede eliminar, y el backend no deja el sistema sin
+administrador.
+
 **La moneda y la zona horaria viven en un solo archivo:**
 `core/src/shared/config.ts`. Ahora mismo, `es-DO` / `DOP` /
 `America/Santo_Domingo`.

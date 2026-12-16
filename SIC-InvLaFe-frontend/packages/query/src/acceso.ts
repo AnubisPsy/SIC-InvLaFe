@@ -16,6 +16,24 @@ export function useUsuarios() {
   });
 }
 
+export function useDirectorioUsuarios() {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.acceso.directorioUsuarios,
+    queryFn: () => core.acceso.directorioUsuarios(),
+    staleTime: 0,
+  });
+}
+
+export function useDirectorioRoles() {
+  const core = useCore();
+  return useQuery({
+    queryKey: claves.acceso.directorioRoles,
+    queryFn: () => core.acceso.directorioRoles(),
+    staleTime: 0,
+  });
+}
+
 export function useRoles() {
   const core = useCore();
   return useQuery({
@@ -50,7 +68,7 @@ export function useCrearUsuario() {
   return useMutation({
     mutationFn: (datos: DatosUsuario) => core.acceso.crearUsuario(datos),
     onSuccess: () => {
-      clienteQuery.invalidateQueries({ queryKey: claves.acceso.usuarios });
+      clienteQuery.invalidateQueries({ queryKey: claves.acceso.todo });
     },
   });
 }
@@ -63,7 +81,7 @@ export function useActualizarUsuario() {
     mutationFn: ({ id, datos }: { id: ID; datos: DatosUsuario }) =>
       core.acceso.actualizarUsuario(id, datos),
     onSuccess: () => {
-      clienteQuery.invalidateQueries({ queryKey: claves.acceso.usuarios });
+      clienteQuery.invalidateQueries({ queryKey: claves.acceso.todo });
       // Si el usuario editado es el que está logueado, su rol pudo cambiar.
       clienteQuery.invalidateQueries({ queryKey: claves.sesion });
     },
@@ -78,7 +96,7 @@ export function useCambiarActivoUsuario() {
     mutationFn: ({ id, activo }: { id: ID; activo: boolean }) =>
       core.acceso.cambiarActivoUsuario(id, activo),
     onSuccess: () => {
-      clienteQuery.invalidateQueries({ queryKey: claves.acceso.usuarios });
+      clienteQuery.invalidateQueries({ queryKey: claves.acceso.todo });
       clienteQuery.invalidateQueries({ queryKey: claves.sesion });
     },
   });
@@ -91,7 +109,7 @@ export function useEliminarUsuario() {
   return useMutation({
     mutationFn: (id: ID) => core.acceso.eliminarUsuario(id),
     onSuccess: () => {
-      clienteQuery.invalidateQueries({ queryKey: claves.acceso.usuarios });
+      clienteQuery.invalidateQueries({ queryKey: claves.acceso.todo });
     },
   });
 }

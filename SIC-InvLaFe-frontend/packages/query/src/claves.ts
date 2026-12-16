@@ -80,6 +80,8 @@ export const claves = {
     todo: ["acceso"] as const,
     usuarios: ["acceso", "usuarios"] as const,
     roles: ["acceso", "roles"] as const,
+    directorioUsuarios: ["acceso", "usuarios", "directorio"] as const,
+    directorioRoles: ["acceso", "roles", "directorio"] as const,
     modulos: ["acceso", "modulos"] as const,
     matrizPermisos: (rolId: ID) => ["acceso", "matriz-permisos", rolId] as const,
   },

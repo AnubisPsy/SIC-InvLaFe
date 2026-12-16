@@ -7,14 +7,14 @@ import {
   type AccionesPermitidas,
   type ID,
   type PermisoEditable,
-  type Rol,
+  type RolDirectorio,
 } from "@invlafe/core";
 import {
   useCrearRol,
+  useDirectorioRoles,
   useEliminarRol,
   useGuardarPermisos,
   useMatrizPermisos,
-  useRoles,
 } from "@invlafe/query";
 import { alpha, Box, Stack, Typography } from "@mui/material";
 import { Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
@@ -30,6 +30,7 @@ import {
   Cuerpo,
   Entrada,
   Fila,
+  Insignia,
   Modal,
   ModalConfirmacion,
   Tabla,
@@ -44,11 +45,12 @@ import { erroresDeCampo } from "../../auth/utiles/errores";
 
 export function PanelRoles() {
   const [rolSeleccionado, setRolSeleccionado] = useState<ID | null>(null);
-  const [aEliminar, setAEliminar] = useState<Rol | null>(null);
+  const [aEliminar, setAEliminar] = useState<RolDirectorio | null>(null);
+  const [enUso, setEnUso] = useState<RolDirectorio | null>(null);
 
   const permisos = usePuede(MODULOS.USUARIOS_ROLES);
   const modalRol = useModal();
-  const roles = useRoles();
+  const roles = useDirectorioRoles();
   const eliminar = useAccion(useEliminarRol(), { exito: "Rol eliminado" });
   const cerrarEliminar = () => {
     setAEliminar(null);
@@ -87,6 +89,12 @@ export function PanelRoles() {
       >
         {roles.isPending ? (
           <Cargador etiqueta="Cargando roles…" />
+        ) : roles.error ? (
+          <Box sx={{ p: 2 }}>
+            <Alerta tipo="error" titulo="No se pudieron cargar los roles">
+              <MensajeError error={roles.error} />
+            </Alerta>
+          </Box>
         ) : roles.data && roles.data.length > 0 ? (
           <Stack component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
             {roles.data.map((rol) => (
@@ -133,13 +141,18 @@ export function PanelRoles() {
                   ]}
                 >
                   {rol.nombre}
+                  <Box component="span" sx={{ display: "block", fontSize: 12, fontWeight: 400, color: "text.secondary" }}>
+                    {rol.usuarios === 1 ? "1 usuario" : `${rol.usuarios} usuarios`} ·{" "}
+                    {rol.modulos === 1 ? "1 módulo" : `${rol.modulos} módulos`}
+                  </Box>
                 </Box>
+                {rol.administra && <Insignia color="primario">Administra</Insignia>}
                 {permisos.eliminar && (
                   <Boton
                     variante="fantasma"
                     tamano="sm"
                     aria-label={`Eliminar rol ${rol.nombre}`}
-                    onClick={() => setAEliminar(rol)}
+                    onClick={() => (rol.usuarios > 0 ? setEnUso(rol) : setAEliminar(rol))}
                     iconoInicio={
                       <Box component="span" sx={{ display: "flex", color: "error.500" }}>
                         <Trash2 size={16} color="currentColor" aria-hidden />
@@ -158,7 +171,7 @@ export function PanelRoles() {
       </Tarjeta>
 
       {rolSeleccionado ? (
-        <MatrizPermisos rolId={rolSeleccionado} puedeEditar={permisos.editar} />
+        <MatrizPermisos key={rolSeleccionado} rolId={rolSeleccionado} puedeEditar={permisos.editar} />
       ) : (
         <Tarjeta>
           <Typography sx={{ py: 4, textAlign: "center", fontSize: 14, color: "text.secondary" }}>
@@ -168,6 +181,19 @@ export function PanelRoles() {
       )}
 
       <ModalRol abierto={modalRol.abierto} alCerrar={modalRol.cerrar} />
+
+      <Modal
+        abierto={Boolean(enUso)}
+        alCerrar={() => setEnUso(null)}
+        titulo="No se puede eliminar el rol"
+        acciones={<Boton onClick={() => setEnUso(null)}>Entendido</Boton>}
+      >
+        <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
+          <strong>{enUso?.nombre}</strong>{" "}
+          {enUso?.usuarios === 1 ? "lo tiene 1 usuario" : `lo tienen ${enUso?.usuarios} usuarios`}.
+          Asígnales otro rol antes de eliminarlo.
+        </Typography>
+      </Modal>
 
       <ModalConfirmacion
         abierto={Boolean(aEliminar)}
@@ -188,8 +214,8 @@ export function PanelRoles() {
         }}
       >
         <Typography sx={{ fontSize: 14, color: "text.secondary" }}>
-          Se eliminará el rol <strong>{aEliminar?.nombre}</strong> y sus permisos.
-          No es posible si todavía hay usuarios con ese rol asignado.
+          Se eliminará el rol <strong>{aEliminar?.nombre}</strong> y sus permisos. No tiene
+          usuarios asignados.
         </Typography>
       </ModalConfirmacion>
     </Box>
@@ -341,6 +367,10 @@ function MatrizPermisos({
     });
   }
 
+  const hayCambios = matriz.filas.some((fila) =>
+    ACCIONES.some((accion) => (borrador[fila.modulo.id]?.[accion] ?? fila[accion]) !== fila[accion]),
+  );
+
   function guardarCambios() {
     const permisos: PermisoEditable[] = matriz!.filas.map((fila) => ({
       moduloId: fila.modulo.id,
@@ -372,7 +402,10 @@ function MatrizPermisos({
       }
     >
       <Stack sx={{ gap: 2 }}>
-        {guardar.isSuccess && !guardar.isPending && (
+        {hayCambios && !guardar.isPending && !guardar.error && (
+          <Alerta tipo="info">Tienes cambios sin guardar.</Alerta>
+        )}
+        {guardar.isSuccess && !guardar.isPending && !hayCambios && (
           <Alerta tipo="exito">Permisos guardados.</Alerta>
         )}
         {guardar.error && (
@@ -393,7 +426,7 @@ function MatrizPermisos({
           </Alerta>
         )}
 
-        <Tabla>
+        <Tabla apilarEnMovil etiqueta={`Permisos de ${matriz.rol.nombre}`}>
           <Cabecera>
             <Fila>
               <Celda cabecera>Módulo</Celda>
@@ -425,8 +458,9 @@ function MatrizPermisos({
                     )}
                   </Celda>
                   {ACCIONES.map((accion) => (
-                    <Celda alineacion="centro" key={accion}>
+                    <Celda alineacion="centro" key={accion} etiqueta={ETIQUETA_ACCION[accion]}>
                       <Casilla
+                        nombreAccesible={`${ETIQUETA_ACCION[accion]} en ${fila.modulo.clave ? ETIQUETA_MODULO[fila.modulo.clave] : fila.modulo.nombre}`}
                         checked={estado?.[accion] ?? false}
                         disabled={!puedeEditar}
                         onChange={() => alternar(fila.modulo.id, accion)}

@@ -43,6 +43,9 @@ export {
   type Rol,
   type Usuario,
   type UsuarioDetalle,
+  type UsuarioDirectorio,
+  type DirectorioUsuarios,
+  type RolDirectorio,
 } from "./modules/acceso/domain/entidades";
 export {
   CLAVES_MODULO,
