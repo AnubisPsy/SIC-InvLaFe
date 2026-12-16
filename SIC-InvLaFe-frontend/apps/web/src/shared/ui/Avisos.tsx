@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { OCULTO_A_LA_VISTA } from "./ocultoALaVista";
 
 /** Cuánto se queda a la vista un aviso de éxito. Los de error no se van solos. */
 const DURACION_EXITO_MS = 4000;
@@ -33,15 +34,6 @@ interface ContextoAvisos {
 }
 
 const Contexto = createContext<ContextoAvisos | null>(null);
-
-const OCULTO_A_LA_VISTA = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
 
 /**
  * Avisos flotantes y la región `aria-live` de toda la app.

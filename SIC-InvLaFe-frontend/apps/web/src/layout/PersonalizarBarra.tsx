@@ -8,6 +8,7 @@ import {
   type ClaveDestino,
   type DestinoBarra,
 } from "../app/navegacion";
+import { OCULTO_A_LA_VISTA } from "../shared/ui/ocultoALaVista";
 
 interface Props {
   /** Inicio y los módulos que el rol puede ver, en el orden del menú. */
@@ -347,7 +348,7 @@ function Fila({
         <destino.icono size={20} aria-hidden />
       </Box>
       <Typography sx={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, lineHeight: 1.3 }}>
-        {posicion !== undefined && <Box component="span" sx={visualmenteOculto}>{`${posicion}. `}</Box>}
+        {posicion !== undefined && <Box component="span" sx={OCULTO_A_LA_VISTA}>{`${posicion}. `}</Box>}
         {destino.etiqueta}
       </Typography>
       <Stack direction="row" sx={{ alignItems: "center", flexShrink: 0 }}>
@@ -356,15 +357,6 @@ function Fila({
     </Stack>
   );
 }
-
-const visualmenteOculto = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
 
 /** Cómo va a quedar la barra, con los huecos libres marcados. */
 function VistaPrevia({ destinos }: { destinos: readonly DestinoBarra[] }) {

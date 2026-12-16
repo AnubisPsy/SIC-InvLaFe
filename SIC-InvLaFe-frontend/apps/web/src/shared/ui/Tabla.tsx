@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { ContextoTabla, RECARGA_INACTIVA, type EstadoRecargaTabla } from "./contextoTabla";
+import { OCULTO_A_LA_VISTA } from "./ocultoALaVista";
 
 /**
  * Ancho por debajo del cual la tabla se desplaza en lugar de estrujarse.
@@ -129,14 +130,7 @@ function estiloApilado(tema: Theme) {
     overflow: "visible",
     "& table, & tbody": { display: "block" },
     // La cabecera se oculta a la vista pero no al lector de pantalla.
-    "& thead": {
-      position: "absolute",
-      width: 1,
-      height: 1,
-      overflow: "hidden",
-      clip: "rect(0 0 0 0)",
-      whiteSpace: "nowrap",
-    },
+    "& thead": OCULTO_A_LA_VISTA,
     // Columna flexible: la celda título sube a la cabeza de la tarjeta aunque
     // en la tabla no sea la primera columna.
     "& tbody > tr": {

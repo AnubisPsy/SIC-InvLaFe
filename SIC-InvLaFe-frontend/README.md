@@ -175,6 +175,23 @@ tipográfica, sombras y el patrón de barra lateral colapsable. Los componentes 
 reescribieron en `shared/ui` con nombres del dominio y **lucide-react** como
 única fuente de iconos (sin emojis). Modo claro y oscuro incluidos.
 
+## Avisos de `npm audit` aceptados (revisado el 2026-12-16)
+
+`npm audit` reporta 7 vulnerabilidades, todas por dependencias de `exceljs`
+(`archiver`, `glob`, `unzipper`, `uuid`…). **Se aceptan; no hace falta volver a
+revisarlas** mientras no cambie lo siguiente:
+
+- La app solo **exporta**; nunca lee archivos Excel de usuarios.
+- El navegador usa el paquete ya compilado de `exceljs`, que no incluye
+  `unzipper`, `archiver` ni `glob`.
+- Lo único que entra es `uuid`, y su fallo está en v3, v5 y v6 con un búfer;
+  `exceljs` usa v4.
+- No hay arreglo sin romper: `exceljs` sigue en 4.4.0 y `npm audit fix --force`
+  la bajaría a 1.7.0.
+
+Revisar de nuevo si la app llega a importar archivos Excel, si aparece una
+vulnerabilidad en otro paquete o si `exceljs` publica una versión nueva.
+
 ## Camino a React Native
 
 1. `apps/mobile` con Expo, dentro de los workspaces.

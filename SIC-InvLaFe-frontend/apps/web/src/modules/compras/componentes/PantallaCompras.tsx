@@ -76,6 +76,7 @@ import {
 } from "../../../shared/utiles/reportes";
 import { ModalAbonoProveedor } from "./ModalAbonoProveedor";
 import { ModalNuevaCompra } from "./ModalNuevaCompra";
+import { OCULTO_A_LA_VISTA } from "../../../shared/ui/ocultoALaVista";
 
 export interface PropsPantallaCompras {
   modulo: ClaveModulo;
@@ -371,7 +372,7 @@ export function PantallaCompras({
               {/* La columna del botón de desplegar: sin texto visible, pero con nombre para los lectores. */}
               <Box
                 component="span"
-                sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}
+                sx={OCULTO_A_LA_VISTA}
               >
                 Ver productos
               </Box>

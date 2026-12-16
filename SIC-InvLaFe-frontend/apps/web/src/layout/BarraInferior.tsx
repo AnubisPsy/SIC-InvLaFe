@@ -13,6 +13,7 @@ import {
 } from "../app/navegacion";
 import { ALTURA_BARRA_INFERIOR } from "./medidas";
 import { PersonalizarBarra } from "./PersonalizarBarra";
+import { OCULTO_A_LA_VISTA } from "../shared/ui/ocultoALaVista";
 
 /**
  * Navegación del teléfono: los cuatro accesos que elige cada usuario y, al
@@ -133,7 +134,7 @@ export function BarraInferior() {
         }}
       >
         {/* Un solo aviso en voz alta para las dos vistas: no se desmonta al cambiar. */}
-        <Box role="status" aria-live="polite" sx={visualmenteOculto}>
+        <Box role="status" aria-live="polite" sx={OCULTO_A_LA_VISTA}>
           {aviso}
         </Box>
 
@@ -223,15 +224,6 @@ export function BarraInferior() {
     </>
   );
 }
-
-const visualmenteOculto = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
 
 function estaEnRuta(pathname: string, ruta: string) {
   return pathname === ruta || pathname.startsWith(`${ruta}/`);
