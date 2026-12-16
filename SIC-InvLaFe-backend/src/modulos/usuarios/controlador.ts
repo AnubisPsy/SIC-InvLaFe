@@ -4,6 +4,7 @@ import type { UsuarioSistema } from "../acceso/servicio.js";
 import { validarCrearUsuario, validarEditarUsuario } from "./esquema.js";
 import {
   crearUsuario,
+  directorioUsuarios,
   editarUsuario,
   eliminarUsuario,
   listarUsuarios,
@@ -74,6 +75,21 @@ function aRespuestaDetalle(usuario: UsuarioDetalle) {
 export async function getUsuarios(_req: Request, res: Response): Promise<void> {
   const usuarios = await listarUsuarios();
   res.status(200).json({ usuarios: usuarios.map(aRespuestaDetalle) });
+}
+
+/**
+ * `GET /api/usuarios/directorio` — los usuarios con su rol, si administran y
+ * el resumen de la pantalla (activos, inactivos, administradores…).
+ */
+export async function getDirectorioUsuarios(_req: Request, res: Response): Promise<void> {
+  const { usuarios, resumen } = await directorioUsuarios();
+  res.status(200).json({
+    usuarios: usuarios.map((usuario) => ({
+      ...aRespuestaDetalle(usuario),
+      administrador: usuario.administrador,
+    })),
+    resumen,
+  });
 }
 
 /** `GET /api/usuarios/:id` — un usuario con su rol, o `null` si no existe. */

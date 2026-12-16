@@ -133,6 +133,15 @@ Exigen el permiso correspondiente sobre «Usuarios y roles».
 | `GET` | `/roles/:id/usuarios/cantidad` |
 | `PUT` | `/roles/:id/permisos` |
 | `GET` | `/modulos` (solo sesión) |
+| `GET` | `/usuarios/directorio`, `/roles/directorio` |
+
+El directorio de usuarios trae cada usuario con su rol, si administra y el
+resumen de la pantalla; el de roles, cuántos usuarios y módulos tiene cada uno.
+
+**Siempre queda un administrador** (usuario activo cuyo rol puede ver y editar
+«Usuarios y roles»): guardar permisos, cambiar el rol de un usuario,
+desactivarlo o eliminarlo responden 409 si dejarían al sistema sin ninguno.
+Un rol con usuarios no se puede eliminar (409) ni repetir nombre (400).
 
 ### Catálogos
 

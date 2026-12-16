@@ -4,6 +4,7 @@ import { exigirPermiso, exigirPermisoOPropio } from "../../middleware/autorizaci
 import { MODULOS } from "../acceso/modulos.js";
 import {
   deleteUsuario,
+  getDirectorioUsuarios,
   getUsuario,
   getUsuarioPorCorreo,
   getUsuarios,
@@ -29,7 +30,14 @@ const esMiId = (req: Request) => req.params.id === req.solicitante?.usuario.id;
 
 rutasUsuarios.get("/", exigirPermiso(MODULOS.USUARIOS_ROLES, "ver"), getUsuarios);
 
-// Va antes de "/:id" para que "por-correo" no se interprete como un id.
+// Van antes de "/:id" para que "directorio" y "por-correo" no se tomen por ids.
+rutasUsuarios.get(
+  "/directorio",
+  exigirPermiso(MODULOS.USUARIOS_ROLES, "ver"),
+  getDirectorioUsuarios,
+);
+
+
 rutasUsuarios.get(
   "/por-correo",
   exigirPermisoOPropio(MODULOS.USUARIOS_ROLES, "ver", esMiCorreo),

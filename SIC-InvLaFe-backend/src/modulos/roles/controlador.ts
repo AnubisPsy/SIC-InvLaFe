@@ -4,6 +4,7 @@ import {
   actualizarRol,
   contarUsuariosDelRol,
   crearRol,
+  directorioRoles,
   eliminarRol,
   guardarPermisosDelRol,
   listarModulos,
@@ -16,6 +17,11 @@ import {
 
 export async function getRoles(_req: Request, res: Response): Promise<void> {
   res.status(200).json({ roles: await listarRoles() });
+}
+
+/** `GET /api/roles/directorio` — los roles con sus usuarios y módulos. */
+export async function getDirectorioRoles(_req: Request, res: Response): Promise<void> {
+  res.status(200).json({ roles: await directorioRoles() });
 }
 
 export async function getRol(req: Request, res: Response): Promise<void> {

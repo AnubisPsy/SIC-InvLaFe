@@ -5,6 +5,7 @@ import { MODULOS } from "../acceso/modulos.js";
 import {
   deleteRol,
   getCantidadUsuarios,
+  getDirectorioRoles,
   getModulos,
   getPermisos,
   getRol,
@@ -31,6 +32,8 @@ export const rutasRoles: Router = Router();
 rutasRoles.use(exigirAutenticacion);
 
 rutasRoles.get("/", exigirPermiso(USUARIOS_ROLES, "ver"), getRoles);
+// Antes de "/:id", para que "directorio" no se tome por un id.
+rutasRoles.get("/directorio", exigirPermiso(USUARIOS_ROLES, "ver"), getDirectorioRoles);
 rutasRoles.get("/:id", exigirPermisoOPropio(USUARIOS_ROLES, "ver", esMiRol), getRol);
 rutasRoles.post("/", exigirPermiso(USUARIOS_ROLES, "crear"), postRol);
 rutasRoles.patch("/:id", exigirPermiso(USUARIOS_ROLES, "editar"), patchRol);

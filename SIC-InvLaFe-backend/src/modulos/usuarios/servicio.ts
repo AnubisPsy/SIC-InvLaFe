@@ -3,7 +3,7 @@ import {
   ErrorNoEncontrado,
   ErrorValidacion,
 } from "../../compartido/errores.js";
-import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+import { consultar, consultarUno, transaccion } from "../../infraestructura/db/pool.js";
 import type { FilaUsuario } from "../../infraestructura/db/filas.js";
 import { cifrarContrasena } from "../acceso/autenticacion.js";
 import {
@@ -13,6 +13,11 @@ import {
   type Solicitante,
   type UsuarioSistema,
 } from "../acceso/servicio.js";
+import {
+  SIN_OTRO_ADMINISTRADOR,
+  exigirQueQuedeAdministrador,
+  rolesAdministradores,
+} from "../acceso/administradores.js";
 import type { DatosCrearUsuario, DatosEditarUsuario } from "./esquema.js";
 
 /** Rol resumido que acompaña a cada usuario en los listados. */
@@ -92,6 +97,49 @@ export async function obtenerUsuarioDetallePorCorreo(
     "identificar tu usuario",
   );
   return fila ? aUsuarioDetalle(fila) : null;
+}
+
+/** Usuario del directorio: además de sus datos, si puede administrar. */
+export interface UsuarioDirectorio extends UsuarioDetalle {
+  /** Su rol puede ver y editar «Usuarios y roles». */
+  administrador: boolean;
+}
+
+export interface ResumenUsuarios {
+  total: number;
+  activos: number;
+  inactivos: number;
+  /** Activos que todavía deben cambiar la contraseña asignada. */
+  debenCambiarContrasena: number;
+  /** Activos que pueden administrar usuarios y roles. */
+  administradores: number;
+}
+
+/**
+ * Usuarios con su rol, quién administra y el resumen de la pantalla. Las
+ * cifras salen de aquí para que la pantalla no cuente nada por su cuenta.
+ */
+export async function directorioUsuarios(): Promise<{
+  usuarios: UsuarioDirectorio[];
+  resumen: ResumenUsuarios;
+}> {
+  const [usuarios, administran] = await Promise.all([listarUsuarios(), rolesAdministradores()]);
+  const filas = usuarios.map((usuario) => ({
+    ...usuario,
+    administrador: usuario.rolId !== null && administran.has(usuario.rolId),
+  }));
+  const activos = filas.filter((usuario) => usuario.activo);
+
+  return {
+    usuarios: filas,
+    resumen: {
+      total: filas.length,
+      activos: activos.length,
+      inactivos: filas.length - activos.length,
+      debenCambiarContrasena: activos.filter((usuario) => usuario.debeCambiarContrasena).length,
+      administradores: activos.filter((usuario) => usuario.administrador).length,
+    },
+  };
 }
 
 // --- Comprobaciones ----------------------------------------------------------
@@ -208,14 +256,34 @@ export async function editarUsuario(
 
   if (columnas.length === 0) return actual;
 
+  // Quitarle el rol o desactivar a alguien puede dejar el sistema sin quien lo
+  // administre. Se comprueba con el cambio ya hecho, dentro de la transacción.
+  const quitaAcceso =
+    (cambios.rolId !== undefined && cambios.rolId !== actual.rolId) ||
+    (cambios.activo === false && actual.activo);
+
   valores.push(id);
-  const fila = await consultarUno<FilaUsuario>(
-    `update usuarios set ${columnas.join(", ")}
-      output ${COLUMNAS_USUARIO_INSERTADAS}
-      where id = $${valores.length}`,
-    valores,
-    "actualizar el usuario",
-  );
+  const fila = await transaccion(async (tx) => {
+    const actualizada = await consultarUno<FilaUsuario>(
+      `update usuarios set ${columnas.join(", ")}
+        output ${COLUMNAS_USUARIO_INSERTADAS}
+        where id = $${valores.length}`,
+      valores,
+      "actualizar el usuario",
+      tx,
+    );
+    if (actualizada && quitaAcceso) {
+      await exigirQueQuedeAdministrador(
+        tx,
+        actual.id === solicitante.usuario.id
+          ? "No puedes cambiar tu propio rol: eres el único usuario activo que puede " +
+              "administrar usuarios y roles. Da antes ese acceso a otro usuario."
+          : `No se puede ${cambios.activo === false ? "desactivar a" : "cambiar el rol de"} ` +
+              `«${actual.nombre}»: ${SIN_OTRO_ADMINISTRADOR}`,
+      );
+    }
+    return actualizada;
+  }, "actualizar el usuario");
 
   if (!fila) throw new ErrorNoEncontrado("No se encontró el usuario.");
   return aUsuarioSistema(fila);
@@ -229,11 +297,21 @@ export async function eliminarUsuario(id: string, solicitante: Solicitante): Pro
     );
   }
 
-  const borradas = await consultar(
-    "delete from usuarios output deleted.id where id = $1",
-    [id],
-    "eliminar el usuario",
-  );
+  const borrado = await transaccion(async (tx) => {
+    const fila = await consultarUno<{ nombre: string }>(
+      "delete from usuarios output deleted.nombre where id = $1",
+      [id],
+      "eliminar el usuario",
+      tx,
+    );
+    if (fila) {
+      await exigirQueQuedeAdministrador(
+        tx,
+        `No se puede eliminar a «${fila.nombre}»: ${SIN_OTRO_ADMINISTRADOR}`,
+      );
+    }
+    return fila;
+  }, "eliminar el usuario");
 
-  if (borradas.length === 0) throw new ErrorNoEncontrado("No se encontró el usuario.");
+  if (!borrado) throw new ErrorNoEncontrado("No se encontró el usuario.");
 }

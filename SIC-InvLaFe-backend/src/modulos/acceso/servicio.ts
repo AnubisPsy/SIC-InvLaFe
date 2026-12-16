@@ -1,4 +1,4 @@
-import { consultar, consultarUno } from "../../infraestructura/db/pool.js";
+import { consultar, consultarUno, type Ejecutor } from "../../infraestructura/db/pool.js";
 import {
   aBooleano,
   aId,
@@ -160,15 +160,7 @@ export async function accionesPermitidas(
 ): Promise<AccionesPermitidas> {
   if (!rolId) return { ...SIN_PERMISOS };
 
-  const modulos = await consultar<FilaModulo>(
-    "select id, nombre from modulos",
-    [],
-    "cargar los módulos",
-  );
-
-  const idsDelModulo = modulos
-    .filter((fila) => claveDeModulo(fila.nombre) === modulo)
-    .map((fila) => aId(fila.id));
+  const idsDelModulo = await idsDeModulo(modulo);
 
   // Sin fila en `modulos` no hay permiso que conceder. Es un fallo de
   // configuración, no del usuario, y el frontend ya lo señala en pantalla.
@@ -190,6 +182,23 @@ export async function accionesPermitidas(
     }),
     { ...SIN_PERMISOS },
   );
+}
+
+/**
+ * Ids de las filas de `modulos` que corresponden a la clave. Suele ser una,
+ * pero puede haber varias si la tabla tiene nombres distintos que casan con
+ * el mismo módulo.
+ */
+export async function idsDeModulo(modulo: ClaveModulo, ejecutor?: Ejecutor): Promise<string[]> {
+  const modulos = await consultar<FilaModulo>(
+    "select id, nombre from modulos",
+    [],
+    "cargar los módulos",
+    ejecutor,
+  );
+  return modulos
+    .filter((fila) => claveDeModulo(fila.nombre) === modulo)
+    .map((fila) => aId(fila.id));
 }
 
 /**
