@@ -12,7 +12,7 @@ import {
 } from "@mui/material";
 import { MensajeError } from "./MensajeError";
 import { X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { erroresDeCampo } from "../utiles/errores";
 import { Alerta } from "./Retroalimentacion";
 
@@ -60,6 +60,16 @@ const ANCHO_A_MUI: Record<NonNullable<PropsModal["ancho"]>, DialogProps["maxWidt
   lg: "md",
   xl: "lg",
 };
+
+/**
+ * Mientras el diálogo se desvanece no se vuelve a pintar. Quien lo abre suele
+ * vaciar lo seleccionado al cerrar, y sin esto se vería un instante otro
+ * título («Nuevo…» en lugar de «Editar…») o el texto sin el nombre.
+ */
+const Contenido = memo(
+  ({ children }: { abierto: boolean; children: ReactNode }) => <>{children}</>,
+  (_, siguiente) => !siguiente.abierto,
+);
 
 export function Modal({
   abierto,
@@ -125,71 +135,73 @@ export function Modal({
       aria-labelledby={idTitulo}
       aria-describedby={descripcion ? idDescripcion : undefined}
     >
-      <DialogTitle
-        component="div"
-        sx={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 2,
-          px: { xs: 2, sm: 3 },
-          pt: { xs: 1.5, sm: 2.5 },
-          pb: 2,
-        }}
-      >
-        <div>
-          <Typography id={idTitulo} variant="h2" component="h2" sx={{ fontSize: 17 }}>
-            {titulo}
-          </Typography>
-          {descripcion && (
-            <Typography id={idDescripcion} sx={{ mt: 0.5, fontSize: 14, lineHeight: 1.5, color: "text.secondary" }}>
-              {descripcion}
-            </Typography>
-          )}
-        </div>
-        <IconButton aria-label="Cerrar" onClick={cerrar} disabled={ocupado} sx={{ mt: -0.5, mr: -1, width: 40, height: 40, flexShrink: 0 }}>
-          <X size={18} />
-        </IconButton>
-      </DialogTitle>
-
-      <DialogContent
-        ref={contenido}
-        dividers
-        className="custom-scrollbar"
-        aria-busy={ocupado || undefined}
-        sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}
-      >
-        {textoError && (
-          <Alerta
-            ref={alerta}
-            tipo="error"
-            titulo={tituloError}
-            rol="alert"
-            sx={{ mb: 2, "&:focus-visible": { outlineOffset: 2 } }}
-          >
-            {textoError}
-          </Alerta>
-        )}
-        {children}
-      </DialogContent>
-
-      {acciones && (
-        <DialogActions
+      <Contenido abierto={abierto}>
+        <DialogTitle
+          component="div"
           sx={{
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+            gap: 2,
             px: { xs: 2, sm: 3 },
-            py: 1.75,
-            // En pantalla completa, margen extra para la barra de gestos del teléfono.
-            pb: { xs: "max(14px, env(safe-area-inset-bottom))", sm: 1.75 },
+            pt: { xs: 1.5, sm: 2.5 },
+            pb: 2,
           }}
         >
-          <Stack
-            direction={{ xs: "column-reverse", sm: "row" }}
-            sx={{ gap: 1, width: { xs: "100%", sm: "auto" }, "& > *": { width: { xs: "100%", sm: "auto" } } }}
+          <div>
+            <Typography id={idTitulo} variant="h2" component="h2" sx={{ fontSize: 17 }}>
+              {titulo}
+            </Typography>
+            {descripcion && (
+              <Typography id={idDescripcion} sx={{ mt: 0.5, fontSize: 14, lineHeight: 1.5, color: "text.secondary" }}>
+                {descripcion}
+              </Typography>
+            )}
+          </div>
+          <IconButton aria-label="Cerrar" onClick={cerrar} disabled={ocupado} sx={{ mt: -0.5, mr: -1, width: 40, height: 40, flexShrink: 0 }}>
+            <X size={18} />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent
+          ref={contenido}
+          dividers
+          className="custom-scrollbar"
+          aria-busy={ocupado || undefined}
+          sx={{ px: { xs: 2, sm: 3 }, py: 2.5 }}
+        >
+          {textoError && (
+            <Alerta
+              ref={alerta}
+              tipo="error"
+              titulo={tituloError}
+              rol="alert"
+              sx={{ mb: 2, "&:focus-visible": { outlineOffset: 2 } }}
+            >
+              {textoError}
+            </Alerta>
+          )}
+          {children}
+        </DialogContent>
+
+        {acciones && (
+          <DialogActions
+            sx={{
+              px: { xs: 2, sm: 3 },
+              py: 1.75,
+              // En pantalla completa, margen extra para la barra de gestos del teléfono.
+              pb: { xs: "max(14px, env(safe-area-inset-bottom))", sm: 1.75 },
+            }}
           >
-            {acciones}
-          </Stack>
-        </DialogActions>
-      )}
+            <Stack
+              direction={{ xs: "column-reverse", sm: "row" }}
+              sx={{ gap: 1, width: { xs: "100%", sm: "auto" }, "& > *": { width: { xs: "100%", sm: "auto" } } }}
+            >
+              {acciones}
+            </Stack>
+          </DialogActions>
+        )}
+      </Contenido>
     </Dialog>
   );
 }
