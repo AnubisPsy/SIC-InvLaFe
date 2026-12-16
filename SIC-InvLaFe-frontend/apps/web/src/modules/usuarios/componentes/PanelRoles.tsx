@@ -10,6 +10,7 @@ import {
   type RolDirectorio,
 } from "@invlafe/core";
 import {
+  useActualizarRol,
   useCrearRol,
   useDirectorioRoles,
   useEliminarRol,
@@ -17,7 +18,7 @@ import {
   useMatrizPermisos,
 } from "@invlafe/query";
 import { alpha, Box, Stack, Typography } from "@mui/material";
-import { Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { Pencil, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Alerta,
@@ -47,6 +48,7 @@ export function PanelRoles() {
   const [rolSeleccionado, setRolSeleccionado] = useState<ID | null>(null);
   const [aEliminar, setAEliminar] = useState<RolDirectorio | null>(null);
   const [enUso, setEnUso] = useState<RolDirectorio | null>(null);
+  const [enEdicion, setEnEdicion] = useState<RolDirectorio | null>(null);
 
   const permisos = usePuede(MODULOS.USUARIOS_ROLES);
   const modalRol = useModal();
@@ -78,7 +80,10 @@ export function PanelRoles() {
           permisos.crear && (
             <Boton
               tamano="sm"
-              onClick={modalRol.abrir}
+              onClick={() => {
+                setEnEdicion(null);
+                modalRol.abrir();
+              }}
               iconoInicio={<Plus size={16} aria-hidden />}
             >
               Nuevo
@@ -147,6 +152,18 @@ export function PanelRoles() {
                   </Box>
                 </Box>
                 {rol.administra && <Insignia color="primario">Administra</Insignia>}
+                {permisos.editar && (
+                  <Boton
+                    variante="fantasma"
+                    tamano="sm"
+                    aria-label={`Renombrar rol ${rol.nombre}`}
+                    onClick={() => {
+                      setEnEdicion(rol);
+                      modalRol.abrir();
+                    }}
+                    iconoInicio={<Pencil size={16} aria-hidden />}
+                  />
+                )}
                 {permisos.eliminar && (
                   <Boton
                     variante="fantasma"
@@ -180,7 +197,7 @@ export function PanelRoles() {
         </Tarjeta>
       )}
 
-      <ModalRol abierto={modalRol.abierto} alCerrar={modalRol.cerrar} />
+      <ModalRol abierto={modalRol.abierto} rol={enEdicion} alCerrar={modalRol.cerrar} />
 
       <Modal
         abierto={Boolean(enUso)}
@@ -224,53 +241,66 @@ export function PanelRoles() {
 
 function ModalRol({
   abierto,
+  rol,
   alCerrar,
 }: {
   abierto: boolean;
+  /** El rol que se renombra; `null` para crear uno. */
+  rol: RolDirectorio | null;
   alCerrar: () => void;
 }) {
   const [nombre, setNombre] = useState("");
   const crear = useCrearRol();
+  const actualizar = useActualizarRol();
+  const mutacion = rol ? actualizar : crear;
+
+  useEffect(() => {
+    if (abierto) setNombre(rol?.nombre ?? "");
+  }, [abierto, rol]);
 
   const avisos = useAvisos();
-  const campos = erroresDeCampo(crear.error);
+  const campos = erroresDeCampo(mutacion.error);
 
   function cerrarYLimpiar() {
     setNombre("");
     crear.reset();
+    actualizar.reset();
     alCerrar();
   }
 
   function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (crear.isPending) return;
-    crear.mutate(
-      { nombre },
-      {
-        onSuccess: () => {
-          avisos.exito("Rol creado");
-          cerrarYLimpiar();
-        },
+    if (mutacion.isPending) return;
+    const alGuardar = {
+      onSuccess: () => {
+        avisos.exito(rol ? "Rol renombrado" : "Rol creado");
+        cerrarYLimpiar();
       },
-    );
+    };
+    if (rol) actualizar.mutate({ id: rol.id, datos: { nombre } }, alGuardar);
+    else crear.mutate({ nombre }, alGuardar);
   }
 
   return (
     <Modal
       abierto={abierto}
       alCerrar={cerrarYLimpiar}
-      error={crear.error}
-      ocupado={crear.isPending}
-      titulo="Nuevo rol"
-      descripcion="Crea el rol y luego marca qué puede hacer en cada módulo."
+      error={mutacion.error}
+      ocupado={mutacion.isPending}
+      titulo={rol ? "Renombrar rol" : "Nuevo rol"}
+      descripcion={
+        rol
+          ? "Sus permisos y sus usuarios no cambian."
+          : "Crea el rol y luego marca qué puede hacer en cada módulo."
+      }
       ancho="sm"
       acciones={
         <>
           <Boton variante="contorno" onClick={cerrarYLimpiar}>
             Cancelar
           </Boton>
-          <Boton type="submit" form="formulario-rol" cargando={crear.isPending}>
-            Crear rol
+          <Boton type="submit" form="formulario-rol" cargando={mutacion.isPending}>
+            {rol ? "Guardar nombre" : "Crear rol"}
           </Boton>
         </>
       }

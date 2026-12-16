@@ -135,6 +135,7 @@ export function useActualizarRol() {
       core.acceso.actualizarRol(id, datos),
     onSuccess: () => {
       clienteQuery.invalidateQueries({ queryKey: claves.acceso.todo });
+      clienteQuery.invalidateQueries({ queryKey: claves.sesion });
     },
   });
 }
